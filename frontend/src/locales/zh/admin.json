@@ -1,0 +1,730 @@
+{
+  "users": {
+    "title": "用户",
+    "add": "添加用户",
+    "roles": {
+      "viewer": {
+        "label": "查看者",
+        "what": "可查看一切，不能更改任何内容"
+      },
+      "engineer": {
+        "label": "工程师",
+        "what": "创建流程和算子；只能更改和运行自己拥有或共同编辑的"
+      },
+      "admin": {
+        "label": "管理员",
+        "what": "可更改和运行一切、管理用户，并决定哪些算子为官方算子"
+      }
+    },
+    "roleItem": "<b>{{label}}</b>：{{what}}",
+    "rolesEnd": "。",
+    "intro": "角色更改立即生效。已停用的账户无法登录；其拥有的内容会保留（可在相应页面转交给他人）。",
+    "resetPassword": {
+      "title": "重置密码",
+      "confirm": "重置",
+      "message": "将 {{user}} 的密码设为 12345678？其当前密码将失效；登录后会要求其设置新密码。",
+      "doneTitle": "临时密码",
+      "doneMessage": "{{user}} 的临时密码：\n\n{{password}}\n\n仅显示这一次：请发送给对方。对方可在其账户页面设置新密码。"
+    },
+    "pending": {
+      "title": "等待审批（{{n}}）",
+      "asked": "申请于 {{time}}",
+      "roleToGive": "要授予的角色",
+      "approve": "批准",
+      "reject": "拒绝",
+      "rejectTitle": "拒绝申请",
+      "rejectMessage": "拒绝 {{user}} 的账户申请？"
+    },
+    "table": {
+      "search": "搜索姓名或邮箱…",
+      "empty": "没有用户。",
+      "you": "（你）",
+      "ownRole": "你的角色须由其他管理员更改"
+    },
+    "fields": {
+      "userId": "用户 ID",
+      "email": "邮箱",
+      "name": "姓名",
+      "role": "角色",
+      "status": "状态",
+      "flows": "流程",
+      "operators": "算子",
+      "added": "添加时间"
+    },
+    "status": {
+      "active": "有效",
+      "disabled": "已停用"
+    },
+    "filter": {
+      "active": "有效",
+      "disabled": "已停用"
+    },
+    "actions": {
+      "edit": "编辑",
+      "editTip": "编辑姓名或角色",
+      "resetPassword": "重置密码",
+      "resetPasswordTip": "将密码重置为 12345678",
+      "enable": "启用",
+      "enableTip": "启用此账户（可再次登录）",
+      "disable": "停用",
+      "disableTip": "停用此账户（将无法再登录）"
+    },
+    "form": {
+      "editTitle": "编辑 {{user}}",
+      "userIdPlaceholder": "留空：根据邮箱生成",
+      "userIdHelp": "用于登录（也可用邮箱）。3-32 个字符：字母、数字、. _ -",
+      "ownRole": "（你自己的角色须由其他管理员更改）",
+      "password": "密码",
+      "newPassword": "新密码",
+      "passwordHelp": "至少 {{n}} 个字符。",
+      "newPasswordHelp": "留空则保留当前密码。",
+      "passwordAgain": "再次输入密码",
+      "passwordMismatch": "与上面的密码不一致。",
+      "passwordsDiffer": "两次输入的密码不一致。"
+    }
+  },
+  "audit": {
+    "title": "审计日志",
+    "intro": "所有更改和敏感操作，按时间从新到旧排列：谁、做了什么、针对哪个条目，以及详情。搜索会匹配人员、操作和条目。",
+    "search": "搜索人员、操作或条目…",
+    "fields": {
+      "when": "时间",
+      "person": "人员",
+      "action": "操作",
+      "item": "条目",
+      "details": "详情"
+    },
+    "periods": {
+      "any": "任意时间",
+      "day": "最近 24 小时",
+      "week": "最近 7 天",
+      "month": "最近 30 天",
+      "quarter": "最近 90 天"
+    }
+  },
+  "usage": {
+    "title": "使用情况",
+    "lastDays_other": "最近 {{count}} 天",
+    "kpi": {
+      "runs": "次运行",
+      "failed": "失败（{{pct}}）",
+      "runTime": "运行时间",
+      "spaceUsed": "这些运行占用的空间"
+    },
+    "perFlow": "按流程",
+    "perPerson": "按人员",
+    "perDay": "按天",
+    "slowSteps": {
+      "title": "最耗时的步骤",
+      "help": "各流程每个步骤的总时间和每个条目的平均时间（并行处理的条目会累加：总时间是工作量，而不是等待时间）。"
+    },
+    "fields": {
+      "flow": "流程",
+      "startedBy": "启动者",
+      "day": "日期",
+      "step": "步骤",
+      "items": "条目",
+      "total": "总计",
+      "perItem": "每个条目",
+      "runs": "运行",
+      "failed": "失败",
+      "failureRate": "失败率",
+      "runTime": "运行时间",
+      "spaceUsed": "已用空间"
+    },
+    "units": {
+      "hours": "{{n}} 小时",
+      "minutes": "{{n}} 分钟",
+      "seconds": "{{n}} 秒"
+    }
+  },
+  "settings": {
+    "title": "设置",
+    "tabs": {
+      "general": "通用",
+      "runs": "运行与存储",
+      "notify": "通知",
+      "accounts": "账户",
+      "backup": "备份",
+      "cleanup": "清理",
+      "signin": "品牌与登录页"
+    },
+    "save": "保存设置",
+    "saved": "已于 {{time}} 保存。",
+    "on": "开启",
+    "lastChanged": "最近由 {{by}} 于 {{time}} 更改。",
+    "general": {
+      "timezone": {
+        "label": "时区（UTC 偏移）",
+        "useHere": "使用本机时区（{{zone}}）",
+        "help": "所有计划都按此 UTC 偏移运行：流程的计划、自动备份和清理。这是固定偏移，不随夏令时变化；如果你所在地区调整时钟，请自行修改。"
+      },
+      "language": {
+        "label": "默认语言",
+        "help": "适用于尚未选择语言的用户（账户 → 偏好设置，或登录页面）。"
+      },
+      "registration": {
+        "label": "注册",
+        "check": "允许在登录页面申请账户（需管理员审批）"
+      },
+      "workStorage": {
+        "label": "默认工作存储",
+        "help": "运行写入步骤输出的位置，除非流程另行指定（流程设置）。"
+      },
+      "passwordLength": {
+        "label": "密码长度",
+        "text": "<muted>至少</muted> <value/> <muted>个字符（适用于新设置和更改的密码）</muted>"
+      },
+      "runsPerPerson": {
+        "label": "每人运行数",
+        "text": "<value/> <muted>个同时运行或排队的运行（0：不限制；定时计划和传感器不受限制）</muted>"
+      },
+      "stuckAfter": {
+        "label": "卡住判定",
+        "text": "<value/> <muted>分钟内没有完成任何条目：该运行被标记为卡住（运行页面；并发送通知）</muted>"
+      },
+      "tableSearches": {
+        "label": "表格搜索",
+        "text": "<muted>默认记住</muted> <value/> <muted>分钟（每个人都可以在自己的账户页面更改）</muted>"
+      },
+      "storageChecks": {
+        "label": "存储检查",
+        "text": "每 <check/> 分钟检查一次；每 <measure/> 小时测量一次用量"
+      },
+      "secrets": {
+        "label": "已存储的密钥",
+        "on": "已加密",
+        "off": "未加密",
+        "keyId": "主密钥 ID {{id}}",
+        "helpOn": "数据源和存储的密码与密钥使用主密钥 IDFP_SECRET_KEY 加密存储（位于服务器环境中，从不存入数据库）。请妥善保管该密钥，并与备份分开存放：没有它将无法读取已存储的密钥。“显示”仍会显示原文。",
+        "helpOff": "未设置 IDFP_SECRET_KEY：数据源和存储的密码与密钥以明文存储在数据库中。请在服务器环境中设置它（32 个随机字节，例如 `openssl rand -base64 32`）并重启：现有密钥会立即被加密。"
+      },
+      "upload": {
+        "label": "上传限制",
+        "help": "在“存储 → 浏览”中可上传的单个文件的最大大小。S3 存储上单个文件最大 5 GB。"
+      },
+      "dateFormat": {
+        "label": "日期和时间格式",
+        "help": "适用于未在 账户 → 偏好设置 中自行选择的所有人。时间采用 24 小时制，按每个人电脑的时间显示。"
+      }
+    },
+    "cron": {
+      "label": "定时计划（cron）",
+      "examplesPick": "示例…",
+      "examples": {
+        "daily": "每天 02:00",
+        "sundays": "每周日 03:00",
+        "sixHours": "每 6 小时",
+        "monthly": "每月 1 日 01:30"
+      },
+      "help": "分 时 日 月 星期，按 {{timezone}} 时区（通用 → 时区）",
+      "next": "下次：{{time}}",
+      "saveToSee": "保存后可查看下次运行时间"
+    },
+    "backup": {
+      "schedule": "定时计划",
+      "automatic": "自动备份",
+      "what": "导出所有流程、算子、数据源、存储后端和文档",
+      "where": "位置",
+      "dateTime": "日期-时间",
+      "keep": {
+        "label": "保留",
+        "text": "<muted>保留最新的</muted><value/><muted>个备份；更早的将被删除</muted>"
+      },
+      "secrets": {
+        "label": "密钥",
+        "check": "包含密码和密钥",
+        "help": "这样恢复时无需重新输入密钥，但备份存储必须像这些系统本身一样受到保护。"
+      }
+    },
+    "cleanup": {
+      "rules": "规则",
+      "automatic": "自动清理",
+      "deleteFiles": {
+        "label": "删除运行文件",
+        "text": "<s>早于</s><days/><s>天的，</s><s>但保留每个流程最新的</s><keep/><s>次运行</s>",
+        "help": "仅限已结束的运行。持有导出数据集最新版本的运行始终保留。运行的历史记录（条目、血缘、日志）会保留，只删除其文件。"
+      }
+    },
+    "notify": {
+      "bell": {
+        "title": "内置：铃铛",
+        "text": "始终开启，无需设置。每个事件都会出现在 IDCP 顶部的<b>铃铛</b>下：管理员看到全部事件，每个人还能看到<i>自己的</i>运行失败或成功。铃铛底部的<b>全部通知</b>可打开完整历史。"
+      },
+      "chat": {
+        "title": "可选：同时发送到其他地方",
+        "text": "可添加任意多个目的地，每个都有自己的事件。完成后点击“保存设置”。"
+      },
+      "webhook": {
+        "name": "名称",
+        "namePlaceholder": "例如：团队频道",
+        "url": "Webhook URL",
+        "test": "测试",
+        "remove": "移除",
+        "removeTip": "移除此 webhook",
+        "sent": "已发送（HTTP {{status}}）",
+        "failed": "失败：{{error}}",
+        "events": "事件",
+        "eventsPlaceholder": "搜索要添加的事件…（* = 全部）",
+        "allEvents": "所有事件",
+        "add": "添加 webhook"
+      },
+      "keep": "通知保留",
+      "days": "天",
+      "keepHelp": "更早的通知会自动删除（7 到 3650 天）。",
+      "sound": {
+        "title": "提示音",
+        "none": "未上传提示音：浏览器保持静音。",
+        "upload": "上传 MP3…",
+        "replace": "替换…",
+        "uploading": "正在上传…",
+        "play": "播放",
+        "remove": "删除提示音",
+        "when": "播放时机",
+        "all": "每条新通知",
+        "problems": "仅问题（运行失败、存储不可用等）",
+        "off": "从不",
+        "help": "最大 2 MB 的 MP3，新通知到达时在每个打开的 IDCP 页面播放（每 30 秒检查一次）。立即生效；每个人可在 账户 → 偏好设置 中关闭。",
+        "tooBig": "文件大于 2 MB。"
+      },
+      "targets": {
+        "webhook": {
+          "title": "聊天频道（Webhook）",
+          "what": "每个事件在全队可见的频道中发一条消息",
+          "setup": "<b>Mattermost：</b><i>主菜单 → 集成 → 传入 Webhook → 添加</i>，选择频道并复制 URL（系统管理员需先开启传入 Webhook）。<b>Slack：</b><i>Apps → Incoming Webhooks → Add to Slack</i>。<b>Teams：</b>创建工作流<i>“收到 Webhook 请求时发布到频道”</i>。粘贴 URL，选择事件，点击<b>测试</b>。",
+          "url": "Webhook URL"
+        },
+        "mattermost": {
+          "title": "Mattermost 私信",
+          "what": "机器人按邮箱匹配，把每个人自己的通知发给本人",
+          "setup": "在 Mattermost 中：<i>系统控制台 → 集成 → 机器人账户</i>，开启机器人账户；然后 <i>集成 → 机器人账户 → 添加机器人账户</i>（例如 idcp）并复制其令牌。没有 Mattermost 账户（相同邮箱）的人会被跳过。",
+          "url": "Mattermost 地址",
+          "token": "机器人令牌"
+        },
+        "pmis": {
+          "title": "PMIS 铃铛",
+          "what": "每个人的通知也会出现在其 PMIS 铃铛中",
+          "setup": "在 PMIS 中以有集成管理权限的人登录，打开<i>账户 → API 令牌</i>，创建一个并粘贴到这里（以 pmis_ 开头）。在 PMIS 中点击通知会打开 IDCP。",
+          "url": "PMIS 地址",
+          "token": "API 令牌"
+        },
+        "add": "+ 添加{{what}}"
+      }
+    },
+    "backups": {
+      "title": "已存储的备份",
+      "last": "最近一次：{{time}}",
+      "noneYet": "尚未进行过备份",
+      "lastError": "最近错误：{{error}}",
+      "backingUp": "备份中…",
+      "now": "立即备份",
+      "empty": "这里还没有备份。点击<b>立即备份</b>创建第一个；开启定时计划后，会按备份计划（cron）的每个时间点生成一个。",
+      "emptyTable": "此位置还没有备份。",
+      "fields": {
+        "made": "创建时间",
+        "size": "大小",
+        "file": "文件"
+      },
+      "download": "下载",
+      "downloadTip": "下载此备份",
+      "restore": "恢复…",
+      "restoring": "正在恢复 <file>{{file}}</file>：选择如何处理已存在的内容，点击<b>预览</b>，然后点击<b>导入</b>。不会删除任何内容。",
+      "closeRestore": "关闭"
+    },
+    "cleanupRun": {
+      "title": "按已保存的规则现在会删除的内容",
+      "now": "立即清理",
+      "confirm": "删除文件",
+      "message_other": "删除 {{count}} 次运行的文件（{{size}}）？其历史记录会保留。使用已保存的规则。",
+      "last_other": "最近一次清理 {{time}}：{{count}} 次运行，{{size}}",
+      "never": "从未运行",
+      "cleaning": "清理中…",
+      "done_other": "已删除 {{count}} 次运行的文件，释放 {{size}}。",
+      "doneSkipped_other": "已删除 {{count}} 次运行的文件，释放 {{size}}；跳过 {{skipped}} 次（{{reason}}）。",
+      "preview_other": "{{count}} 次运行，{{size}}",
+      "previewNote": "（请先保存更改的规则，才能在此看到其效果）",
+      "empty": "按这些规则没有需要清理的内容。",
+      "fields": {
+        "run": "运行",
+        "flow": "流程",
+        "started": "开始时间",
+        "files": "文件"
+      }
+    },
+    "signin": {
+      "intro": "登录页左侧的文字，使用上方所选的语言。字段留空时使用你填写的英文文字，若无则使用内置文字（在字段中以灰色显示）。",
+      "headline": "标题",
+      "highlight": "标题末尾的强调部分",
+      "tagline": "副标题",
+      "tile": "卡片 {{n}}",
+      "tileTitle": "标题",
+      "tileText": "说明",
+      "open": "打开登录页",
+      "footerLeft": "页脚（左）",
+      "footerLeftHelp": "登录页左下角，例如你的机构。留空：显示版本。",
+      "footerRight": "页脚（右）",
+      "footerRightHelp": "登录页右下角，例如版权信息或求助联系人。留空：© 年份和平台名称。",
+      "tileIcon": "图标（点击选择）",
+      "tileColor": "颜色",
+      "tileIconReset": "内置图标",
+      "tileIconHelp": "图标和颜色：所有语言相同。",
+      "footerImage": "页脚图片",
+      "footerImageRemove": "移除图片",
+      "footerImageHelp": "你的公司标志，显示在登录页左下角、左侧页脚文字之前。PNG、JPEG、SVG 或 WebP，最大 256 KB；横向标志也可以。所有语言相同。"
+    },
+    "branding": {
+      "title": "标志和名称",
+      "logo": "标志",
+      "logoHelp": "PNG、JPEG、SVG 或 WebP，最大 256 KB；方形图片效果最好。显示在登录页、顶部栏，并作为浏览器标签页图标。",
+      "upload": "上传图片…",
+      "builtIn": "使用内置标志",
+      "tooBig": "图片大于 256 KB：请选择更小的图片。",
+      "badType": "请选择 PNG、JPEG、SVG 或 WebP 图片。",
+      "name": "平台名称",
+      "nameHelp": "显示在顶部栏和登录页。留空：使用你填写的英文名称，若无则使用内置名称。",
+      "tabTitle": "浏览器标签页标题",
+      "tabTitleHelp": "浏览器标签页和书签的标题。留空：使用平台名称。",
+      "signinTexts": "登录页文字",
+      "afterSave": "点击“保存设置”后生效。",
+      "textLanguage": "文字的语言",
+      "textLanguageHelp": "每种语言有自己的文字；字段留空时使用英文文字，若无则使用内置文字。"
+    },
+    "tokenKept": "已保存（输入新值可替换）",
+    "lastError": "上次发送失败 {{time}}：{{error}}",
+    "accounts": {
+      "title": "使用其他系统的账户登录",
+      "intro": "当 IDCP 无法验证密码时，会依次询问下面的各个系统；第一个接受的系统即完成登录。相同的<b>邮箱</b>在各处都是同一个人。按需添加，然后<b>保存设置</b>。",
+      "removeTip": "移除此账户来源",
+      "moveUp": "提前询问此来源",
+      "moveDown": "推后询问此来源",
+      "signIn": "登录",
+      "loginHelp": "首次登录时，IDCP 会创建角色为“查看者”的账户：可在 管理 → 用户 中更改。已禁用的 IDCP 账户仍保持禁用。",
+      "import": "人员",
+      "importNow": "立即导入人员",
+      "imported": "已创建 {{created}} 个账户，{{existing}} 个已存在。",
+      "importHelp": "为其中列出的每个人创建 IDCP 账户（查看者），以便在首次登录前分配角色。需要 API 令牌；请先保存。",
+      "pmis": {
+        "setup": "人们使用 PMIS 用户 ID 或邮箱及 PMIS 密码登录 IDCP。",
+        "tokenHelp": "可选：仅“导入人员”需要。在 PMIS 中：账户 → API 令牌（以 pmis_ 开头）。加密保存。",
+        "token": "API 令牌"
+      },
+      "add": "+ 添加 {{system}}",
+      "url": "地址",
+      "login": "允许使用 {{system}} 账户登录",
+      "more": "以后可以用同样的方式添加其他类型（例如 LDAP / Active Directory、OpenID Connect 单点登录）。",
+      "mattermost": {
+        "setup": "人们使用 Mattermost 用户名或邮箱及 Mattermost 密码登录 IDCP。",
+        "token": "机器人令牌",
+        "tokenHelp": "可选：仅“导入人员”需要。机器人的令牌（集成 → 机器人账户），例如与 Mattermost 私信相同的令牌。加密保存。"
+      }
+    },
+    "groups": {
+      "display": "语言与时间",
+      "security": "安全",
+      "runs": "运行",
+      "storage": "存储",
+      "local": "IDCP 账户"
+    }
+  },
+  "transfer": {
+    "title": "备份与迁移",
+    "intro": "将流程、算子、数据源、存储后端和文档导出为一个文件，并可在此处或另一台 IDCP 服务器上导入该文件。导入从不删除任何内容；写入之前你会先看到将要发生的变化。",
+    "kinds": {
+      "flows": {
+        "title": "流程",
+        "search": "搜索流程…"
+      },
+      "operators": {
+        "title": "算子",
+        "search": "搜索算子…"
+      },
+      "datasources": {
+        "title": "数据源",
+        "search": "搜索数据源…"
+      },
+      "storage": {
+        "title": "存储",
+        "search": "搜索存储…"
+      },
+      "docs": {
+        "title": "文档",
+        "search": "搜索文档…"
+      },
+      "datasets": {
+        "title": "数据集",
+        "search": "搜索数据集…"
+      },
+      "check_rules": {
+        "title": "检查规则",
+        "search": "搜索检查规则…"
+      }
+    },
+    "itemKinds": {
+      "flow": "流程",
+      "operator": "算子",
+      "operator_working_copy": "算子工作副本",
+      "datasource": "数据源",
+      "storage": "存储后端",
+      "doc": "文档页面",
+      "dataset": "数据集设置",
+      "check_rule": "检查规则"
+    },
+    "fields": {
+      "flow": "流程",
+      "published": "已发布",
+      "workingCopy": "工作副本",
+      "operator": "算子",
+      "shape": "形态",
+      "version": "版本",
+      "package": "包",
+      "kind": "类型",
+      "dataSource": "数据源",
+      "connector": "连接器",
+      "backend": "后端",
+      "tier": "层级",
+      "page": "页面",
+      "address": "地址",
+      "draft": "草稿",
+      "name": "名称",
+      "result": "结果",
+      "willBe": "将会",
+      "note": "备注"
+    },
+    "notYet": "尚未发布",
+    "yes": "是",
+    "draft": "草稿",
+    "export": {
+      "title": "导出",
+      "versions": {
+        "label": "版本",
+        "all": "所有版本（流程和算子的完整历史）",
+        "latest": "仅最新版本"
+      },
+      "workingCopies": {
+        "label": "工作副本",
+        "check": "包含流程和算子未发布的工作副本"
+      },
+      "dependencies": {
+        "label": "包含流程所用内容",
+        "check": "所选流程使用的算子、数据源和存储后端"
+      },
+      "secrets": {
+        "label": "包含密钥",
+        "check": "数据源和存储的密码与密钥",
+        "warning": "该文件将以明文包含密码和密钥：请像保护这些系统本身一样妥善保管。"
+      },
+      "exporting": "导出中…",
+      "button_other": "导出 {{count}} 项"
+    },
+    "import": {
+      "title": "导入",
+      "file": "导出文件",
+      "exists": {
+        "flows": "此处已存在的流程",
+        "working_copies": "此处已存在的工作副本",
+        "datasources": "此处已存在的数据源",
+        "storage": "此处已存在的存储后端",
+        "docs": "此处已存在的文档页面",
+        "datasets": "此处已存在的数据集"
+      },
+      "datasetPolicy": {
+        "keep": "保留其设置；只补充缺少的部分",
+        "replace": "使用导入的设置"
+      },
+      "flowPolicy": {
+        "version": "补上其缺少的版本（如果历史不同，则把文件中的最新版本作为其下一个版本）",
+        "skip": "保持不变（仅添加其缺少的版本）"
+      },
+      "policy": {
+        "keep": "保持不变",
+        "replace": "被导入的内容替换"
+      },
+      "operators": {
+        "label": "算子",
+        "help": "此处已存在的版本永远不会被更改：相同的代码会跳过，不同的代码会报告出来。"
+      },
+      "reading": "读取中…",
+      "preview": "预览",
+      "importing": "导入中…",
+      "import": "导入",
+      "manifest": "文件由 {{by}} 于 {{at}} 导出。",
+      "manifestSecrets": "文件由 {{by}} 于 {{at}} 导出 · 包含密钥。",
+      "search": "搜索条目…",
+      "outcome": {
+        "done": "已完成",
+        "kept": "已保留",
+        "failed": "失败"
+      }
+    }
+  },
+  "account": {
+    "title": "账户",
+    "resetBanner": "管理员重置了你的密码。请在下方设置新密码。",
+    "tabs": {
+      "profile": "个人资料",
+      "password": "密码",
+      "prefs": "偏好设置"
+    },
+    "profile": {
+      "userId": "用户 ID",
+      "email": "邮箱",
+      "role": "角色",
+      "roleNote": "（由管理员更改角色）",
+      "memberSince": "注册时间",
+      "name": "姓名",
+      "namePlaceholder": "你的姓名",
+      "saved": "已保存。"
+    },
+    "password": {
+      "current": "当前密码",
+      "new": "新密码",
+      "newPlaceholder": "至少 {{n}} 个字符",
+      "again": "再次输入新密码",
+      "change": "修改密码",
+      "differ": "两次输入的新密码不一致。",
+      "changed": "密码已修改。"
+    },
+    "mine": {
+      "flows": {
+        "tab": "我的流程",
+        "search": "搜索我的流程…",
+        "empty": "你还没有任何流程。",
+        "notYet": "尚未发布",
+        "never": "从未运行"
+      },
+      "operators": {
+        "tab": "我的算子",
+        "search": "搜索我的算子…",
+        "empty": "你还没有任何算子。"
+      },
+      "runs": {
+        "tab": "我的运行",
+        "search": "搜索运行 ID 或流程名称…",
+        "empty": "你还没有启动过任何运行。",
+        "workingCopy": "工作副本"
+      }
+    },
+    "fields": {
+      "flow": "流程",
+      "description": "描述",
+      "published": "已发布",
+      "lastRun": "最近运行",
+      "operator": "算子",
+      "kind": "类型",
+      "shape": "形态",
+      "latest": "最新",
+      "run": "运行",
+      "status": "状态",
+      "started": "开始时间"
+    },
+    "prefs": {
+      "language": "语言",
+      "rememberSearches": "表格搜索记忆时长",
+      "rememberHelp": "表格在你最后一次使用后，会在这段时间内保留其搜索、筛选和页码；排序和每页行数始终保留。保存在此浏览器中。",
+      "memory": {
+        "never": "不记住",
+        "m15": "15 分钟",
+        "h1": "1 小时",
+        "h4": "4 小时",
+        "d1": "1 天",
+        "w1": "1 周"
+      },
+      "sound": {
+        "label": "提示音",
+        "check": "在此浏览器中播放提示音",
+        "help": "新通知到达时播放（前提是管理员上传了提示音）。浏览器只有在你点击过页面后才会播放声音。"
+      },
+      "theme": {
+        "label": "主题",
+        "system": "跟随浏览器",
+        "light": "浅色",
+        "dark": "深色",
+        "help": "随账户保存，在其他浏览器中同样生效。靛蓝：靛蓝色的顶栏和侧边栏，中间是浅色工作区。“跟随浏览器”会按浏览器的外观设置使用浅色或深色（浏览器默认跟随电脑）。",
+        "indigo": "靛蓝"
+      },
+      "dateFormat": {
+        "label": "日期和时间格式",
+        "default": "平台默认（{{sample}}）",
+        "help": "IDCP 中所有日期和时间的显示方式。随账户保存。"
+      }
+    }
+  },
+  "login": {
+    "language": "语言",
+    "requested": "<b>申请已发送。</b>管理员将审批你的账户并为其选择角色。审批通过后即可登录。",
+    "backToSignIn": "返回登录",
+    "createAccount": "创建账户",
+    "userId": "用户 ID",
+    "userIdHelp": "用于登录。3-32 个字符：字母、数字、. _ -",
+    "name": "姓名",
+    "email": "邮箱",
+    "userIdOrEmail": "用户 ID 或邮箱",
+    "password": "密码",
+    "passwordAgain": "再次输入密码",
+    "passwordsDiffer": "两次输入的密码不一致。",
+    "requestAccount": "申请账户",
+    "signIn": "登录",
+    "haveAccount": "已有账户？<action>登录</action>",
+    "welcome": "欢迎回来！",
+    "welcomeSub": "登录以使用{{name}}",
+    "registerSub": "申请账户：管理员审批后会为你选择角色。",
+    "requestSent": "申请已发送",
+    "showPassword": "显示密码",
+    "hidePassword": "隐藏密码",
+    "remember": "记住我",
+    "forgot": "忘记密码？",
+    "forgotText": "密码不会通过邮件重置。请联系管理员为你设置新密码（管理 → 用户），之后可在“账户”中修改。",
+    "newPasswordMin": "密码（至少 {{n}} 个字符）",
+    "askAdmin": "没有账户？请联系平台管理员。",
+    "hero": {
+      "headline": "从原始数据到",
+      "highlight": "可信数据集",
+      "tagline": "连接数据源，构建在 Ray 上大规模清洗、过滤和去重数据的流程，检查数据质量，并发布团队可查找和复用的版本化数据集。"
+    },
+    "features": {
+      "catalog": {
+        "title": "数据目录",
+        "text": "查找数据集及其结构、负责人和血缘。"
+      },
+      "pipelines": {
+        "title": "数据流水线",
+        "text": "逐步构建流程，并在 Ray 上以任意规模运行。"
+      },
+      "quality": {
+        "title": "数据质量",
+        "text": "每个数据集都有检查，坏数据不会发布。"
+      },
+      "connections": {
+        "title": "数据连接",
+        "text": "读写数据库、对象存储和文件服务器。"
+      }
+    },
+    "noAccount": "没有账户？<action>注册</action>",
+    "footer": "© {{year}} {{name}}",
+    "version": "版本 {{version}}"
+  },
+  "notifications": {
+    "title": "通知",
+    "intro": "最近 {{days}} 天内发送到你铃铛中的所有通知。铃铛本身只显示最新的 30 条。",
+    "search": "搜索消息…",
+    "event": "事件",
+    "message": "消息",
+    "new": "新",
+    "events": {
+      "run.failed": "运行失败",
+      "run.succeeded": "运行成功",
+      "run.stuck": "运行停滞",
+      "storage.down": "存储不可用",
+      "storage.up": "存储已恢复",
+      "user.registered": "账户申请",
+      "backup.done": "备份完成",
+      "backup.failed": "备份失败",
+      "cleanup.done": "清理完成",
+      "scheduler.takeover": "调度器已转移",
+      "check.failed": "检查未通过",
+      "dataset.late": "数据集延迟",
+      "impact.notice": "变更通知",
+      "schema.changed": "结构已变更"
+    }
+  }
+}

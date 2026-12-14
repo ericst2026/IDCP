@@ -1,0 +1,11 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: datasource_files
+version: 1.0.0
+description: List files in a file data source at any depth (one item per file, read lazily by the workers).
+requirements: []
+changelog: Initial version (seed)
+operators:
+  - name: datasource_files
+    entry: datasource_files.ops:DatasourceFiles
+    description: List files in a file data source at any depth (one item per file, read lazily by the workers).
+official: true

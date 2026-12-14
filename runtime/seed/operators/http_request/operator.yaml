@@ -1,0 +1,11 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: http_request
+version: 1.0.0
+description: Call an HTTP API once per item (URL and body from the item's JSON fields).
+requirements: []
+changelog: Initial version (seed)
+operators:
+  - name: http_request
+    entry: http_request.ops:HttpRequest
+    description: Call an HTTP API once per item (URL and body from the item's JSON fields).
+official: true

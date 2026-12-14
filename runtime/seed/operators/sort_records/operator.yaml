@@ -1,0 +1,11 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: sort_records
+version: 1.0.1
+description: Sort rows by one or more fields.
+requirements: []
+changelog: "1.0.1: empty values sort last also when descending (they came first). 1.0.0: Initial version (seed)"
+operators:
+  - name: sort_records
+    entry: sort_records.ops:SortRecords
+    description: Sort rows by one or more fields.
+official: true

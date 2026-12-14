@@ -1,0 +1,11 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: derive_fields
+version: 1.0.1
+description: "Add fields from templates, e.g. {full_name: '{first} {last}'}."
+requirements: []
+changelog: "1.0.1: a template that cannot be filled (e.g. {customer.name}) fails the item with a message saying how to write it, not a Python error. 1.0.0: Initial version (seed)"
+operators:
+  - name: derive_fields
+    entry: derive_fields.ops:DeriveFields
+    description: "Add fields from templates, e.g. {full_name: '{first} {last}'}."
+official: true

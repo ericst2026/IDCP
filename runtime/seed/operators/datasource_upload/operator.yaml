@@ -1,0 +1,11 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: datasource_upload
+version: 1.0.0
+description: Upload each input file to a file data source (S3, SFTP, SMB, WebDAV, Hugging Face, ...).
+requirements: []
+changelog: Initial version (seed)
+operators:
+  - name: datasource_upload
+    entry: datasource_upload.ops:DatasourceUpload
+    description: Upload each input file to a file data source (S3, SFTP, SMB, WebDAV, Hugging Face, ...).
+official: true

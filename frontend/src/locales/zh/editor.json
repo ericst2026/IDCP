@@ -1,0 +1,481 @@
+{
+  "loading": "加载中…",
+  "cancel": "取消",
+  "kind": {
+    "official": "官方",
+    "custom": "自定义",
+    "mine": "我的"
+  },
+  "toolbar": {
+    "versionSelectTip": "工作副本，或打开某个已发布版本（保存后它将成为工作副本）",
+    "workingCopy": "工作副本",
+    "versionOption": "v{{version}} — {{message}}",
+    "versionOptionLatest": "v{{version}}（已发布，最新）— {{message}}",
+    "noMessage": "无说明",
+    "unsaved": "未保存的更改",
+    "draftTip": "可随意保存和测试；准备就绪后再发布版本",
+    "savedNotInLatest": "已于 {{time}} 保存 · 尚未包含在 v{{version}} 中",
+    "savedNotPublished": "已于 {{time}} 保存 · 未发布",
+    "sameAs": "与 v{{version}} 相同",
+    "notSaved": "未保存",
+    "showingVersion": "正在显示 v{{version}}：保存后即可在此基础上继续",
+    "problems_other": "{{count}} 个问题",
+    "valid": "有效",
+    "views": {
+      "canvas": "画布",
+      "canvasTip": "画布：以方框和箭头编辑流程",
+      "split": "分屏视图",
+      "splitTip": "分屏视图：画布与 YAML 并排显示",
+      "yaml": "YAML",
+      "yamlTip": "YAML：以 YAML 文本编辑流程"
+    },
+    "autoLayout": "自动布局",
+    "autoLayoutTip": "自动布局：从上到下排列方框",
+    "related": "相关流程",
+    "relatedTip": "通过导出数据集与此流程相连的流程",
+    "deleteFlow": "删除流程",
+    "deleteFlowTip": "删除此流程（其运行及历史记录将保留）",
+    "save": "保存",
+    "saveTip": "保存工作副本（不生成新版本；发布版本才会生成）",
+    "publish": "发布版本",
+    "publishTip": "将当前屏幕上的内容作为下一个版本",
+    "saveCopy": "另存为我的副本",
+    "run": "运行",
+    "runTip": "运行工作副本（会先保存）或最新发布的版本"
+  },
+  "readOnlyBanner": "此流程属于 {{owner}}：你可以查看，但只有其所有者或管理员可以修改或运行它。点击“另存为我的副本”即可基于它创建你自己的流程。",
+  "nobody": "无人",
+  "notices": {
+    "cycle": "连接 {{source}} → {{target}} 会形成循环。",
+    "unchanged": "自版本 {{version}} 以来没有更改。",
+    "published": "已发布版本 {{version}}。"
+  },
+  "changeOperator": {
+    "title": "更改 {{step}} 的算子",
+    "confirm": "更改",
+    "dropsParams_other": "{{operator}} 没有参数 {{params}}：将从该步骤中移除。",
+    "dropsPin": "固定的版本 {{pin}} 不适用于 {{operator}}：该步骤将使用其最新版本。"
+  },
+  "yaml": {
+    "notMapping": "流程必须是一个映射（mapping）",
+    "status": "YAML 与画布编辑的是同一个流程。方框位置单独保存。"
+  },
+  "deleteFlow": {
+    "title": "删除流程",
+    "confirm": "删除",
+    "message": "删除流程“{{name}}”？其运行及历史记录将保留。",
+    "messageWithFeeds": "删除流程“{{name}}”？其运行及历史记录将保留。\n\n警告：{{feeds}}。",
+    "feed": "“{{flow}}” 使用它的数据集“{{asset}}”",
+    "feedSeparator": "；",
+    "notDeleted": "未删除"
+  },
+  "saveCopy": {
+    "title": "另存为我的副本",
+    "label": "副本名称",
+    "defaultName": "{{name}}（副本）"
+  },
+  "publishDialog": {
+    "title": "发布版本 {{version}}",
+    "publish": "发布",
+    "text": "当前屏幕上的内容将成为 v{{version}}。已发布的版本永不改变；定时计划和传感器运行最新的版本。在此期间可继续保存和测试工作副本。",
+    "message": "有哪些变更？",
+    "messagePlaceholder": "例如：提高分数阈值"
+  },
+  "relationsTitle": "与 {{name}} 关联的流程",
+  "quickAdd": {
+    "replaceTitle": "步骤 {{step}} 的算子",
+    "addAfterTitle": "在 {{step}} 之后添加步骤",
+    "addTitle": "添加步骤",
+    "hintReplace": "↑ ↓ 选择，Enter 或双击使用。",
+    "hintAdd": "↑ ↓ 选择，Enter 或双击添加。",
+    "hintAddAfter": "↑ ↓ 选择，Enter 或双击添加。新步骤将读取 {{step}} 的输出。"
+  },
+  "settings": {
+    "title": "流程设置",
+    "owner": "所有者 <b>{{owner}}</b>",
+    "changeOwner": "更改所有者",
+    "name": "名称",
+    "nameRequired": "名称为必填项",
+    "description": "描述",
+    "selectHint": "选择一个方框以配置该步骤。按 Delete 键可删除方框或连线。",
+    "storage": "工作存储：此流程的运行写入步骤输出的位置",
+    "storageDefault": "平台默认",
+    "storageDefaultNamed": "平台默认（{{backend}}）",
+    "storageHelp": "随流程一起保存（已发布的版本保留各自的设置）。每次运行的文件夹为此存储上的 runs/<run id>/。",
+    "triggers": "触发器",
+    "schedule": "定时计划（cron）",
+    "timeZone": "时间按 {{zone}} 计算（平台时区）",
+    "sensor": "当此数据集有新版本时",
+    "assetPlaceholder": "导出数据集名称",
+    "triggersHelp": "触发器运行最新的已发布版本，并使用默认参数。参见 文档 → 流程设置与触发器。",
+    "tolerance": {
+      "label": "允许失败的条目",
+      "help": "每个步骤中允许失败而不使运行失败的条目比例（0：不允许）。按步骤检查：没有步骤超过该比例时，运行以警告方式成功，其导出数据集获得新版本；失败的条目仍会列出。"
+    },
+    "openDataset": "打开数据集 {{name}}"
+  },
+  "stepId": {
+    "required": "步骤 ID 为必填项",
+    "spaces": "步骤 ID 不能以空格开头或结尾",
+    "tooLong": "步骤 ID 过长（最多 100 个字符）",
+    "badChars": "步骤 ID 不能包含 {{chars}}",
+    "charsJoin": " 或 ",
+    "exists": "已存在名为“{{name}}”的步骤"
+  },
+  "node": {
+    "inlinePython": "内联 Python",
+    "noLogic": "（尚无逻辑）",
+    "batch": "批大小 {{size}}",
+    "mergesChildren": "合并 {{step}} 的子条目",
+    "oneResultPer": "每个 {{group}} 一个结果",
+    "oneResult": "所有条目一个结果"
+  },
+  "properties": {
+    "deleteStep": "删除步骤",
+    "deleteStepTip": "删除此步骤（也可按 Delete 键）",
+    "invalidJson": "JSON 无效",
+    "tabs": {
+      "logic": "逻辑",
+      "inputs": "输入",
+      "params": "参数",
+      "execution": "执行",
+      "output": "输出",
+      "checks": "检查"
+    },
+    "logic": {
+      "inlineIntro": "内联 Python 步骤逻辑，随此流程版本一起保存。",
+      "editCode": "编辑代码",
+      "requirements": "依赖（pip，每行一个）",
+      "operator": "算子",
+      "change": "更改…",
+      "version": "版本",
+      "versionPlaceholder": "最新（{{version}}）",
+      "versionHelp": "留空 = 最新有效版本 · 1.2.0 = 精确版本 · ^1 = 最新的 1.x",
+      "viewCode": "查看代码"
+    },
+    "inputs": {
+      "sourceNone": "源步骤没有输入；它负责产生条目。",
+      "label": "输入（在画布上连接方框）",
+      "remove": "移除",
+      "required": "请至少连接一个输入",
+      "joinMode": "合并方式",
+      "joinZip": "zip — 每个在所有输入中都存在的键对应一个单元",
+      "joinUnion": "union — 所有输入的全部条目",
+      "when": "条件（when）— 不满足条件的条目将被跳过并原样传递",
+      "lookup": "查找（lookup）— 此步骤可使用另一步骤完成后的结果：条件中为 <code>{{field}}</code>，代码中为 <code>{{ctx}}</code>",
+      "lookupNone": "— 无 —",
+      "lookupOptionPer": "{{step}}（每个 {{group}} 一个结果）",
+      "lookupOptionOne": "{{step}}（一个结果）",
+      "lookupHelpGroup": "每个条目使用 <b>{{step}}</b> 针对其自身 <code>{{group}}</code> 的结果，例如 <code>{{example}}</code>。该步骤在 <b>{{step}}</b> 完成后开始。",
+      "lookupHelp": "每个条目使用 <b>{{step}}</b> 的结果，例如 <code>{{example}}</code>。该步骤在 <b>{{step}}</b> 完成后开始。",
+      "lookupOptionShape": "{{step}}（{{shape}}）",
+      "lookupMatch": "匹配方式",
+      "lookupMatchGroup": "group — 聚合步骤针对该条目所属分组的结果",
+      "lookupMatchField": "field — 键等于该条目某个字段值的条目",
+      "lookupMatchAll": "all — 全部条目，供步骤代码使用",
+      "lookupHelpField": "每个条目获得 <b>{{step}}</b> 中键等于其 <code>{{on}}</code> 的那个条目的字段：可用于条件（例如 <code>{{example}}</code>），代码中为 <code>{{ctx}}</code>。没有匹配时为空，因此基于它的条件会跳过该条目。该步骤在 <b>{{step}}</b> 完成后开始。",
+      "lookupHelpAll": "代码通过 <code>{{ctx}}</code> 获得 <b>{{step}}</b> 的全部条目，每个 worker 只读取一次（例如 <code>{{op}}</code>）。不能用于条件。<b>{{step}}</b> 有任何变化时，所有条目都会重新计算。该步骤在 <b>{{step}}</b> 完成后开始。",
+      "lookupOn": "On（此条目中保存键的字段）",
+      "lookupKeyField": "lookup 条目的键字段",
+      "lookupKeyFieldEmpty": "留空：使用其键",
+      "context": "相邻上下文（只读，例如上一个/下一个分块）",
+      "contextNone": "无",
+      "groupBy": "分组依据（条目字段或 meta 值；留空：所有条目合为一个结果）",
+      "groupByHelpParallel": "在其输入步骤完成后运行。每个分组切片后在多个 worker 上运行，最后合并一次。",
+      "groupByHelp": "在其输入步骤完成后运行。每个分组由一个 worker 处理。",
+      "sliceSize": "切片大小（每个并行切片的成员数；0：每组一个任务）",
+      "sliceHelp": "越小：可同时工作的 worker 越多。只有成员发生变化的切片才会重新运行。",
+      "mergeOf": "合并以下步骤的子条目（split 步骤）",
+      "uses": "此步骤代码打开的数据源",
+      "usesSearch": "搜索要添加的数据源…",
+      "usesNone": "未注册数据源",
+      "usesHelp": "仅当算子自身的代码调用 ctx.datasource(name) 时才需要。datasource_read / datasource_write 之类的步骤会在参数中指定其数据源。"
+    },
+    "params": {
+      "allJson": "全部参数（JSON）— 运行参数请使用“{{example}}”"
+    },
+    "execution": {
+      "sourceParallel": "源步骤在并行的 Ray 任务中列出其分区。",
+      "strategy": "策略",
+      "rayTasks": "ray_tasks — 无状态任务，每个批次一个任务",
+      "rayActors": "ray_actors — 长期存活的 worker，setup() 只执行一次（模型）",
+      "local": "local — 在 driver 进程中运行（小型步骤、调试）",
+      "replicas": "副本数（actor）",
+      "batchSize": "批大小",
+      "maxInFlight": "最大并发批次数",
+      "maxAttempts": "每个条目的最大尝试次数",
+      "cpus": "每个任务的 CPU 数",
+      "gpus": "每个任务的 GPU 数",
+      "localHelp": "local 在 head 节点上的运行驱动程序中执行，不经过 Ray：不预留任何资源，因此每任务 CPU 和 GPU 不适用。同时运行的批次数受一个小线程池限制，该线程池由本次运行的所有 local 步骤共享。",
+      "cache": "条目缓存（跳过之前以相同输入、代码和参数计算过的条目）",
+      "cacheDefaultOn": "默认（开启）",
+      "cacheDefaultOff": "默认（关闭：非确定性）",
+      "on": "开启",
+      "off": "关闭",
+      "clusterNote": "v1 在共享的 Ray 集群上运行所有步骤（暂不支持动态资源池）。"
+    },
+    "output": {
+      "where": "输出写入运行工作区：<code>{{path}}</code>。键保留输入的文件夹结构。",
+      "workStorage": "<工作存储>",
+      "export": "导出为数据集（其他流程可以读取）",
+      "exportPlaceholder": "例如 ocr-md",
+      "exportHelp": "已发布版本的每次成功运行都会为此数据集添加一个版本。其他流程用 asset_items 读取它，或在它有新版本时启动。",
+      "openDataset": "打开数据集页面"
+    }
+  },
+  "palette": {
+    "intro": "拖到画布上，或双击以添加到所选步骤之后。双击方框可查看其代码。",
+    "operators": "算子",
+    "inFlow": "此流程中",
+    "favorites": "收藏",
+    "recent": "最近使用",
+    "searchHint": "输入以搜索，或选择类型或形态。按 Ctrl+K 或双击画布可在该处添加步骤。",
+    "newInline": "新建内联逻辑",
+    "newInlineHint": "此流程中的一次性 Python 代码",
+    "inlineSaved": "Python，随流程一起保存",
+    "inline": {
+      "map": "内联步骤（按条目）",
+      "batch": "内联步骤（按批次）",
+      "split": "内联 split（1 → 多）",
+      "merge": "内联 merge（多 → 1，用于 split 之后）",
+      "aggregate": "内联 aggregate（全部或一组 → 1）",
+      "source": "内联 source",
+      "sink": "内联 sink（写入外部）"
+    }
+  },
+  "search": {
+    "placeholder": "搜索算子…（名称、描述）",
+    "kind": "类型",
+    "kindAll": "类型：全部",
+    "shape": "形态",
+    "shapeAll": "形态：全部",
+    "count_other": "{{count}} 个算子",
+    "countShowing_other": "{{count}} 个算子，显示 {{shown}} 个",
+    "showMore": "显示更多",
+    "favRemove": "取消收藏",
+    "favAdd": "加入收藏",
+    "favorite": "收藏"
+  },
+  "runDialog": {
+    "title": "运行版本 {{version}}",
+    "titleWorkingCopy": "运行工作副本",
+    "run": "运行",
+    "what": "运行",
+    "whatWorkingCopy": "工作副本",
+    "whatPublished": "已发布版本 v{{version}}",
+    "parameters": "参数",
+    "presetTip": "预设：{{name}}",
+    "presetPickTip": "填入已保存的一组值",
+    "noPresetsTip": "尚无预设：另存为预设…",
+    "presetDefaults": "预设：默认值",
+    "noPresets": "尚无预设",
+    "presetOption": "预设：{{name}}",
+    "deletePreset": "删除预设",
+    "deletePresetTip": "删除此预设",
+    "saveAsPreset": "另存为预设…",
+    "paramsHelp": "仅用于本次运行：流程保留其默认值。步骤以 <code>{{example}}</code> 的形式使用它们。",
+    "noParams": "无（可在流程设置中添加）。",
+    "sample": "抽样",
+    "samplePlaceholder": "全部",
+    "sampleHelp": "仅取前 N 个源条目，用于快速试验改动",
+    "recomputeFrom": "从以下步骤重新计算",
+    "reuseUnchanged": "— 复用所有未更改的内容 —",
+    "fromStep": "{{step}}（及其之后的所有步骤）",
+    "cache": "缓存",
+    "noCache": "所有步骤均忽略缓存",
+    "savePreset": {
+      "title": "另存为预设",
+      "label": "预设名称",
+      "message": "保存这些参数值，以便在此对话框中再次选用。"
+    },
+    "deletePresetDialog": {
+      "title": "删除预设",
+      "confirm": "删除",
+      "message": "删除预设“{{name}}”？"
+    }
+  },
+  "params": {
+    "types": {
+      "text": "文本",
+      "number": "数字",
+      "boolean": "真 / 假",
+      "folder": "文件夹（存储）",
+      "json": "JSON"
+    },
+    "errors": {
+      "enterNumber": "请输入数字",
+      "notNumber": "不是数字",
+      "notJson": "不是有效的 JSON",
+      "duplicate": "有两个参数同名",
+      "badName": "名称：字母、数字和 _（用作 {{example}}）"
+    },
+    "true": "真",
+    "false": "假",
+    "folderPlaceholder": "{{backend}} 中的文件夹",
+    "browse": "浏览…",
+    "table": "运行参数：步骤以 <code>{{example}}</code> 的形式使用它们；每次运行都可以修改",
+    "namePlaceholder": "名称",
+    "descriptionPlaceholder": "描述（运行时显示）",
+    "remove": "移除",
+    "removeLabel": "移除参数",
+    "add": "添加参数"
+  },
+  "folderPicker": {
+    "title": "选择文件夹",
+    "usePath": "使用“{{path}}”",
+    "useTop": "使用顶层文件夹",
+    "noFolders": "其中没有文件夹。",
+    "noFoldersFiles_other": "其中没有文件夹（此处有 {{count}} 个文件）。",
+    "files_other": "此文件夹中有 {{count}} 个文件。"
+  },
+  "codeModal": {
+    "readOnlyTitle": "{{step}} · {{operator}}（只读）",
+    "officialNote": "官方算子不能直接编辑。",
+    "immutableNote": "已注册的版本不可更改；要修改请发布新版本。",
+    "duplicate": "复制为内联步骤",
+    "loading": "加载中…",
+    "loadError": "# 无法加载源代码：{{error}}",
+    "inlineTitle": "{{step}} · 内联步骤逻辑",
+    "promote": "提升为算子…",
+    "promoteTip": "将此代码发布为可复用、带版本的算子",
+    "namePlaceholder": "算子名称",
+    "descriptionPlaceholder": "描述",
+    "useIt": "在此步骤中使用",
+    "publish": "发布",
+    "done": "完成",
+    "class": "类（留空 = 唯一的 Operator 子类）",
+    "contract": "约定",
+    "rules": {
+      "unit": "针对<b>单个条目</b>（<code>process</code>）或<b>单个批次</b>（<code>process_batch</code>）编写。无需 Ray 代码。",
+      "copies": "会同时运行多个副本：不要使用全局计数器，也不要依赖其他步骤需要的本地文件。",
+      "setup": "在 <code>setup</code> 中加载模型 — 每个 worker 只执行一次。",
+      "returns": "返回值即可；由平台负责写入（str → 文本，dict → JSON）。",
+      "fields": "返回的 dict 中的小数值会成为可用于条件的字段（例如 <code>score</code>）。",
+      "kinds": "<code>input_kind</code>：file · text · json · records。<code>shape = \"split\"</code> 会产出子条目。",
+      "datasource": "用 <code>ctx.datasource(name)</code> 访问已声明的数据源，用 <code>ctx.secret(name)</code> 访问密钥。"
+    },
+    "tryIt": "要试用，请保存流程并以小样本运行。可用后，<b>提升为算子</b>会将其发布为其他流程可使用的带版本算子。"
+  },
+  "conflict": {
+    "title": "其他人已保存此流程",
+    "overwrite": "覆盖",
+    "message": "{{who}} 在你打开后于 {{when}} 保存了此流程。要用你屏幕上的内容覆盖他们的更改吗？",
+    "notSaved": "未保存：其他人更改了此流程。重新加载页面以查看他们的版本。",
+    "recent": "{{who}} 在 {{minutes}} 分钟前保存了此流程：编辑前请先与其确认。"
+  },
+  "checks": {
+    "none": "没有检查：不检查此步骤的数据。",
+    "stepHelp": "对此步骤数据的质量检查（对于写出步骤：即它写入的行），在其所有条目完成后执行。严重级别为\"错误\"的检查失败会使运行失败，失败的运行不会为其导出数据集添加版本。可选：没有检查时步骤照常工作。",
+    "severityHelp": "错误：失败会使运行失败；警告：运行继续，只报告失败",
+    "severity": {
+      "error": "错误",
+      "warn": "警告"
+    },
+    "remove": "删除此检查",
+    "add": "添加检查",
+    "number": "检查编号（有关检查的提示会引用它）",
+    "allTextFields": "所有文本字段",
+    "args": {
+      "field": "字段",
+      "values": "允许的值",
+      "min": "最小",
+      "max": "最大",
+      "ratio": "最大比例（%）"
+    },
+    "kinds": {
+      "min_rows": {
+        "label": "至少 N 行",
+        "help": "数据至少有\"最小\"行。"
+      },
+      "not_null": {
+        "label": "不能为空",
+        "help": "每一行的该字段都有值（不缺失、不为 null、不为空白）。"
+      },
+      "unique": {
+        "label": "唯一",
+        "help": "没有两行在该字段上值相同（忽略空值）。"
+      },
+      "in_set": {
+        "label": "只允许指定值",
+        "help": "该字段只能是允许的值之一（用逗号分隔）；忽略空值。"
+      },
+      "range": {
+        "label": "在范围内",
+        "help": "该字段中的数字介于\"最小\"和\"最大\"之间（任一可留空）。"
+      },
+      "max_empty": {
+        "label": "空值较少",
+        "help": "该字段为空的行最多占此比例。"
+      },
+      "max_drop_ratio": {
+        "label": "行数没有大幅下降",
+        "help": "与已发布版本最近一次成功运行相比，行数下降不超过此比例。不适用于只读取新行的增量读取。"
+      },
+      "text_length": {
+        "label": "文本长度",
+        "help": "该字段文本的字符数介于\"最小\"和\"最大\"之间（训练数据：没有空样本或超大样本）。"
+      },
+      "chat_format": {
+        "label": "对话格式",
+        "help": "该字段是一段对话：消息列表，每条消息有角色（system、user、assistant、tool）和内容。"
+      },
+      "max_pii": {
+        "label": "个人数据较少",
+        "help": "含有电子邮件地址、电话号码或银行卡号的行最多占此比例（检查该字段；留空则检查所有文本字段）。"
+      }
+    },
+    "status": {
+      "pass": "通过",
+      "fail": "失败",
+      "error": "未检查",
+      "warn": "警告"
+    },
+    "columns": {
+      "result": "结果",
+      "step": "步骤",
+      "check": "检查",
+      "severity": "严重级别",
+      "detail": "详情",
+      "when": "时间",
+      "run": "运行",
+      "trigger": "触发方式"
+    },
+    "runTitle": "质量检查",
+    "onDataset": "数据集 {{name}} 的检查",
+    "noHistory": "尚无结果：已发布的运行写入此数据集、有人使用“立即检查”或按计划时会执行检查。",
+    "groups": {
+      "builtin": "内置",
+      "official": "官方规则",
+      "custom": "自定义规则"
+    },
+    "ruleKinds": {
+      "preset": "预设：带有保存限值的内置规则",
+      "row": "每一行都必须满足的条件",
+      "dataset": "针对整个数据的条件（计数、求和、比例）"
+    },
+    "ruleMissing": "检查规则 {{name}} 已不存在：请选择其他规则或删除此检查。",
+    "severityTwoLevel": "设置了警告限值后，检查有两个级别：超过警告限值时发出警告，超过错误限值时失败。",
+    "scopeHelp": "本次运行的行：只检查本次运行写入的内容。整个数据集：运行写入后检查其中的全部内容（“立即检查”和定时检查也是如此）。",
+    "scope": {
+      "run": "本次运行的行",
+      "dataset": "整个数据集"
+    },
+    "rowShareHelp": "允许不满足条件的行所占的比例（0 % 表示每一行都必须满足）。",
+    "warnHelp": "可选：第二个更宽松的限值，只发出警告。它必须先于错误限值被触及。",
+    "warnAt": {
+      "label": "警告于",
+      "min": "低于则警告",
+      "max": "高于则警告",
+      "ratio": "警告比例（%）",
+      "optional": "可选"
+    },
+    "updateRule": "更新到 v{{version}}",
+    "updateRuleHelp": "保存此检查后规则已更改：使用其最新版本。",
+    "warnShort": "警告 {{limit}}",
+    "trigger": {
+      "run": "运行",
+      "manual": "立即检查",
+      "schedule": "定时"
+    }
+  }
+}

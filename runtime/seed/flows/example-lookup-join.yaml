@@ -1,0 +1,67 @@
+name: example-lookup-join
+description: "Join two tables without code: join_records adds each order's customer. orders (demo-mongo, pages of 25 rows) + customers (crm-mongo) → every order with its customer's name, segment, discount and industry → one CSV table. The join step reads the customers through a lookup with match all: every worker loads the customers once (a small table) and joins every page of orders with it."
+sensor:
+  enabled: false
+  asset: ""
+schedule:
+  enabled: false
+  cron: ""
+param_presets: []
+spec:
+  params: {}
+  steps:
+    orders:
+      operator: datasource_read
+      inputs: []
+      params:
+        datasource: demo-mongo
+        target: orders
+        page_size: 25
+    customers:
+      operator: datasource_read
+      inputs: []
+      params:
+        datasource: crm-mongo
+        target: customers
+    join:
+      operator: join_records
+      inputs:
+        - orders
+      lookup:
+        step: customers
+        match: all
+      params:
+        "on": customer
+        how: left
+        columns:
+          - name
+          - segment
+          - discount
+          - industry
+        suffix: _customer
+        format: jsonl
+    table:
+      operator: combine_records
+      inputs:
+        - join
+      params:
+        sort_by:
+          - order_id
+        format: csv
+  exports: []
+  execution:
+    cluster: default
+    pool: shared
+layout:
+  orders:
+    x: 230
+    y: 30
+  customers:
+    x: 530
+    y: 30
+  join:
+    x: 230
+    y: 170
+  table:
+    x: 230
+    y: 310

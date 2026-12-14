@@ -1,0 +1,416 @@
+{
+  "shared": {
+    "loading": "Loading…",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "notDeleted": "Not deleted",
+    "kind": {
+      "official": "official",
+      "custom": "custom"
+    },
+    "level": {
+      "batch": "2 · per batch",
+      "item": "1 · per item"
+    }
+  },
+  "operator": {
+    "delete": {
+      "title": "Delete operator",
+      "message": "Delete operator \"{{name}}\"? It disappears from the palette; past runs keep working. Refused while a flow uses it.",
+      "tip": "Delete this operator (refused while a flow uses it)"
+    }
+  },
+  "operators": {
+    "title": "Operators",
+    "upload": "Upload package (.zip)",
+    "new": "New operator",
+    "intro": "Reusable step logic. <b>Official</b> operators are published (or marked) by admins, including the standard library. <b>Custom</b> operators are made by engineers: <b>New operator</b> (write the code here), <b>Promote to operator…</b> on an inline step in the flow editor, or a zip with <code>operator.yaml</code> at its root (see <code>examples/operators/pdf_tools</code>). Versions are immutable.",
+    "uploadDone": "Published: {{list}}",
+    "uploadFailed": "Upload failed: {{error}}",
+    "search": "Search name or description…",
+    "empty": "No operators yet.",
+    "columns": {
+      "name": "Name",
+      "kind": "Kind",
+      "shape": "Shape",
+      "latest": "Latest",
+      "description": "Description",
+      "owner": "Owner",
+      "updated": "Updated"
+    },
+    "filters": {
+      "kind": "Kind",
+      "shape": "Shape",
+      "status": "Status",
+      "mine": "Mine",
+      "others": "Others'"
+    },
+    "importCurator": "Import NeMo Curator"
+  },
+  "operatorDetail": {
+    "yank": {
+      "title": "Yank {{ref}}",
+      "message": "New runs will refuse this version; past runs keep it.",
+      "reason": "Reason",
+      "button": "Yank"
+    },
+    "unyank": {
+      "title": "Un-yank {{ref}}",
+      "message": "The version becomes active again: new runs may use it (flows asking for the latest version too, when it is the newest).",
+      "button": "Un-yank"
+    },
+    "usedBy": {
+      "label": "Used by flows",
+      "tip": "Flows that use this operator",
+      "title": "Flows using {{name}}",
+      "empty": "No flow uses this operator yet (latest published versions and working copies)."
+    },
+    "usedInRuns": {
+      "label": "Used in runs",
+      "tip": "Runs that used it, and what they published",
+      "title": "Runs that used {{name}}"
+    },
+    "noDescription": "No description yet: add one in the editor (Edit).",
+    "seed": {
+      "banner": "A platform upgrade brought version <b>{{version}}</b> of this seed operator. It is not installed until you choose to.",
+      "install": "Install {{version}}"
+    },
+    "owner": {
+      "label": "Owner <b>{{owner}}</b>",
+      "officialMarked": "official (marked by {{by}}, {{time}}): only admins publish new versions",
+      "officialAdmin": "official (published by an admin): only admins publish new versions",
+      "custom": "custom: its owner or an admin publishes new versions",
+      "removeOfficial": "Remove official",
+      "markOfficial": "Mark as official",
+      "change": "Change owner"
+    },
+    "version": "Version",
+    "versionYanked": "{{version}} (yanked)",
+    "draft": {
+      "tip": "Saved in the editor, not published yet. Test it in a flow with the step's version set to draft.",
+      "badge": "working copy saved {{time}} by {{user}}"
+    },
+    "edit": "Edit",
+    "copy": "Copy as new operator",
+    "declarations": {
+      "title": "Declarations",
+      "input": "input",
+      "output": "output",
+      "level": "developer level",
+      "deterministic": "deterministic",
+      "resources": "resources",
+      "requirements": "requirements",
+      "package": "package",
+      "published": "published",
+      "seeded": "shipped with the platform"
+    },
+    "params": {
+      "title": "Parameters",
+      "default": "default: {{value}}",
+      "none": "none"
+    },
+    "changelog": "Changelog",
+    "description": {
+      "less": "Show less",
+      "more": "Show more: parameters, example, details"
+    }
+  },
+  "ownerDialog": {
+    "title": "Owner of {{name}}",
+    "submit": "Hand over",
+    "help": "The owner (and any admin) can change it. Viewers and disabled accounts cannot own things.",
+    "newOwner": "New owner"
+  },
+  "operatorEditor": {
+    "shapes": {
+      "map": "one item in, one output",
+      "split": "one item in, many child items",
+      "merge": "a split's children back into one",
+      "aggregate": "all items (or one group) into one",
+      "sink": "send each item outside the run",
+      "source": "produce the items"
+    },
+    "discard": {
+      "title": "Discard working copy",
+      "confirm": "Discard",
+      "message": "Throw away the saved working copy of {{name}} and go back to v{{version}}?"
+    },
+    "replace": {
+      "title": "Replace the code?",
+      "confirm": "Replace",
+      "messageSource": "A source subclasses SourceOperator and implements list(). Replace the code with the {{shape}} template?",
+      "messageOperator": "A {{shape}} operator subclasses Operator. Replace the code with the {{shape}} template?"
+    },
+    "errors": {
+      "shapeLine": "Change `shape` in the code: it is set together with other values on one line.",
+      "nameRequired": "Name is required"
+    },
+    "kindWhy": {
+      "staysOfficial": "Stays official. Only admins publish versions of official operators.",
+      "staysCustom": "Stays custom. Admins can mark it official on its page.",
+      "new": "New operators are custom. An admin marks it official on its page when it is ready."
+    },
+    "engineerOnly": "Creating operators requires the engineer role.",
+    "titleEdit": "Edit <link>{{name}}</link>",
+    "titleNew": "New operator",
+    "crumbEdit": "Edit",
+    "status": {
+      "unsaved": "unsaved changes",
+      "usedTip": "A run has used v{{version}}: changes go into a new version",
+      "unusedTip": "No run has used v{{version}} yet: Save updates it in place",
+      "savedTo": "saved to v{{version}} {{time}}",
+      "used": "used by runs",
+      "unused": "not used by any run yet"
+    },
+    "toolbar": {
+      "check": "Check",
+      "discard": "Discard working copy",
+      "discardTip": "An older working copy is loaded: throw it away and go back to the published code",
+      "save": "Save",
+      "saveTipUsed": "A run has used v{{version}}: it cannot change any more. Publish a new version.",
+      "saveTip": "Save into v{{version}} (no new version: no run has used it yet)",
+      "publishRef": "Publish {{ref}}",
+      "publish": "Publish"
+    },
+    "intro": {
+      "logic": "Write step logic for one item (<code>process</code>) or one batch (<code>process_batch</code>) — no Ray code. Publishing builds the package on the server; versions are immutable and appear in every flow designer's palette.",
+      "admin": "New operators are custom; mark them official on their page when they are ready.",
+      "engineer": "What you publish is custom and yours: only you (and admins) publish its next versions.",
+      "package": "You write only the Python module: publishing generates the rest of the package, <code>operator.yaml</code> (from the fields on the right) and an empty <code>__init__.py</code>.",
+      "copyNote": "Only the entry module of the original is copied; other modules of an uploaded zip are not (upload a zip to change those)."
+    },
+    "fields": {
+      "name": "Name (any language; not \"@\" or \"/\")",
+      "version": "Version (semver)",
+      "shape": "Shape",
+      "kind": "Kind",
+      "class": "Class (empty = the one Operator subclass in the code)",
+      "description": "Description",
+      "requirements": "Requirements (pip, one per line)",
+      "changelog": "What changed"
+    },
+    "declarations": {
+      "title": "Declarations",
+      "class": "class",
+      "shape": "shape",
+      "input": "input",
+      "output": "output",
+      "level": "level",
+      "params": "params"
+    }
+  },
+  "flows": {
+    "title": "Flows",
+    "new": "New flow",
+    "intro": "A flow is a DAG of steps. Open one to edit it on the canvas or as YAML, and to run it.",
+    "search": "Search name or description…",
+    "empty": "No flows yet.",
+    "triggerCron": "cron {{cron}}",
+    "triggerAsset": "new version of {{asset}}",
+    "columns": {
+      "name": "Name",
+      "description": "Description",
+      "version": "Version",
+      "lastRun": "Last run",
+      "updated": "Updated",
+      "triggers": "Triggers",
+      "owner": "Owner"
+    },
+    "filters": {
+      "lastRun": "Last run",
+      "never": "never",
+      "trigger": "Trigger",
+      "triggerCron": "schedule (cron)",
+      "triggerAsset": "new dataset version",
+      "triggerManual": "manual only",
+      "mine": "Mine",
+      "others": "Others'"
+    },
+    "delete": {
+      "title": "Delete flow",
+      "tip": "Delete this flow (its runs and history stay)",
+      "message": "Delete flow \"{{name}}\"? Its runs and their history stay.",
+      "warning": "Warning: {{list}}.",
+      "feedsItem": "\"{{flow}}\" uses its dataset \"{{asset}}\""
+    },
+    "create": {
+      "title": "New flow",
+      "submit": "Create",
+      "name": "Name",
+      "description": "Description",
+      "nameRequired": "Name is required"
+    }
+  },
+  "docs": {
+    "title": "Docs",
+    "newPage": "New page",
+    "draftBadge": "draft",
+    "noPages": "No pages yet.",
+    "noDocs": "No documentation yet.",
+    "updated": "Updated {{time}} by {{user}}",
+    "edit": {
+      "label": "Edit page",
+      "tip": "Edit this page"
+    },
+    "delete": {
+      "title": "Delete page",
+      "tip": "Delete this page",
+      "message": "Delete the page \"{{title}}\"?"
+    },
+    "draftBanner": "<b>Draft:</b> only admins see this page (not in the list, the page or search for anyone else).",
+    "publishPage": "Publish page",
+    "editor": {
+      "title": "Title",
+      "address": "Address",
+      "addressPlaceholder": "from the title",
+      "addressTip": "The page's address: /docs/<address>",
+      "position": "Position",
+      "draft": "Draft (admins only)",
+      "draftTip": "Only admins see a draft page: not in the list, the page or search for anyone else",
+      "create": "Create page",
+      "save": "Save",
+      "markdownHelp": "Markdown: # headings, **bold**, `code`, ```code blocks```, - lists, | tables |, [links](/docs/other-page). The preview is on the right.",
+      "section": "Group"
+    },
+    "sections": {
+      "start": "Getting started",
+      "more": "More"
+    }
+  },
+  "dashboard": {
+    "title": "Dashboard",
+    "overview": "Platform overview",
+    "hero": {
+      "getStarted": "Get started"
+    },
+    "stats": {
+      "flows": "Flows",
+      "operators": "Operators",
+      "activeRuns": "Active runs",
+      "failedRuns": "Failed runs",
+      "datasets": "Datasets"
+    },
+    "recentRuns": {
+      "title": "Recent runs",
+      "viewAll": "View all",
+      "run": "Run",
+      "flow": "Flow",
+      "status": "Status",
+      "items": "Items",
+      "started": "Started",
+      "duration": "Duration",
+      "empty": "No runs yet — open a flow and press Run."
+    },
+    "storage": "Storage",
+    "ray": {
+      "title": "Ray workers",
+      "reachable": "reachable",
+      "unreachable": "unreachable",
+      "summary_one": "{{count}} worker · {{cpus}} CPUs",
+      "summary_other": "{{count}} workers · {{cpus}} CPUs",
+      "launcher": "launcher: {{launcher}}",
+      "dashboardLink": "Ray dashboard ↗",
+      "columns": {
+        "node": "Node",
+        "state": "State",
+        "cpus": "CPUs",
+        "cpuUse": "CPU use",
+        "memory": "Memory",
+        "objectStore": "Object store",
+        "processes": "Processes"
+      },
+      "head": "head",
+      "startedAt": "started {{time}}",
+      "headTip": "The head coordinates and runs the run drivers: Ray places no tasks or actors on it, but steps with strategy local run inside their run's driver here",
+      "memoryTip": "{{used}} of {{total}}",
+      "processesTip": "Ray worker processes on this node (step tasks and actors)",
+      "noWorkers": "No live workers: runs wait until one joins (docker compose up -d --scale ray-worker=2)."
+    },
+    "scheduler": {
+      "running": "Scheduler: running (on the same instance since {{since}})",
+      "none": "Scheduler: not running — no API instance has renewed it since {{until}}"
+    }
+  },
+  "usedBy": {
+    "title": "Used by flows",
+    "titleCount": "Used by flows ({{n}})",
+    "empty": "No flow uses it yet.",
+    "columns": {
+      "flow": "Flow",
+      "step": "Step",
+      "how": "How",
+      "in": "In",
+      "owner": "Owner"
+    }
+  },
+  "usedInRuns": {
+    "workingCopy": "working copy",
+    "operatorVersion": "Operator version",
+    "allVersions": "all",
+    "count_one": "{{count}} run",
+    "count_other": "{{count}} runs",
+    "empty": "No run used it.",
+    "columns": {
+      "run": "Run",
+      "flow": "Flow",
+      "steps": "Steps (operator version)",
+      "status": "Status",
+      "published": "Published",
+      "started": "Started"
+    }
+  },
+  "relations": {
+    "columns": {
+      "flow": "Flow",
+      "asset": "Dataset",
+      "how": "How",
+      "owner": "Owner"
+    },
+    "publishesIt": "exports it",
+    "fedBy": {
+      "title": "Fed by ({{n}})",
+      "help": "Flows exporting the datasets this flow reads or watches: {{assets}}.",
+      "helpNone": "Flows exporting the datasets this flow reads or watches (it reads no exported dataset)."
+    },
+    "feeds": {
+      "title": "Feeds into ({{n}})",
+      "help": "Flows reading or watching the datasets this flow exports: {{assets}}.",
+      "helpNone": "Flows reading or watching the datasets this flow exports (it exports no dataset)."
+    }
+  },
+  "assetReaders": {
+    "readBy_one": "Read by {{count}} run",
+    "readBy_other": "Read by {{count}} runs"
+  },
+  "curatorImport": {
+    "title": "Import NeMo Curator",
+    "intro": "Choose the source code zip of an NVIDIA NeMo Curator release (e.g. Curator-1.4.0.zip from its GitHub releases). IDCP reads its text filters and modifiers, adapts them to run in IDCP, and publishes them as the next version of the curator_text operators. Check first: nothing is published until you import.",
+    "allowOlder": "Allow an older release",
+    "check": "Check",
+    "checking": "Checking…",
+    "importing": "Importing…",
+    "cancel": "Cancel",
+    "close": "Close",
+    "done": "Published: {{list}}.",
+    "open": "Open curator_text_filter",
+    "curator": "NeMo Curator release",
+    "previousCurator": "imported now: {{version}}",
+    "version": "New version",
+    "previousVersion": "current: {{version}}",
+    "found": "Found",
+    "counts": "{{filters}} filters, {{modifiers}} modifiers",
+    "added": "New",
+    "removed": "Removed (flows using them will fail)",
+    "args": "Arguments changed",
+    "code": "Code changed",
+    "changes": "Changes",
+    "noChanges": "The filters and modifiers are the same as in the current version.",
+    "unavailable": "Cannot run on the workers",
+    "needs": "needs {{list}}",
+    "excluded": "Left out",
+    "warnings": "Warnings",
+    "changelog": "Changelog",
+    "import": "Import as {{version}}",
+    "importPlain": "Import"
+  }
+}

@@ -1,0 +1,943 @@
+{
+  "runs": {
+    "title": "运行",
+    "intro": "所有流程的每次运行，最新的在前。打开一个运行可实时跟踪它，查看其条目、日志和检查，或继续、重试它。",
+    "columns": {
+      "run": "运行",
+      "flow": "流程",
+      "status": "状态",
+      "trigger": "触发方式",
+      "items": "条目",
+      "startedBy": "启动者",
+      "created": "创建时间",
+      "duration": "耗时",
+      "files": "文件"
+    },
+    "filters": {
+      "status": "状态",
+      "flow": "流程",
+      "trigger": "触发方式"
+    },
+    "bulk": {
+      "pause": "暂停",
+      "cancel": "取消"
+    },
+    "stuck": "卡住",
+    "fromStep": " · 从 {{step}} 开始",
+    "sample": " · 抽样 {{n}}",
+    "filesDeleted": "已删除",
+    "search": "搜索运行 ID 或流程名称…",
+    "empty": "暂无运行。"
+  },
+  "runDetail": {
+    "loading": "加载中…",
+    "title": "运行 {{id}}",
+    "header": {
+      "workingCopy": "工作副本",
+      "recomputeFrom": " · 从 {{step}} 重新计算",
+      "sampleOf": " · 抽样 {{n}} 个",
+      "storage_other": " · {{size}}，共 {{count}} 个文件"
+    },
+    "actions": {
+      "pause": "暂停",
+      "resume": "继续",
+      "retryFailed": "重试失败的条目",
+      "cancel": "取消"
+    },
+    "deleteFiles": {
+      "label": "删除文件",
+      "tip": "删除此运行的文件以释放空间（其历史记录将保留）",
+      "title": "删除运行文件",
+      "confirm": "删除文件",
+      "sizeNote_other": "（{{size}}，{{count}} 个文件）",
+      "message": "删除运行 {{id}} 的文件{{size}}？\n\n保留：其历史记录、条目列表、血缘和日志。删除：其输出（下载和预览将不再可用）。缓存也会忘记这些输出，因此下一次运行会重新计算这些步骤。\n\n如果此运行发布了某个导出数据集的最新版本，则无法删除。",
+      "doneTitle": "文件已删除",
+      "done_other": "已释放 {{size}}（{{count}} 个文件）。",
+      "doneOtherRuns_other": "后续运行中有 {{count}} 个条目复用了这些文件，已被标记为已移除。",
+      "failedTitle": "未删除"
+    },
+    "cancel": {
+      "title": "取消运行",
+      "message": "取消此运行？已完成的条目将保留；不会再启动新的条目。",
+      "confirm": "取消运行"
+    },
+    "banners": {
+      "draft": "此运行使用的是保存于 {{time}} 的工作副本。下方的流程图和代码与当时运行的完全一致，即使之后有过编辑。",
+      "oldVersion": "此运行使用的流程版本为 {{version}}；当前版本为 {{current}}。下方的流程图和代码与当时运行的完全一致。",
+      "superseded": "已被 <link>{{id}}</link> 取代。",
+      "filesDeleted_other": "文件已于 {{time}} 由 {{user}} 删除：释放了 {{size}}（{{count}} 个文件）。历史记录、条目列表、血缘和日志均已保留；其输出已无法下载或预览。"
+    },
+    "meta": {
+      "created": "创建于 {{time}}",
+      "startedBy": "由 {{user}} 启动",
+      "duration": "· 耗时 {{duration}}"
+    },
+    "rerun": {
+      "title": "重新运行",
+      "latest": "使用最新已发布版本",
+      "workingCopy": "使用工作副本",
+      "asItWas": "按原样",
+      "asItWasVersion": "按原样（v{{version}}）",
+      "fromStep": "从步骤重新计算…",
+      "runFrom": "从此步骤运行",
+      "continue": "在最新版本上继续",
+      "continueTip": "基于最新版本新建运行，复用此运行已完成的所有内容"
+    },
+    "tabs": {
+      "items": "条目",
+      "logs": "日志",
+      "lock": "所用版本"
+    },
+    "items": {
+      "search": "搜索条目键…",
+      "empty": "暂无条目。",
+      "columns": {
+        "step": "步骤",
+        "key": "键",
+        "status": "状态",
+        "fields": "字段",
+        "tries": "尝试次数"
+      },
+      "filters": {
+        "step": "步骤",
+        "status": "状态"
+      }
+    },
+    "logs": {
+      "search": "搜索消息…",
+      "empty": "无日志记录。",
+      "columns": {
+        "time": "时间",
+        "step": "步骤",
+        "level": "级别",
+        "message": "消息"
+      },
+      "filters": {
+        "level": "级别",
+        "step": "步骤"
+      }
+    },
+    "lock": {
+      "intro": "此运行使用的所有内容都已固定，因此即使流程和算子之后发生变化，历史记录也保持准确。",
+      "columns": {
+        "step": "步骤",
+        "logic": "步骤逻辑",
+        "signature": "签名",
+        "execution": "执行方式"
+      },
+      "noCache": " · 不使用缓存",
+      "batch": " · 批次 {{n}}",
+      "footer": "运行时 {{runtime}} · sdk {{sdk}} · 参数 {{params}}"
+    },
+    "item": {
+      "error": "错误",
+      "output": "输出",
+      "binary_other": "二进制内容（{{count}} 字节）",
+      "download": "下载",
+      "children_other": "{{count}} 个子条目",
+      "noOutput": "暂无输出",
+      "details": "详情",
+      "fields": "字段",
+      "meta": "元数据",
+      "attempts": "尝试次数",
+      "input": "输入",
+      "cacheKey": "缓存键",
+      "finished": "完成时间",
+      "lineage": "血缘（来源）",
+      "sourceItem": "源条目"
+    },
+    "tolerated": "已成功，但有 {{failed}} 个条目失败：最多占一个步骤条目的 {{pct}} %（步骤 {{step}}），在流程允许的 {{allowed}} % 范围内。失败的条目列在“条目”中（筛选：失败）。"
+  },
+  "assets": {
+    "delete": {
+      "label": "删除导出数据集",
+      "tip": "删除此导出数据集（有流程导出或读取它时会被拒绝）",
+      "title": "删除导出数据集",
+      "confirm": "删除",
+      "message": "删除导出数据集“{{name}}”？它的版本会被隐藏；文件仍保留在生成它们的运行中。有流程导出或读取它时会被拒绝。",
+      "failedTitle": "未删除"
+    },
+    "items": {
+      "title_other": "v{{version}} · {{count}} 个条目",
+      "search": "搜索条目键…",
+      "empty": "无条目。",
+      "columns": {
+        "key": "键",
+        "output": "输出",
+        "computedIn": "计算于"
+      },
+      "cachedTip": "此运行在缓存中找到了结果并直接复用，而没有重新计算",
+      "cachedFrom": "缓存自 {{run}}",
+      "thisRun": "此运行",
+      "download": "下载",
+      "downloading": "下载中…",
+      "downloadTip": "下载此文件"
+    }
+  },
+  "storage": {
+    "title": "存储",
+    "intro": "存储后端保存平台的文件，并按层级标记：<b>cold</b>（原始归档）、<b>warm</b>（运行工作区）、<b>hot</b>（已发布结果）。可按需注册任意数量；流程按名称选用。点击某个后端可查看详情。",
+    "kinds": {
+      "s3": {
+        "label": "S3 兼容对象存储",
+        "hint": "MinIO、Ceph RGW、AWS S3、Wasabi、R2 …"
+      },
+      "posix": {
+        "label": "共享文件夹",
+        "hint": "NFS、BeeGFS、3FS、Lustre、SMB 挂载：在 API 主机和每个 Ray 节点上路径相同"
+      }
+    },
+    "tiers": {
+      "cold": "原始归档：流程读取的原始文件",
+      "warm": "运行工作区：每个步骤的中间结果",
+      "hot": "已发布结果：供其他流程和人员使用"
+    },
+    "usage": {
+      "notMeasured": "尚未测量",
+      "measured": "测量于 {{time}}",
+      "measuredApprox": "测量于 {{time}}（已停止计数：至少这么多）",
+      "used": "已用 <b>{{size}}</b>",
+      "files_other": "{{files}}{{plus}} 个文件",
+      "diskFree": "可用 {{free}}，共 {{total}}"
+    },
+    "spark": {
+      "none": "尚无检查",
+      "tip": "最近 24 h：{{details}}",
+      "checks_other": "{{count}} 次检查",
+      "latency": "中位数 {{median}} ms，最大 {{max}} ms",
+      "down_other": "不可用 {{count}} 次",
+      "separator": "，"
+    },
+    "backends": {
+      "title": "存储后端",
+      "add": "添加后端",
+      "defaultWork": "默认工作存储",
+      "columns": {
+        "name": "名称",
+        "kind": "类型",
+        "location": "位置",
+        "health": "健康状况",
+        "latency": "延迟（24 h）",
+        "usage": "使用情况"
+      },
+      "count_other": "{{count}} 个后端",
+      "actions": {
+        "check": "检查",
+        "checkTip": "检查是否可以连通",
+        "browse": "浏览",
+        "browseTip": "浏览其文件夹和文件",
+        "edit": "编辑",
+        "editTip": "编辑其设置",
+        "delete": "删除",
+        "deleteTip": "从 IDCP 中移除此后端（其文件保留在原处；有内容在使用时会被拒绝）",
+        "deleteTitle": "删除存储后端",
+        "deleteMessage": "从 IDCP 中移除后端“{{name}}”？其文件不会被删除。当它是默认工作存储或备份位置，或有流程在使用它时，会被拒绝。"
+      }
+    },
+    "pickKind": {
+      "title": "添加存储后端：哪种类型？"
+    },
+    "browse": {
+      "title": "浏览 {{name}}:/{{prefix}}",
+      "truncated_other": "仅显示此文件夹的前 {{count}} 项。",
+      "empty": "此文件夹为空。",
+      "search": "搜索此文件夹…",
+      "up": "上一级文件夹",
+      "columns": {
+        "name": "名称",
+        "size": "大小",
+        "modified": "修改时间"
+      },
+      "download": "下载",
+      "downloading": "下载中…",
+      "downloadTip": "下载此文件",
+      "filters": {
+        "type": "类型",
+        "folders": "文件夹",
+        "files": "文件"
+      }
+    },
+    "form": {
+      "titleNew": "新建存储后端 · {{kind}}",
+      "titleEdit": "编辑存储后端 · {{kind}}",
+      "checkSaved": "检查已保存的设置",
+      "cancel": "取消",
+      "save": "保存",
+      "changeKind": "更改类型",
+      "general": "通用",
+      "name": "名称",
+      "nameTip": "任意语言；不能包含 \"/\"",
+      "description": "描述",
+      "tier": "层级",
+      "location": "位置",
+      "endpoint": "端点 URL",
+      "endpointPlaceholder": "http://minio:9000（AWS S3 留空）",
+      "bucket": "存储桶",
+      "region": "区域",
+      "credentials": "凭据",
+      "accessKey": "访问密钥 ID",
+      "secretKey": "秘密访问密钥",
+      "revealTip": "记录在审计日志中",
+      "show": "显示",
+      "hide": "隐藏",
+      "secretSaved": "已保存（隐藏）。保持不变即可保留。",
+      "mountPath": "挂载路径",
+      "mountPathHelp": "API 主机和每个 Ray 节点上的相同路径（例如 3FS 或 BeeGFS 挂载点）。"
+    },
+    "details": {
+      "loading": "加载中…",
+      "posixFolder": "POSIX 文件夹",
+      "settings": {
+        "title": "设置",
+        "endpoint": "端点",
+        "bucket": "存储桶",
+        "region": "区域",
+        "path": "路径",
+        "health": "健康状况",
+        "notChecked": "未检查"
+      },
+      "usedFor": {
+        "title": "用途",
+        "empty": "没有流程使用它。",
+        "flow": "流程",
+        "use": "用途",
+        "platform": "平台",
+        "defaultWork": "平台的运行工作区（默认）：除非流程选择了其他工作存储，否则运行会将步骤输出写入此处",
+        "flowWork": "流程的工作存储",
+        "steps": "步骤：{{steps}}"
+      },
+      "flows": {
+        "flow": "流程",
+        "runs": "运行",
+        "size": "大小",
+        "largest": "最大的运行"
+      },
+      "space": {
+        "title": "空间",
+        "disk": "磁盘：已用 {{used}}，共 {{total}} · <b>可用 {{free}}</b>",
+        "diskError": "磁盘空间：{{error}}。",
+        "objectStorage": "对象存储没有固定容量：请查看下方的已用空间。",
+        "runFiles": "此处的运行文件：<b>{{size}}</b>，{{files}}，{{runs}}",
+        "fileCount_other": "{{count}} 个文件",
+        "runCount_other": "{{count}} 个运行",
+        "runsDeleted_other": " · {{count}} 个运行的文件已删除",
+        "runsNotMeasured_other": " · {{count}} 个尚未测量"
+      },
+      "all": {
+        "title": "此处存储的全部内容",
+        "measuring": "测量中…",
+        "measureAgain": "重新测量",
+        "measureNow": "立即测量",
+        "adminsOnly": "管理员可以测量其中的全部内容。",
+        "summary_other": "<b>{{size}}</b>，{{files}} 个文件（测量于 {{time}}）",
+        "summaryBackground_other": "<b>{{size}}</b>，{{files}} 个文件（测量于 {{time}}，每隔几小时在后台测量一次）",
+        "lowerBound": "。文件数超过测量的计数上限：这是一个下限值。",
+        "folder": "顶层文件夹",
+        "topFiles": "（顶层的文件）",
+        "size": "大小",
+        "share": "占比"
+      }
+    },
+    "upload": {
+      "files": "上传文件",
+      "filesTip": "将文件上传到此文件夹（或拖放到此处）",
+      "folder": "上传文件夹",
+      "folderTip": "将整个文件夹（含子文件夹）上传到此文件夹",
+      "newFolder": "新建文件夹",
+      "newFolderTip": "在此处创建文件夹",
+      "newFolderTitle": "新建文件夹",
+      "newFolderHelp": "新文件夹的名称（创建在当前文件夹内）。在 S3 存储上，文件夹在其中有文件后才会出现。",
+      "create": "创建",
+      "dropHint": "将文件或文件夹拖放到此处，即可上传到此文件夹。",
+      "progress": "正在上传第 {{done}} / {{total}} 个：{{name}} {{pct}} %",
+      "existsTitle": "文件已存在",
+      "exists": "{{name}} 已存在。要替换吗？",
+      "replace": "替换",
+      "delete": "删除",
+      "deleteTip": "删除此文件（管理员）",
+      "deleteTitle": "删除文件",
+      "deleteConfirm": "删除 {{name}}？读取它的流程将找不到它；此操作无法撤销。"
+    }
+  },
+  "dataSources": {
+    "title": "数据源",
+    "intro": "流程按名称读写的外部系统（数据库、数据仓库、搜索索引、队列、文件服务器、API、数据中心）。其凭据保存在这里。",
+    "caps": {
+      "records": "行",
+      "stream": "行（快照）",
+      "write": "写入",
+      "files": "文件",
+      "upload": "上传",
+      "incremental": "增量",
+      "browse": "浏览"
+    },
+    "delete": {
+      "title": "删除数据源",
+      "confirm": "删除",
+      "messageOne": "删除数据源“{{name}}”？仍被流程使用的数据源不会被删除。",
+      "messageMany_other": "删除 {{count}} 个数据源？仍被流程使用的数据源不会被删除。",
+      "failedTitle": "未删除"
+    },
+    "columns": {
+      "name": "名称",
+      "connector": "连接器",
+      "where": "位置",
+      "status": "状态",
+      "updated": "更新时间"
+    },
+    "status": {
+      "up": "正常",
+      "down": "不可用",
+      "untested": "未测试",
+      "checking": "检查中"
+    },
+    "actions": {
+      "test": "测试",
+      "testTip": "测试连接",
+      "explore": "探索",
+      "exploreTip": "浏览其数据并预览行",
+      "usedBy": "使用方",
+      "usedByTip": "使用此数据源的流程",
+      "edit": "编辑",
+      "editTip": "编辑连接设置",
+      "delete": "删除",
+      "deleteTip": "删除此数据源（有流程使用时无法删除）"
+    },
+    "filters": {
+      "category": "类别",
+      "connector": "连接器",
+      "status": "状态"
+    },
+    "bulk": {
+      "test": "测试",
+      "delete": "删除"
+    },
+    "section": {
+      "title": "数据源",
+      "connectorsAvailable_other": "{{count}} 个可用连接器",
+      "add": "添加数据源",
+      "search": "搜索名称、描述、连接器、主机…",
+      "empty": "暂无数据源。"
+    },
+    "usedBy": {
+      "title": "使用 {{name}} 的流程",
+      "empty": "没有流程使用此数据源。"
+    },
+    "connectionStringSummary": "{{scheme}}://…（连接字符串）",
+    "gallery": {
+      "title": "添加数据源：选择连接器",
+      "search": "搜索：postgres、kafka、s3、datahub、vector…",
+      "shown": "{{shown}} / {{total}}",
+      "all": "全部",
+      "driverMissing": "缺少驱动",
+      "noMatch": "没有匹配的连接器。“Other SQL database (SQLAlchemy URL)”和“REST / JSON API”可覆盖大多数其他系统。"
+    },
+    "form": {
+      "badConnectionString": "这看起来不像连接字符串（scheme://user:password@host:port/database）。",
+      "titleNew": "新建数据源 · {{connector}}",
+      "titleEdit": "编辑数据源 · {{connector}}",
+      "delete": "删除数据源",
+      "deleteMessage": "删除数据源“{{name}}”？有流程使用时无法删除。",
+      "testing": "测试中…",
+      "test": "测试连接",
+      "loading": "加载中…",
+      "browse": "浏览",
+      "cancel": "取消",
+      "save": "保存",
+      "reachable": "必须能从 API 主机和每个 Ray 节点访问。",
+      "driverMissing": "此连接器的驱动未安装在此服务器上（{{requires}}）。请先将其添加到 API 和 Ray 镜像中再使用。",
+      "changeConnector": "更换连接器",
+      "general": "通用",
+      "name": "名称",
+      "nameTip": "任意语言；不能包含 \"/\"",
+      "description": "描述",
+      "modeFields": "字段",
+      "modeString": "连接字符串",
+      "options": "选项",
+      "maxConnections": "连接池大小（每个工作进程）",
+      "maxConnectionsHelp": "每个工作进程与此数据源保持的连接数（SQL 数据库和 MongoDB）。每个使用它的进程都有自己的连接池，因此总连接数可能是此数值的数倍。",
+      "example": "示例：<code>{{example}}</code>",
+      "fillFromString": "根据此字符串填写各字段",
+      "secretsHidden": "密钥已隐藏。保持不变即可保留已保存的值。",
+      "secretsHiddenAdmin": "已保存的密钥会被隐藏。保持不变即可保留，或点击<b>显示</b>以查看（会记录在审计日志中）。"
+    },
+    "field": {
+      "charsLoaded_other": "已加载 {{count}} 个字符",
+      "savedHidden": "已保存（隐藏）",
+      "show": "显示",
+      "hide": "隐藏",
+      "clear": "清除",
+      "pastePlaceholder": "…或将内容粘贴到此处",
+      "revealTip": "仅限管理员；记录在审计日志中"
+    },
+    "browse": {
+      "top": "（顶层）",
+      "filter_other": "筛选 {{count}} 项…",
+      "shown": "{{shown}} / {{total}}",
+      "preview": "预览",
+      "download": "下载",
+      "nothing": "此处没有内容。",
+      "noMatch": "无匹配项。"
+    },
+    "explorer": {
+      "uploadTip": "将文件上传到此数据源的 {{folder}}（或拖放到列表上）",
+      "browse": "浏览",
+      "cannotBrowse": "此连接器不支持浏览；请在右侧输入{{target}}。",
+      "targetLower": "目标",
+      "target": "目标",
+      "preview": "预览",
+      "optional": "{{label}}（可选）",
+      "loading": "加载中…",
+      "previewAction": "预览",
+      "files": {
+        "title": "文件（{{n}}）",
+        "search": "搜索文件…",
+        "empty": "无文件。",
+        "file": "文件",
+        "size": "大小",
+        "download": "下载",
+        "downloadTip": "下载此文件",
+        "type": "类型",
+        "noExt": "（无）",
+        "truncated_other": "前 {{shown}} 个，共 {{count}} 个文件。"
+      },
+      "useInFlow": "在流程中使用"
+    },
+    "rows": {
+      "empty": "无数据行。",
+      "first_other": "仅显示前 {{count}} 行：预览不会读取更多。流程会逐页读取所有行。",
+      "all_other": "显示全部 {{count}} 行。",
+      "columns_other": "显示 {{shown}} / {{count}} 列。"
+    }
+  },
+  "datasets": {
+    "title": "数据集",
+    "intro": "已发布流程版本读取或写入的每个表、文件夹和导出数据集（运行结束时自动发现），以及手动添加的数据集。打开一个即可查看它是什么、哪些流程在使用它。",
+    "search": "搜索名称、描述或标签…",
+    "empty": "还没有数据集：已发布的流程版本完成一次运行后会出现，也可以手动添加。",
+    "neverUsed": "尚未被运行使用",
+    "kinds": {
+      "table": "表",
+      "folder": "文件夹",
+      "files": "文件目录",
+      "asset": "导出"
+    },
+    "columns": {
+      "name": "数据集",
+      "kind": "类型",
+      "writers": "写入的流程",
+      "readers": "读取的流程",
+      "lastSeen": "最近使用",
+      "tags": "标签",
+      "owners": "负责人",
+      "version": "版本"
+    },
+    "filters": {
+      "kind": "类型",
+      "system": "数据源 / 存储",
+      "tag": "标签",
+      "freshness": "新鲜度"
+    },
+    "add": {
+      "button": "添加数据集",
+      "title": "加入数据集",
+      "confirm": "添加",
+      "open": "打开",
+      "backend": "存储后端",
+      "datasource": "数据源",
+      "path": {
+        "table": "表、集合或索引",
+        "folder": "文件夹（后端中的路径）",
+        "files": "文件夹（数据源中的路径）",
+        "asset": "导出数据集名称"
+      },
+      "here": "加入数据集",
+      "hereTip": "把它加入数据目录，方便他人查找并描述它"
+    },
+    "remove": {
+      "title": "从数据集中移除",
+      "confirm": "移除",
+      "tip": "从目录中移除此数据集（数据本身保留）",
+      "message": "要从数据目录中移除 {{name}} 吗？数据本身不受影响。若已发布的运行再次使用它，它会重新出现，但描述会丢失。"
+    },
+    "page": {
+      "id": "标识",
+      "description": "描述",
+      "noDescription": "暂无描述。",
+      "editDescription": "编辑描述",
+      "firstSeen": "加入目录时间",
+      "addedBy": "由 {{who}} 添加",
+      "where": {
+        "table": "数据源",
+        "folder": "存储后端",
+        "files": "数据源",
+        "asset": "导出自"
+      },
+      "uses": "使用它的流程",
+      "noUses": "还没有已发布的运行使用它。",
+      "searchUses": "搜索流程、步骤…",
+      "roles": {
+        "read": "读取",
+        "write": "写入"
+      },
+      "columns": {
+        "flow": "流程",
+        "step": "步骤",
+        "role": "读取 / 写入",
+        "version": "流程版本",
+        "lastRun": "最近运行",
+        "runs": "运行次数"
+      },
+      "owners": "负责人",
+      "ownersHelp": "对这些数据负责的人：他们会收到结构变化和检查失败的通知，并且由他们（或管理员）修改负责人、标签和检查。默认：写入它的流程的所有者。",
+      "noOwners": "暂无",
+      "addOwner": "添加人员…",
+      "tags": "标签",
+      "addTag": "添加标签（回车）…",
+      "removeTag": "删除 #{{tag}}",
+      "producedBy": "产出方",
+      "producedByHelp": "导出它的流程步骤。该流程已发布版本的每次成功运行都会添加一个版本。",
+      "noProducer": "目前没有流程导出它。",
+      "latestVersion": "最新版本",
+      "latestDetail": "{{count}} 个条目，{{time}}",
+      "allVersions": "所有版本",
+      "ownersHelpExported": "对这些数据负责的人：他们会收到结构变化和检查失败的通知。默认是导出它的流程的所有者；它的负责人、该流程的所有者和协作编辑者以及管理员可以修改负责人、标签和检查。"
+    },
+    "tabs": {
+      "overview": "概览",
+      "schema": "结构",
+      "quality": "质量",
+      "versions": "版本",
+      "usedBy": "使用者"
+    },
+    "schema": {
+      "none": "尚无结构：在已发布的运行读取或写入此表或导出数据集后记录（仅限行数据：表、JSON、JSON Lines、CSV、Parquet）。",
+      "intro": "根据 {{rows}} 行样本得到的字段，最近一次见于 {{time}}。空值：字段为空的行所占比例；出现：含有该字段的行所占比例。",
+      "searchFields": "搜索字段…",
+      "noFields": "没有字段。",
+      "columns": {
+        "field": "字段",
+        "type": "类型",
+        "empty": "空值",
+        "present": "出现",
+        "change": "变化",
+        "when": "时间",
+        "what": "变化内容"
+      },
+      "change": {
+        "added": "新增",
+        "removed": "删除",
+        "changed": "类型改变"
+      },
+      "changesTitle": "变化",
+      "noChanges": "自首次记录以来没有变化。",
+      "breaking": "破坏性",
+      "added": "新增：{{fields}}。",
+      "removed": "删除：{{fields}}。",
+      "changed": "类型改变：{{fields}}。",
+      "compare": "比较",
+      "compareTitle": "比较两个结构",
+      "fieldCount_other": "{{count}} 个字段"
+    },
+    "quality": {
+      "intro": "每当有运行写入此数据集时（无论是已发布版本的运行还是工作副本的测试运行），都会执行此数据集的质量检查，以及写入它的步骤的检查。严重级别为\"错误\"的检查失败会使该运行失败。只有已发布版本的运行会计入其质量历史，并在失败时通知其负责人。你也可以立即检查数据集的当前状态，或按计划检查。",
+      "checks": "此数据集的检查",
+      "history": "结果",
+      "none": "此数据集没有检查。",
+      "checkNow": {
+        "title": "立即检查和定时检查",
+        "button": "立即检查",
+        "help": "在后台对整个数据集的当前状态执行此数据集的所有检查。SQL 数据源中的表会尽可能在数据库内检查。"
+      },
+      "job": {
+        "running": "运行中",
+        "since": "开始于 {{time}} · {{who}}",
+        "failed": "无法运行",
+        "done": "完成",
+        "at": "{{time}} · {{who}}",
+        "counts": "{{passed}} 项通过，{{failed}} 项失败，{{notChecked}} 项未检查",
+        "schedule": "定时"
+      },
+      "schedule": {
+        "title": "定时检查",
+        "on": "每当计划 {{cron}} 触发时（{{zone}}）",
+        "next": "下次 {{time}}",
+        "setBy": "由 {{who}} 设置",
+        "off": "没有计划。",
+        "change": "设置计划",
+        "turnOff": "关闭",
+        "enabled": "按计划检查",
+        "help": "定时检查与“立即检查”一样针对整个数据集。失败时会通知数据集的负责人。它们以设置计划的人的权限运行。"
+      }
+    },
+    "freshness": {
+      "label": "新鲜度",
+      "late": "延迟",
+      "lateSince": "自 {{time}} 起延迟",
+      "nextDue": "下一次新数据应在 {{time}} 前到达",
+      "noRule": "没有规则：不监视延迟。",
+      "rule_other": "至少每 {{count}} 小时有新数据。",
+      "lastWritten": "最近一次由已发布运行写入：{{time}}",
+      "change": "修改",
+      "set": "设置规则",
+      "remove": "删除规则",
+      "every": "至少每",
+      "hours": "小时有新数据",
+      "suggestion_other": "建议：{{count}} 小时（{{flow}} 计划间隔的两倍，{{cron}}）。",
+      "help": "若没有已发布的运行按时写入，它会被标记为延迟，并通知其负责人一次（dataset.late）；下一次写入后恢复。",
+      "state": {
+        "none": "无规则",
+        "late": "延迟",
+        "ok": "按时"
+      },
+      "useSuggestion_other": "使用 {{count}} 小时"
+    },
+    "noVersion": "尚无版本",
+    "producedBy": "来自 {{flow}} · {{step}}"
+  },
+  "lineage": {
+    "title": "血缘",
+    "intro": "数据从哪里来、到哪里去：数据集、读取它们的流程，以及这些流程写入的数据集，包括通过导出数据集串联的流程。根据已发布版本的运行生成。",
+    "button": "血缘",
+    "buttonTip": "显示这些数据从哪里来、到哪里去",
+    "start": "起点",
+    "up": "上游流程数",
+    "down": "下游流程数",
+    "all": "包含旧版本流程使用的数据（虚线）",
+    "flow": "流程",
+    "pick": "选择一个数据集或流程作为起点。",
+    "alone": "尚无任何连接：已发布的流程版本读取或写入它之后，血缘才会出现。",
+    "help": "单击方框查看其信息并可打开其页面，双击方框以其为中心，单击箭头查看步骤及其最近一次运行。",
+    "edge": {
+      "title": "步骤",
+      "old": "旧版本；当前版本已不再这样做",
+      "items": "若要查看单个条目，请打开该运行：其页面可沿步骤追踪每个条目。"
+    },
+    "node": {
+      "center": "以此为中心",
+      "openFlow": "打开流程",
+      "openDataset": "打开数据集",
+      "loading": "加载中…",
+      "owner": "负责人",
+      "owners": "负责人",
+      "version": "已发布",
+      "notPublished": "未发布",
+      "schedule": "计划",
+      "lastRun": "最近一次运行",
+      "never": "从未",
+      "lastWritten": "最近写入",
+      "flows": "流程",
+      "flowsValue": "{{w}} 个写入 · {{r}} 个读取",
+      "quality": "质量",
+      "checks_other": "{{count}} 项检查",
+      "noChecks": "无检查",
+      "checkedAt": "最近检查 {{time}}"
+    }
+  },
+  "impact": {
+    "line": "下游：{{datasets}} 个数据集和另外 {{flows}} 个流程；需要通知 {{people}} 人。",
+    "seeAll": "查看影响",
+    "publishTitle": "发布 {{ref}}？",
+    "publishConfirm": "发布",
+    "title": "变更的影响",
+    "intro": "对 {{what}} 的变更会影响：使用它的流程、它们下游的数据集和流程，以及相关负责人。",
+    "pick": "请从删除或发布对话框、或某个链接打开此页面。",
+    "kinds": {
+      "operator": "算子",
+      "version": "版本",
+      "datasource": "数据源",
+      "asset": "导出数据集",
+      "dataset": "数据集",
+      "flow": "流程"
+    },
+    "flows_other": "{{count}} 个流程使用它",
+    "noFlows": "没有流程使用它。",
+    "columns": {
+      "flow": "流程",
+      "how": "方式",
+      "affected": "是否受影响",
+      "owner": "所有者和协作编辑者"
+    },
+    "pinned": "否：固定在其他版本",
+    "published": "是：已发布版本",
+    "workingCopy": "仅工作副本",
+    "datasets_other": "下游 {{count}} 个数据集",
+    "noDatasets": "目录中没有已知的下游数据。",
+    "downstreamFlows_other": "下游另有 {{count}} 个流程",
+    "people_other": "需要通知 {{count}} 人",
+    "nobody": "无",
+    "notify": {
+      "button": "通知他们",
+      "title": "通知相关人员",
+      "message_other": "您的消息将发送给 {{count}} 人（其 IDCP 通知，以及订阅 impact.notice 的 webhook）。",
+      "label": "消息（变更内容、时间、需要做什么）",
+      "sent_other": "已发送给 {{count}} 人。"
+    }
+  },
+  "checkRules": {
+    "title": "检查规则",
+    "new": "新建检查规则",
+    "intro": "可重复使用的质量检查规则：预设以一个名称保存内置规则及其限值；表达式规则检查每一行或整个数据上的条件。在任何检查列表中都可以在内置规则旁选择它们。工程师创建规则；负责人和协作编辑者修改规则；管理员将规则标记为官方。",
+    "search": "搜索检查规则…",
+    "empty": "尚无检查规则。",
+    "official": "官方",
+    "custom": "自定义",
+    "kinds": {
+      "preset": "预设",
+      "row": "行条件",
+      "dataset": "数据集条件"
+    },
+    "kindHelp": {
+      "preset": "带有保存限值的内置规则（可选警告限值和整个数据集范围）。引用它的检查只能选择严重级别和范围。",
+      "row": "每一行都必须满足的条件。检查统计不满足条件的行；比例限值和警告限值适用。",
+      "dataset": "针对整个数据的一个条件：计数、求和、平均值和比例。结果为真或假，因此没有限值。"
+    },
+    "columns": {
+      "definition": "定义",
+      "by": "操作人",
+      "when": "时间"
+    },
+    "filters": {
+      "kind": "类型",
+      "official": "官方",
+      "whose": "归属",
+      "mine": "我的",
+      "others": "他人的"
+    },
+    "delete": {
+      "title": "删除检查规则",
+      "message": "删除检查规则 {{name}} 及其所有版本？仅当没有检查使用它时才能删除。",
+      "failed": "未删除"
+    },
+    "expression": {
+      "row": "每一行的条件",
+      "dataset": "整个数据的条件",
+      "rowExample": "amount >= 0 and status in ['paid', 'refunded']",
+      "datasetExample": "count() >= 1000 and share(status == 'paid') between 0.5 and 1",
+      "rowHelp": "与过滤步骤的条件相同：字段、比较（< <= > >= == != in、not in）、值；用 and / or 连接。",
+      "datasetHelp": "count()、count_distinct(f)、null_count(f)、sum(f)、avg(f)、min(f)、max(f)、share(行条件)；数字、+ - * /、比较、between … and …、and / or / not、括号。",
+      "ok": "表达式可以正确读取。"
+    },
+    "nameHelp": "字母、数字、- 和 _，以字母开头。之后不能更改。",
+    "descriptionHelp": "规则检查什么以及原因：有人选择它时显示为帮助。",
+    "base": "内置规则和限值",
+    "baseHelp": "引用此预设的检查使用这些限值。",
+    "newVersionNote": "更改定义会生成新版本；检查保留保存时的版本，直到有人更新它们。描述会直接修改。",
+    "edit": "编辑",
+    "markOfficial": "标记为官方",
+    "unmarkOfficial": "取消官方标记",
+    "usedBy": "使用者",
+    "notUsed": "没有检查使用此规则。",
+    "usedByDataset": "数据集",
+    "usedByFlow": "流程",
+    "versions": "版本"
+  },
+  "exported": {
+    "noVersions": "尚无版本：导出它的流程的已发布版本每次成功运行都会添加一个版本。",
+    "versionsIntro": "产出流程的已发布版本每次成功运行都会添加一个版本：即该运行的条目列表（文件保留在运行的文件夹中，不会复制）。流程读取最新版本，除非某个步骤固定了版本号。",
+    "versions": {
+      "title": "版本（{{n}}）",
+      "search": "搜索运行…",
+      "latest": "最新",
+      "flowVersion": "流程 v{{version}}",
+      "filesRemoved": "已删除",
+      "filesKept": "保留",
+      "columns": {
+        "version": "版本",
+        "run": "生成的运行",
+        "items": "条目",
+        "files": "文件"
+      }
+    },
+    "pinned": {
+      "latest": "读取最新版本（v{{n}}）：",
+      "pinned": "固定到某个版本（不会切换到新版本）："
+    },
+    "usedBy": {
+      "producer": "产出方",
+      "noProducer": "目前没有流程导出它。",
+      "readers": "读取方（{{n}}）",
+      "readersHelp": "用 asset_items 算子读取它的流程步骤：读取最新版本或固定版本。",
+      "noReaders": "没有流程读取它。",
+      "triggers": "触发的流程（{{n}}）",
+      "triggersHelp": "触发条件为“当数据集 {{name}} 有新版本时”的流程（流程设置）。",
+      "noTriggers": "没有流程在它有新版本时启动。",
+      "latest": "最新",
+      "pinnedTo": "v{{v}}（固定）",
+      "sensorOn": "开启",
+      "sensorOff": "关闭",
+      "workingCopy": "工作副本",
+      "columns": {
+        "flow": "流程",
+        "step": "步骤",
+        "version": "读取",
+        "in": "位置",
+        "sensor": "触发"
+      }
+    }
+  },
+  "searchPage": {
+    "title": "搜索",
+    "coming": "对数据集元数据和内容的搜索即将推出。"
+  },
+  "quality": {
+    "title": "检查",
+    "intro": "所有在用的质量检查及其最新结果：数据集上的检查（数据集的“质量”标签页）、流程步骤上的检查（每个流程的最新已发布版本）以及新鲜度规则。",
+    "summary_one": "{{count}} 项检查",
+    "summary_other": "{{count}} 项检查",
+    "search": "搜索数据集、流程、步骤或规则…",
+    "empty": "还没有检查：可在数据集的“质量”标签页或流程步骤的“检查”标签页添加。",
+    "columns": {
+      "target": "检查对象",
+      "rule": "规则",
+      "severity": "严重级别",
+      "scope": "范围",
+      "result": "最新结果",
+      "detail": "详情",
+      "when": "时间",
+      "trigger": "来源"
+    },
+    "scope": {
+      "run": "每次运行的数据",
+      "dataset": "整个数据集",
+      "step": "步骤的数据",
+      "freshness": "新数据"
+    },
+    "state": {
+      "pass": "通过",
+      "warn": "警告",
+      "fail": "失败",
+      "error": "未检查",
+      "late": "延迟",
+      "none": "尚未运行"
+    },
+    "running": "运行中",
+    "twoLevel": "带警告级别",
+    "freshnessRule_one": "新鲜度：每 {{count}} 小时有新数据",
+    "freshnessRule_other": "新鲜度：每 {{count}} 小时有新数据",
+    "lastWritten": "最后写入于",
+    "lateSince": "自 {{time}} 起延迟",
+    "neverWritten": "尚无已发布的运行写入它。",
+    "onTime": "按时",
+    "nextDue": "下次截止 {{time}}",
+    "notRunStep": "尚无已发布的运行检查过它。",
+    "notRunDataset": "尚未检查：在已发布的运行写入数据集时、使用“立即检查”时或按计划运行。",
+    "runTrigger": {
+      "schedule": "计划运行",
+      "sensor": "由新版本启动"
+    },
+    "checkNow": "立即检查",
+    "checkNowTip": "现在对整个数据集运行此数据集的检查",
+    "open": "质量",
+    "openFlow": "流程",
+    "filters": {
+      "target": "类型"
+    },
+    "targets": {
+      "dataset": "数据集检查",
+      "step": "步骤检查",
+      "freshness": "新鲜度"
+    },
+    "help": "严重级别为“错误”的检查失败会使写入数据的运行失败；警告只会被报告。步骤检查在流程编辑器中修改（步骤 → 检查），数据集检查在数据集的“质量”标签页修改，新鲜度在其“概览”标签页修改。"
+  }
+}

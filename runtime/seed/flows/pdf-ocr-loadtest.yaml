@@ -1,0 +1,90 @@
+name: pdf-ocr-loadtest
+description: "Load test of the pdf-ocr flow (with the per-document threshold and lookup): 300 generated PDFs, 5,447 pages, in cold:/loadtest."
+sensor:
+  enabled: false
+  asset: ""
+schedule:
+  enabled: false
+  cron: ""
+param_presets: []
+spec:
+  params:
+    threshold: 0.8
+  steps:
+    list:
+      operator: list_files
+      params:
+        backend: cold
+        prefix: loadtest
+        include:
+          - "**/*.pdf"
+      inputs: []
+    stage:
+      operator: stage
+      inputs:
+        - list
+      strategy: ray_tasks
+      batch_size: 4
+      params: {}
+    ocr:
+      operator: pdf_text
+      inputs:
+        - stage
+      strategy: ray_actors
+      replicas: 2
+      batch_size: 2
+      params: {}
+    chunk:
+      operator: md_chunker
+      inputs:
+        - ocr
+      params:
+        max_chars: 400
+    score:
+      operator: chunk_score
+      inputs:
+        - chunk
+      batch_size: 64
+      params: {}
+    correct:
+      operator: fix_ocr
+      inputs:
+        - score
+      when: score < lookup.threshold
+      context:
+        from: chunk
+        window: 1
+      strategy: ray_actors
+      replicas: 1
+      batch_size: 16
+      params: {}
+      lookup: threshold
+    assemble:
+      operator: merge_text
+      inputs:
+        - correct
+      group_of: chunk
+      params: {}
+    publish:
+      operator: publish_files
+      inputs:
+        - assemble
+      params:
+        backend: hot
+        path: loadtest-corpus
+    threshold:
+      operator: chunk_threshold
+      inputs:
+        - score
+      group_by: doc
+      params:
+        top_n: 2
+        factor: 0.9
+  exports: []
+  execution:
+    cluster: default
+    pool: shared
+layout:
+  threshold:
+    x: 560
+    y: 740

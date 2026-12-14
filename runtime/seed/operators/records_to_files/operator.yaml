@@ -1,0 +1,11 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: records_to_files
+version: 1.0.0
+description: Write every record of a table as its own file (e.g. Markdown), in a folder named after the table file.
+requirements: []
+changelog: Initial version (seed)
+operators:
+  - name: records_to_files
+    entry: records_to_files.ops:RecordsToFiles
+    description: Write every record of a table as its own file (e.g. Markdown), in a folder named after the table file.
+official: true

@@ -1,0 +1,36 @@
+name: example-asset-to-hot
+description: "Reading what another flow published: asset_items reads the latest version of the exported dataset scans-md (made by pdf-ocr), publish_files puts the Markdown files on hot:/examples/scans-md/<run id>/."
+sensor:
+  enabled: false
+  asset: ""
+schedule:
+  enabled: false
+  cron: ""
+param_presets: []
+spec:
+  params: {}
+  steps:
+    docs:
+      operator: asset_items
+      inputs: []
+      params:
+        asset: scans-md
+        version: latest
+    publish:
+      operator: publish_files
+      inputs:
+        - docs
+      params:
+        backend: hot
+        path: examples/scans-md
+  exports: []
+  execution:
+    cluster: default
+    pool: shared
+layout:
+  docs:
+    x: 300
+    y: 40
+  publish:
+    x: 300
+    y: 180

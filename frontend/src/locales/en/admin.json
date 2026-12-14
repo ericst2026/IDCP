@@ -1,0 +1,737 @@
+{
+  "users": {
+    "title": "Users",
+    "add": "Add user",
+    "roles": {
+      "viewer": {
+        "label": "Viewer",
+        "what": "sees everything, changes nothing"
+      },
+      "engineer": {
+        "label": "Engineer",
+        "what": "creates flows and operators; changes and runs only those they own or co-edit"
+      },
+      "admin": {
+        "label": "Admin",
+        "what": "changes and runs everything, manages users, decides which operators are official"
+      }
+    },
+    "roleItem": "<b>{{label}}</b>: {{what}}",
+    "rolesEnd": ". ",
+    "intro": "A role change applies at once. Disabled accounts cannot sign in; what they own stays (hand it over on its page).",
+    "resetPassword": {
+      "title": "Reset password",
+      "confirm": "Reset",
+      "message": "Give {{user}} the password 12345678? Their current password stops working; they are asked to choose a new one after signing in.",
+      "doneTitle": "Temporary password",
+      "doneMessage": "Temporary password for {{user}}:\n\n{{password}}\n\nShown only now: send it to them. They choose a new password on their Account page."
+    },
+    "pending": {
+      "title": "Waiting for approval ({{n}})",
+      "asked": "asked {{time}}",
+      "roleToGive": "Role to give",
+      "approve": "Approve",
+      "reject": "Reject",
+      "rejectTitle": "Reject request",
+      "rejectMessage": "Reject the account request of {{user}}?"
+    },
+    "table": {
+      "search": "Search name or email…",
+      "empty": "No users.",
+      "you": "(you)",
+      "ownRole": "Another admin must change your role"
+    },
+    "fields": {
+      "userId": "User ID",
+      "email": "Email",
+      "name": "Name",
+      "role": "Role",
+      "status": "Status",
+      "flows": "Flows",
+      "operators": "Operators",
+      "added": "Added"
+    },
+    "status": {
+      "active": "active",
+      "disabled": "disabled"
+    },
+    "filter": {
+      "active": "Active",
+      "disabled": "Disabled"
+    },
+    "actions": {
+      "edit": "Edit",
+      "editTip": "Edit name or role",
+      "resetPassword": "Reset password",
+      "resetPasswordTip": "Reset the password to 12345678",
+      "enable": "Enable",
+      "enableTip": "Enable this account (they can sign in again)",
+      "disable": "Disable",
+      "disableTip": "Disable this account (they can no longer sign in)"
+    },
+    "form": {
+      "editTitle": "Edit {{user}}",
+      "userIdPlaceholder": "empty: from the email",
+      "userIdHelp": "For signing in (or the email). 3-32 characters: letters, digits, . _ -",
+      "ownRole": "(another admin changes your own role)",
+      "password": "Password",
+      "newPassword": "New password",
+      "passwordHelp": "At least {{n}} characters.",
+      "newPasswordHelp": "Leave empty to keep the current one.",
+      "passwordAgain": "Password again",
+      "passwordMismatch": "Different from the password above.",
+      "passwordsDiffer": "The two passwords are different."
+    }
+  },
+  "audit": {
+    "title": "Audit log",
+    "intro": "Every change and sensitive action, newest first: who, what, on which item, with details. Search matches the person, the action and the item.",
+    "search": "Search person, action or item…",
+    "fields": {
+      "when": "When",
+      "person": "Person",
+      "action": "Action",
+      "item": "Item",
+      "details": "Details"
+    },
+    "periods": {
+      "any": "any time",
+      "day": "last 24 hours",
+      "week": "last 7 days",
+      "month": "last 30 days",
+      "quarter": "last 90 days"
+    }
+  },
+  "usage": {
+    "title": "Usage",
+    "lastDays_one": "last {{count}} day",
+    "lastDays_other": "last {{count}} days",
+    "kpi": {
+      "runs": "runs",
+      "failed": "failed ({{pct}})",
+      "runTime": "run time",
+      "spaceUsed": "space used by these runs"
+    },
+    "perFlow": "Per flow",
+    "perPerson": "Per person",
+    "perDay": "Per day",
+    "slowSteps": {
+      "title": "Steps that take the most time",
+      "help": "Total and average time per item of each flow's steps (items in parallel add up: the total is work, not waiting time)."
+    },
+    "fields": {
+      "flow": "Flow",
+      "startedBy": "Started by",
+      "day": "Day",
+      "step": "Step",
+      "items": "Items",
+      "total": "Total",
+      "perItem": "Per item",
+      "runs": "Runs",
+      "failed": "Failed",
+      "failureRate": "Failure rate",
+      "runTime": "Run time",
+      "spaceUsed": "Space used"
+    },
+    "units": {
+      "hours": "{{n}} h",
+      "minutes": "{{n}} min",
+      "seconds": "{{n}} s"
+    }
+  },
+  "settings": {
+    "title": "Settings",
+    "tabs": {
+      "general": "General",
+      "runs": "Runs & storage",
+      "notify": "Notifications",
+      "accounts": "Accounts",
+      "backup": "Backups",
+      "cleanup": "Cleanup",
+      "signin": "Branding & sign-in"
+    },
+    "save": "Save settings",
+    "saved": "Saved {{time}}.",
+    "on": "on",
+    "lastChanged": "Last changed by {{by}}, {{time}}.",
+    "general": {
+      "timezone": {
+        "label": "Time zone (UTC offset)",
+        "useHere": "Use this computer's ({{zone}})",
+        "help": "Every schedule runs at this offset from UTC: flows' schedules, the automatic backup and cleanup. It is a fixed offset: summer time does not change it, so adjust it yourself if your clocks change."
+      },
+      "language": {
+        "label": "Default language",
+        "help": "For people who have not chosen a language (Account → Preferences, or the sign-in page)."
+      },
+      "registration": {
+        "label": "Registration",
+        "check": "people may ask for an account on the sign-in page (an admin approves it)"
+      },
+      "workStorage": {
+        "label": "Default work storage",
+        "help": "Where runs write their step outputs, unless a flow chooses another (Flow settings)."
+      },
+      "passwordLength": {
+        "label": "Password length",
+        "text": "<value/> <muted>characters at least (new and changed passwords)</muted>"
+      },
+      "runsPerPerson": {
+        "label": "Runs per person",
+        "text": "<value/> <muted>running or queued at once (0: no limit; schedules and sensors are not limited)</muted>"
+      },
+      "stuckAfter": {
+        "label": "Stuck after",
+        "text": "<value/> <muted>minutes without a finished item: the run is marked stuck (Runs page; a notification)</muted>"
+      },
+      "tableSearches": {
+        "label": "Table searches",
+        "text": "<value/> <muted>minutes remembered by default (each person can change it on their Account page)</muted>"
+      },
+      "storageChecks": {
+        "label": "Storage checks",
+        "text": "every <check/> minutes; usage measured every <measure/> hours"
+      },
+      "secrets": {
+        "label": "Stored secrets",
+        "on": "encrypted",
+        "off": "not encrypted",
+        "keyId": "master key id {{id}}",
+        "helpOn": "Passwords and keys of data sources and storage are stored encrypted with the master key IDFP_SECRET_KEY (in the server environment, never in the database). Keep the key safe and apart from backups: without it, stored secrets cannot be read. Reveal still shows the original text.",
+        "helpOff": "IDFP_SECRET_KEY is not set: passwords and keys of data sources and storage are stored as plain text in the database. Set it (32 random bytes, e.g. `openssl rand -base64 32`) in the server environment and restart: existing secrets are encrypted at once."
+      },
+      "upload": {
+        "label": "Upload limit",
+        "help": "The largest single file people may upload in Storage → Browse. Files up to 5 GB on S3 storage."
+      },
+      "dateFormat": {
+        "label": "Date and time format",
+        "help": "For everyone who has not chosen their own in Account → Preferences. Times use a 24-hour clock, in each person's computer time."
+      }
+    },
+    "cron": {
+      "label": "Schedule (cron)",
+      "examplesPick": "examples…",
+      "examples": {
+        "daily": "every day at 02:00",
+        "sundays": "Sundays at 03:00",
+        "sixHours": "every 6 hours",
+        "monthly": "the 1st of the month at 01:30"
+      },
+      "help": "minute hour day-of-month month weekday, in {{timezone}} (General → Time zone)",
+      "next": "next: {{time}}",
+      "saveToSee": "save to see the next run"
+    },
+    "backup": {
+      "schedule": "Schedule",
+      "automatic": "Automatic backup",
+      "what": "an export of all flows, operators, data sources, storage backends and docs",
+      "where": "Where",
+      "dateTime": "date-time",
+      "keep": {
+        "label": "Keep",
+        "text": "<value/><muted>newest backups; older ones are removed</muted>"
+      },
+      "secrets": {
+        "label": "Secrets",
+        "check": "include passwords and keys",
+        "help": "Restoring then needs no typing of secrets, but the backup storage must be protected like the systems themselves."
+      }
+    },
+    "cleanup": {
+      "rules": "Rules",
+      "automatic": "Automatic cleanup",
+      "deleteFiles": {
+        "label": "Delete run files",
+        "text": "<s>older than</s><days/><s>days,</s><s>except each flow's newest</s><keep/><s>runs</s>",
+        "help": "Only finished runs. Runs holding the latest version of an exported dataset are always kept. A run's history (items, lineage, logs) stays; only its files go."
+      }
+    },
+    "notify": {
+      "bell": {
+        "title": "Built in: the bell",
+        "text": "Always on, nothing to set up. Every event appears under the <b>bell</b> at the top of IDCP: for admins all of them, and each person also sees when <i>their own</i> runs fail or succeed. <b>All notifications</b> at the bottom of the bell opens the full history."
+      },
+      "chat": {
+        "title": "Optional: send them elsewhere as well",
+        "text": "Add as many destinations as you like, each with its own events. Press Save settings when done."
+      },
+      "webhook": {
+        "name": "Name",
+        "namePlaceholder": "e.g. team channel",
+        "url": "Webhook URL",
+        "test": "Test",
+        "remove": "Remove",
+        "removeTip": "Remove this webhook",
+        "sent": "sent (HTTP {{status}})",
+        "failed": "failed: {{error}}",
+        "events": "Events",
+        "eventsPlaceholder": "Search events to add… (* = all)",
+        "allEvents": "all events",
+        "add": "Add webhook"
+      },
+      "keep": "Keep notifications",
+      "days": "days",
+      "keepHelp": "Older ones are deleted automatically (7 to 3650 days).",
+      "sound": {
+        "title": "Alarm sound",
+        "none": "No sound uploaded: browsers stay silent.",
+        "upload": "Upload MP3…",
+        "replace": "Replace…",
+        "uploading": "Uploading…",
+        "play": "Play",
+        "remove": "Remove the sound",
+        "when": "Play it for",
+        "all": "every new notification",
+        "problems": "problems only (failed runs, storage down, …)",
+        "off": "never",
+        "help": "An MP3 of at most 2 MB, played in every open IDCP page when a new notification arrives (checked every 30 s). It takes effect at once; each person can turn it off in Account → Preferences.",
+        "tooBig": "The file is larger than 2 MB."
+      },
+      "targets": {
+        "webhook": {
+          "title": "Chat channel (webhook)",
+          "what": "one post per event in a channel the whole team sees",
+          "setup": "<b>Mattermost:</b> <i>Main menu → Integrations → Incoming Webhooks → Add</i>, choose a channel, copy the URL (a system admin must turn on incoming webhooks first). <b>Slack:</b> <i>Apps → Incoming Webhooks → Add to Slack</i>. <b>Teams:</b> a workflow <i>“Post to a channel when a webhook request is received”</i>. Paste the URL, choose the events, <b>Test</b>.",
+          "url": "Webhook URL"
+        },
+        "mattermost": {
+          "title": "Mattermost direct messages",
+          "what": "each person gets their own notifications from a bot, matched by email",
+          "setup": "In Mattermost: <i>System Console → Integrations → Bot Accounts</i>, turn on bot accounts; then <i>Integrations → Bot Accounts → Add Bot Account</i> (e.g. idcp) and copy its token. People without a Mattermost account (same email) are skipped.",
+          "url": "Mattermost address",
+          "token": "Bot token"
+        },
+        "pmis": {
+          "title": "PMIS bell",
+          "what": "each person's notifications also appear in their PMIS bell",
+          "setup": "In PMIS, sign in as someone allowed to manage integrations, open <i>Account → API tokens</i>, create one and paste it here (it starts with pmis_). Clicking a notification in PMIS opens IDCP.",
+          "url": "PMIS address",
+          "token": "API token"
+        },
+        "add": "+ Add {{what}}"
+      }
+    },
+    "backups": {
+      "title": "Stored backups",
+      "last": "last {{time}}",
+      "noneYet": "none made yet",
+      "lastError": "last error: {{error}}",
+      "backingUp": "Backing up…",
+      "now": "Back up now",
+      "empty": "No backups here yet. <b>Back up now</b> makes the first one; with the schedule on, one is made at each time of the backup schedule (cron).",
+      "emptyTable": "No backups in this place yet.",
+      "fields": {
+        "made": "Made",
+        "size": "Size",
+        "file": "File"
+      },
+      "download": "Download",
+      "downloadTip": "Download this backup",
+      "restore": "Restore…",
+      "restoring": "Restoring <file>{{file}}</file>: choose what happens to things that exist, press <b>Preview</b>, then <b>Import</b>. Nothing is deleted.",
+      "closeRestore": "close"
+    },
+    "cleanupRun": {
+      "title": "What the saved rules delete now",
+      "now": "Clean up now",
+      "confirm": "Delete files",
+      "message_one": "Delete the files of {{count}} run ({{size}})? Their history stays. Uses the rules as saved.",
+      "message_other": "Delete the files of {{count}} runs ({{size}})? Their history stays. Uses the rules as saved.",
+      "last_one": "last cleanup {{time}}: {{count}} run, {{size}}",
+      "last_other": "last cleanup {{time}}: {{count}} runs, {{size}}",
+      "never": "never run",
+      "cleaning": "Cleaning…",
+      "done_one": "Deleted the files of {{count}} run, {{size}} freed.",
+      "done_other": "Deleted the files of {{count}} runs, {{size}} freed.",
+      "doneSkipped_one": "Deleted the files of {{count}} run, {{size}} freed; {{skipped}} skipped ({{reason}}).",
+      "doneSkipped_other": "Deleted the files of {{count}} runs, {{size}} freed; {{skipped}} skipped ({{reason}}).",
+      "preview_one": "{{count}} run, {{size}}",
+      "preview_other": "{{count}} runs, {{size}}",
+      "previewNote": "(save changed rules first to see their effect here)",
+      "empty": "Nothing to clean up with these rules.",
+      "fields": {
+        "run": "Run",
+        "flow": "Flow",
+        "started": "Started",
+        "files": "Files"
+      }
+    },
+    "signin": {
+      "intro": "The texts on the left of the sign-in page, in the language chosen above. Leave a field empty to use the English text you wrote, or else the built-in text (shown greyed in the field).",
+      "headline": "Headline",
+      "highlight": "Highlighted end of the headline",
+      "tagline": "Tagline",
+      "tile": "Tile {{n}}",
+      "tileTitle": "Title",
+      "tileText": "Description",
+      "open": "Open the sign-in page",
+      "footerLeft": "Footer, left",
+      "footerLeftHelp": "Bottom left of the sign-in page, e.g. your organization. Empty: the version.",
+      "footerRight": "Footer, right",
+      "footerRightHelp": "Bottom right of the sign-in page, e.g. a copyright or who to contact for help. Empty: © year and the platform name.",
+      "tileIcon": "Icon (click to choose)",
+      "tileColor": "Colour",
+      "tileIconReset": "Built-in icon",
+      "tileIconHelp": "Icon and colour: the same in every language.",
+      "footerImage": "Footer picture",
+      "footerImageRemove": "Remove the picture",
+      "footerImageHelp": "Your company logo, shown at the bottom left of the sign-in page, before the left footer text. PNG, JPEG, SVG or WebP, up to 256 KB; a wide logo is fine. The same in every language."
+    },
+    "branding": {
+      "title": "Logo and name",
+      "logo": "Logo",
+      "logoHelp": "PNG, JPEG, SVG or WebP, up to 256 KB; a square picture looks best. Shown on the sign-in page, in the top bar and as the browser tab icon.",
+      "upload": "Upload picture…",
+      "builtIn": "Use the built-in logo",
+      "tooBig": "The picture is larger than 256 KB: choose a smaller one.",
+      "badType": "Choose a PNG, JPEG, SVG or WebP picture.",
+      "name": "Platform name",
+      "nameHelp": "Shown in the top bar and on the sign-in page. Empty: the English name you wrote, else the built-in name.",
+      "tabTitle": "Browser tab title",
+      "tabTitleHelp": "The title of the browser tab and of bookmarks. Empty: the platform name.",
+      "signinTexts": "Sign-in page texts",
+      "afterSave": "Changes show after Save settings.",
+      "textLanguage": "Language of the texts",
+      "textLanguageHelp": "Each language has its own texts; an empty field uses the English text, else the built-in one."
+    },
+    "tokenKept": "saved (type to replace it)",
+    "lastError": "Last delivery failed {{time}}: {{error}}",
+    "accounts": {
+      "title": "Sign in with accounts from other systems",
+      "intro": "When IDCP does not know a password, it asks each system below in turn; the first that accepts it signs the person in. The same <b>email</b> is the same person everywhere. Add as many as you need, then <b>Save settings</b>.",
+      "removeTip": "Remove this account source",
+      "moveUp": "Ask this source earlier",
+      "moveDown": "Ask this source later",
+      "signIn": "Sign-in",
+      "loginHelp": "The first time, IDCP makes an account with the role Viewer: change it under Admin → Users. A disabled IDCP account stays disabled.",
+      "import": "People",
+      "importNow": "Import people now",
+      "imported": "{{created}} accounts made, {{existing}} already here.",
+      "importHelp": "Makes an IDCP account (Viewer) for everyone listed there, so you can give roles before people first sign in. Needs the API token; save first.",
+      "pmis": {
+        "setup": "People sign in to IDCP with their PMIS User ID or email and their PMIS password.",
+        "tokenHelp": "Optional: only needed for Import people. In PMIS: Account → API tokens (it starts with pmis_). Stored encrypted.",
+        "token": "API token"
+      },
+      "add": "+ Add {{system}}",
+      "url": "Address",
+      "login": "People can sign in with their {{system}} account",
+      "more": "Other kinds (e.g. LDAP / Active Directory, single sign-on with OpenID Connect) can be added later in the same way.",
+      "mattermost": {
+        "setup": "People sign in to IDCP with their Mattermost username or email and their Mattermost password.",
+        "token": "Bot token",
+        "tokenHelp": "Optional: only needed for Import people. A bot's token (Integrations → Bot Accounts), e.g. the same as for Mattermost direct messages. Stored encrypted."
+      }
+    },
+    "groups": {
+      "display": "Language and time",
+      "security": "Security",
+      "runs": "Runs",
+      "storage": "Storage",
+      "local": "Accounts in IDCP"
+    }
+  },
+  "transfer": {
+    "title": "Backup & transfer",
+    "intro": "Export flows, operators, data sources, storage backends and docs into one file, and import such a file here or on another IDCP server. Importing never deletes anything; you see what will happen before anything is written.",
+    "kinds": {
+      "flows": {
+        "title": "Flows",
+        "search": "Search flows…"
+      },
+      "operators": {
+        "title": "Operators",
+        "search": "Search operators…"
+      },
+      "datasources": {
+        "title": "Data sources",
+        "search": "Search data sources…"
+      },
+      "storage": {
+        "title": "Storage",
+        "search": "Search storage…"
+      },
+      "docs": {
+        "title": "Docs",
+        "search": "Search docs…"
+      },
+      "datasets": {
+        "title": "Datasets",
+        "search": "Search datasets…"
+      },
+      "check_rules": {
+        "title": "Check rules",
+        "search": "Search check rules…"
+      }
+    },
+    "itemKinds": {
+      "flow": "flow",
+      "operator": "operator",
+      "operator_working_copy": "operator working copy",
+      "datasource": "data source",
+      "storage": "storage backend",
+      "doc": "docs page",
+      "dataset": "dataset settings",
+      "check_rule": "check rule"
+    },
+    "fields": {
+      "flow": "Flow",
+      "published": "Published",
+      "workingCopy": "Working copy",
+      "operator": "Operator",
+      "shape": "Shape",
+      "version": "Version",
+      "package": "Package",
+      "kind": "Kind",
+      "dataSource": "Data source",
+      "connector": "Connector",
+      "backend": "Backend",
+      "tier": "Tier",
+      "page": "Page",
+      "address": "Address",
+      "draft": "Draft",
+      "name": "Name",
+      "result": "Result",
+      "willBe": "Will be",
+      "note": "Note"
+    },
+    "notYet": "not yet",
+    "yes": "yes",
+    "draft": "draft",
+    "export": {
+      "title": "Export",
+      "versions": {
+        "label": "Versions",
+        "all": "every version (the full history of flows and operators)",
+        "latest": "only the latest version"
+      },
+      "workingCopies": {
+        "label": "Working copies",
+        "check": "include the unpublished working copies of flows and operators"
+      },
+      "dependencies": {
+        "label": "Include what flows use",
+        "check": "the operators, data sources and storage backends the chosen flows use"
+      },
+      "secrets": {
+        "label": "Include secrets",
+        "check": "passwords and keys of data sources and storage",
+        "warning": "The file will contain passwords and keys in plain text: keep it as safe as the systems themselves."
+      },
+      "exporting": "Exporting…",
+      "button_one": "Export {{count}} item",
+      "button_other": "Export {{count}} items"
+    },
+    "import": {
+      "title": "Import",
+      "file": "Export file",
+      "exists": {
+        "flows": "A flow that exists here",
+        "working_copies": "A working copy that exists here",
+        "datasources": "A data source that exists here",
+        "storage": "A storage backend that exists here",
+        "docs": "A docs page that exists here",
+        "datasets": "A dataset that exists here"
+      },
+      "datasetPolicy": {
+        "keep": "keeps its settings; only what it lacks is filled in",
+        "replace": "gets the imported settings"
+      },
+      "flowPolicy": {
+        "version": "gets the versions it is missing (or, if its history differs, the file's latest as its next version)",
+        "skip": "is left as it is (only versions it is missing are added)"
+      },
+      "policy": {
+        "keep": "is kept as it is",
+        "replace": "is replaced by the imported one"
+      },
+      "operators": {
+        "label": "Operators",
+        "help": "A version that exists here is never changed: the same code is skipped, different code is reported."
+      },
+      "reading": "Reading…",
+      "preview": "Preview",
+      "importing": "Importing…",
+      "import": "Import",
+      "manifest": "File exported {{at}} by {{by}}.",
+      "manifestSecrets": "File exported {{at}} by {{by}} · contains secrets.",
+      "search": "Search items…",
+      "outcome": {
+        "done": "done",
+        "kept": "kept",
+        "failed": "failed"
+      }
+    }
+  },
+  "account": {
+    "title": "Account",
+    "resetBanner": "An admin reset your password. Choose a new one below.",
+    "tabs": {
+      "profile": "Profile",
+      "password": "Password",
+      "prefs": "Preferences"
+    },
+    "profile": {
+      "userId": "User ID",
+      "email": "Email",
+      "role": "Role",
+      "roleNote": "(admins change roles)",
+      "memberSince": "Member since",
+      "name": "Name",
+      "namePlaceholder": "Your name",
+      "saved": "Saved."
+    },
+    "password": {
+      "current": "Current password",
+      "new": "New password",
+      "newPlaceholder": "at least {{n}} characters",
+      "again": "New password again",
+      "change": "Change password",
+      "differ": "The two new passwords are different.",
+      "changed": "Password changed."
+    },
+    "mine": {
+      "flows": {
+        "tab": "My flows",
+        "search": "Search my flows…",
+        "empty": "You own no flows yet.",
+        "notYet": "not yet",
+        "never": "never"
+      },
+      "operators": {
+        "tab": "My operators",
+        "search": "Search my operators…",
+        "empty": "You own no operators yet."
+      },
+      "runs": {
+        "tab": "My runs",
+        "search": "Search run id or flow name…",
+        "empty": "You started no runs yet.",
+        "workingCopy": "working copy"
+      }
+    },
+    "fields": {
+      "flow": "Flow",
+      "description": "Description",
+      "published": "Published",
+      "lastRun": "Last run",
+      "operator": "Operator",
+      "kind": "Kind",
+      "shape": "Shape",
+      "latest": "Latest",
+      "run": "Run",
+      "status": "Status",
+      "started": "Started"
+    },
+    "prefs": {
+      "language": "Language",
+      "rememberSearches": "Remember table searches for",
+      "rememberHelp": "Tables keep their search, filters and page this long after you last used them; sorting and rows per page are always kept. Saved in this browser.",
+      "memory": {
+        "never": "Not at all",
+        "m15": "15 minutes",
+        "h1": "1 hour",
+        "h4": "4 hours",
+        "d1": "1 day",
+        "w1": "1 week"
+      },
+      "sound": {
+        "label": "Alarm sound",
+        "check": "Play the alarm sound in this browser",
+        "help": "When a new notification arrives (if an admin uploaded a sound). Browsers play sound only after you have clicked somewhere on the page."
+      },
+      "theme": {
+        "label": "Theme",
+        "system": "Match my browser",
+        "light": "Light",
+        "dark": "Dark",
+        "help": "Saved with your account, so it follows you to other browsers. Indigo: an indigo top bar and sidebar around a light work area. Match my browser uses Light or Dark as your browser's appearance setting says (which by default follows the computer).",
+        "indigo": "Indigo"
+      },
+      "dateFormat": {
+        "label": "Date and time format",
+        "default": "Platform default ({{sample}})",
+        "help": "How dates and times are written everywhere in IDCP. Saved with your account."
+      }
+    }
+  },
+  "login": {
+    "language": "Language",
+    "requested": "<b>Request sent.</b> An admin will approve your account and choose its role. You can sign in once it is approved.",
+    "backToSignIn": "Back to sign in",
+    "createAccount": "Create an account",
+    "userId": "User ID",
+    "userIdHelp": "For signing in. 3-32 characters: letters, digits, . _ -",
+    "name": "Name",
+    "email": "Email",
+    "userIdOrEmail": "User ID or email",
+    "password": "Password",
+    "passwordAgain": "Password again",
+    "passwordsDiffer": "The two passwords are different.",
+    "requestAccount": "Request account",
+    "signIn": "Sign in",
+    "haveAccount": "Already have an account? <action>Sign in</action>",
+    "welcome": "Welcome back!",
+    "welcomeSub": "Sign in to {{name}}",
+    "registerSub": "Ask for an account: an admin approves it and chooses your role.",
+    "requestSent": "Request sent",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "remember": "Remember me",
+    "forgot": "Forgot password?",
+    "forgotText": "Passwords are not reset by email. Ask an admin to set a new one for you (Admin → Users); you can then change it under Account.",
+    "newPasswordMin": "Password (at least {{n}} characters)",
+    "askAdmin": "No account? Ask your platform administrator.",
+    "hero": {
+      "headline": "From raw data to",
+      "highlight": "trusted datasets",
+      "tagline": "Connect your data sources, build flows that clean, filter and deduplicate data at scale on Ray, check its quality, and publish versioned datasets your teams can find and reuse."
+    },
+    "features": {
+      "catalog": {
+        "title": "Data catalog",
+        "text": "Find datasets with their schema, owners and lineage."
+      },
+      "pipelines": {
+        "title": "Data pipelines",
+        "text": "Build flows step by step and run them on Ray at any scale."
+      },
+      "quality": {
+        "title": "Data quality",
+        "text": "Checks on every dataset, so bad data never ships."
+      },
+      "connections": {
+        "title": "Data connections",
+        "text": "Read and write databases, object stores and file servers."
+      }
+    },
+    "noAccount": "No account? <action>Register</action>",
+    "footer": "© {{year}} {{name}}",
+    "version": "Version {{version}}"
+  },
+  "notifications": {
+    "title": "Notifications",
+    "intro": "Everything that reached your bell in the last {{days}} days. The bell itself shows only the latest 30.",
+    "search": "Search messages…",
+    "event": "Event",
+    "message": "Message",
+    "new": "new",
+    "events": {
+      "run.failed": "Run failed",
+      "run.succeeded": "Run succeeded",
+      "run.stuck": "Run stuck",
+      "storage.down": "Storage down",
+      "storage.up": "Storage back",
+      "user.registered": "Account request",
+      "backup.done": "Backup done",
+      "backup.failed": "Backup failed",
+      "cleanup.done": "Cleanup done",
+      "scheduler.takeover": "Scheduler moved",
+      "check.failed": "Check failed",
+      "dataset.late": "Dataset late",
+      "impact.notice": "Change notice",
+      "schema.changed": "Schema changed"
+    }
+  }
+}

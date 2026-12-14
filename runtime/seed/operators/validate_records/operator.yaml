@@ -1,0 +1,11 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: validate_records
+version: 1.0.1
+description: Check rows against rules (required, types, ranges, allowed values, patterns).
+requirements: []
+changelog: "1.0.1: range messages say \"below the minimum 0\" / \"above the maximum 9\" (an open end showed as None). 1.0.0: Initial version (seed)"
+operators:
+  - name: validate_records
+    entry: validate_records.ops:ValidateRecords
+    description: Check rows against rules (required, types, ranges, allowed values, patterns).
+official: true

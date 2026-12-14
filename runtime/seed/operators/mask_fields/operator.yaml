@@ -1,0 +1,11 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: mask_fields
+version: 1.0.0
+description: "Hide personal data: hash, redact or keep the last 4 characters."
+requirements: []
+changelog: Initial version (seed)
+operators:
+  - name: mask_fields
+    entry: mask_fields.ops:MaskFields
+    description: "Hide personal data: hash, redact or keep the last 4 characters."
+official: true

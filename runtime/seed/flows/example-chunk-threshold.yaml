@@ -1,0 +1,62 @@
+name: example-chunk-threshold
+description: "chunk_threshold: PDFs → Markdown → chunks → chunk scores → one threshold per document (group_by: doc) = the average of its 2 best chunk scores."
+sensor:
+  enabled: false
+  asset: ""
+schedule:
+  enabled: false
+  cron: ""
+param_presets: []
+spec:
+  params: {}
+  steps:
+    pdfs:
+      operator: list_files
+      inputs: []
+      params:
+        backend: cold
+        prefix: scans
+        include:
+          - "**/*.pdf"
+    text:
+      operator: pdf_text
+      inputs:
+        - pdfs
+      params: {}
+    chunk:
+      operator: md_chunker
+      inputs:
+        - text
+      params: {}
+    score:
+      operator: chunk_score
+      inputs:
+        - chunk
+      params: {}
+    threshold:
+      operator: chunk_threshold
+      inputs:
+        - score
+      group_by: doc
+      params:
+        top_n: 2
+  exports: []
+  execution:
+    cluster: default
+    pool: shared
+layout:
+  pdfs:
+    x: 300
+    y: 40
+  text:
+    x: 300
+    y: 180
+  chunk:
+    x: 300
+    y: 320
+  score:
+    x: 300
+    y: 460
+  threshold:
+    x: 300
+    y: 600

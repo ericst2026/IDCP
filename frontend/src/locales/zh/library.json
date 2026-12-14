@@ -1,0 +1,413 @@
+{
+  "shared": {
+    "loading": "加载中…",
+    "cancel": "取消",
+    "delete": "删除",
+    "notDeleted": "未删除",
+    "kind": {
+      "official": "官方",
+      "custom": "自定义"
+    },
+    "level": {
+      "batch": "2 · 按批次",
+      "item": "1 · 按条目"
+    }
+  },
+  "operator": {
+    "delete": {
+      "title": "删除算子",
+      "message": "删除算子“{{name}}”？它将从算子面板中消失；以往的运行不受影响。有流程使用时无法删除。",
+      "tip": "删除此算子（有流程使用时无法删除）"
+    }
+  },
+  "operators": {
+    "title": "算子",
+    "upload": "上传包（.zip）",
+    "new": "新建算子",
+    "intro": "可复用的步骤逻辑。<b>官方</b>算子由管理员发布（或标记），包括标准库。<b>自定义</b>算子由工程师创建：<b>新建算子</b>（在此编写代码）、在流程编辑器的内联步骤上使用<b>提升为算子…</b>，或上传根目录包含 <code>operator.yaml</code> 的 zip（参见 <code>examples/operators/pdf_tools</code>）。版本不可变。",
+    "uploadDone": "已发布：{{list}}",
+    "uploadFailed": "上传失败：{{error}}",
+    "search": "搜索名称或描述…",
+    "empty": "暂无算子。",
+    "columns": {
+      "name": "名称",
+      "kind": "类型",
+      "shape": "形态",
+      "latest": "最新",
+      "description": "描述",
+      "owner": "所有者",
+      "updated": "更新时间"
+    },
+    "filters": {
+      "kind": "类型",
+      "shape": "形态",
+      "status": "状态",
+      "mine": "我的",
+      "others": "他人的"
+    },
+    "importCurator": "导入 NeMo Curator"
+  },
+  "operatorDetail": {
+    "yank": {
+      "title": "撤回 {{ref}}",
+      "message": "新的运行将拒绝使用此版本；以往的运行仍保留它。",
+      "reason": "原因",
+      "button": "撤回"
+    },
+    "unyank": {
+      "title": "恢复 {{ref}}",
+      "message": "该版本将重新生效：新的运行可以使用它（若它是最新版本，使用最新版本的流程也会使用它）。",
+      "button": "恢复"
+    },
+    "usedBy": {
+      "label": "使用它的流程",
+      "tip": "使用此算子的流程",
+      "title": "使用 {{name}} 的流程",
+      "empty": "暂无流程使用此算子（包括最新发布版本和工作副本）。"
+    },
+    "usedInRuns": {
+      "label": "使用它的运行",
+      "tip": "使用它的运行及其发布的内容",
+      "title": "使用 {{name}} 的运行"
+    },
+    "noDescription": "暂无描述：可在编辑器中添加（编辑）。",
+    "seed": {
+      "banner": "平台升级提供了此预置算子的版本 <b>{{version}}</b>。在你选择安装之前，它不会被安装。",
+      "install": "安装 {{version}}"
+    },
+    "owner": {
+      "label": "所有者 <b>{{owner}}</b>",
+      "officialMarked": "官方（由 {{by}} 于 {{time}} 标记）：仅管理员可发布新版本",
+      "officialAdmin": "官方（由管理员发布）：仅管理员可发布新版本",
+      "custom": "自定义：由其所有者或管理员发布新版本",
+      "removeOfficial": "取消官方",
+      "markOfficial": "标记为官方",
+      "change": "更改所有者"
+    },
+    "version": "版本",
+    "versionYanked": "{{version}}（已撤回）",
+    "draft": {
+      "tip": "已在编辑器中保存，尚未发布。可在流程中将该步骤的版本设为 draft 进行测试。",
+      "badge": "工作副本由 {{user}} 保存于 {{time}}"
+    },
+    "edit": "编辑",
+    "copy": "复制为新算子",
+    "declarations": {
+      "title": "声明",
+      "input": "输入",
+      "output": "输出",
+      "level": "开发者级别",
+      "deterministic": "确定性",
+      "resources": "资源",
+      "requirements": "依赖",
+      "package": "包",
+      "published": "发布",
+      "seeded": "随平台提供"
+    },
+    "params": {
+      "title": "参数",
+      "default": "默认：{{value}}",
+      "none": "无"
+    },
+    "changelog": "更新日志",
+    "description": {
+      "less": "收起",
+      "more": "显示更多：参数、示例、详情"
+    }
+  },
+  "ownerDialog": {
+    "title": "{{name}} 的所有者",
+    "submit": "移交",
+    "help": "所有者（以及任何管理员）可以更改它。查看者和已停用的账户不能拥有内容。",
+    "newOwner": "新所有者"
+  },
+  "operatorEditor": {
+    "shapes": {
+      "map": "输入一个条目，输出一个结果",
+      "split": "输入一个条目，输出多个子条目",
+      "merge": "将 split 的子条目合并回一个",
+      "aggregate": "将所有条目（或一个分组）合并为一个",
+      "sink": "将每个条目发送到运行之外",
+      "source": "产生条目"
+    },
+    "discard": {
+      "title": "丢弃工作副本",
+      "confirm": "丢弃",
+      "message": "丢弃 {{name}} 已保存的工作副本，并恢复到 v{{version}}？"
+    },
+    "replace": {
+      "title": "替换代码？",
+      "confirm": "替换",
+      "messageSource": "source 算子继承 SourceOperator 并实现 list()。将代码替换为 {{shape}} 模板？",
+      "messageOperator": "{{shape}} 算子继承 Operator。将代码替换为 {{shape}} 模板？"
+    },
+    "errors": {
+      "shapeLine": "请在代码中修改 `shape`：它与其他值在同一行中一起赋值。",
+      "nameRequired": "名称为必填项"
+    },
+    "kindWhy": {
+      "staysOfficial": "保持官方。仅管理员可发布官方算子的版本。",
+      "staysCustom": "保持自定义。管理员可在其页面上将其标记为官方。",
+      "new": "新算子均为自定义。准备就绪后，管理员可在其页面上将其标记为官方。"
+    },
+    "engineerOnly": "创建算子需要工程师角色。",
+    "titleEdit": "编辑 <link>{{name}}</link>",
+    "titleNew": "新建算子",
+    "crumbEdit": "编辑",
+    "status": {
+      "unsaved": "未保存的更改",
+      "usedTip": "已有运行使用过 v{{version}}：更改将进入新版本",
+      "unusedTip": "尚无运行使用过 v{{version}}：保存将直接更新该版本",
+      "savedTo": "已于 {{time}} 保存到 v{{version}}",
+      "used": "已被运行使用",
+      "unused": "尚未被任何运行使用"
+    },
+    "toolbar": {
+      "check": "检查",
+      "discard": "丢弃工作副本",
+      "discardTip": "已加载较旧的工作副本：丢弃它并恢复为已发布的代码",
+      "save": "保存",
+      "saveTipUsed": "已有运行使用过 v{{version}}：它不能再更改。请发布新版本。",
+      "saveTip": "保存到 v{{version}}（不产生新版本：尚无运行使用过它）",
+      "publishRef": "发布 {{ref}}",
+      "publish": "发布"
+    },
+    "intro": {
+      "logic": "编写处理单个条目（<code>process</code>）或一个批次（<code>process_batch</code>）的步骤逻辑，无需 Ray 代码。发布会在服务器上构建包；版本不可变，并会出现在每位流程设计者的算子面板中。",
+      "admin": "新算子均为自定义；准备就绪后，可在其页面上将其标记为官方。",
+      "engineer": "你发布的算子为自定义且归你所有：只有你（以及管理员）可以发布它的后续版本。",
+      "package": "你只需编写 Python 模块：发布时会生成包的其余部分，即 <code>operator.yaml</code>（根据右侧的字段）和一个空的 <code>__init__.py</code>。",
+      "copyNote": "只会复制原算子的入口模块；上传的 zip 中的其他模块不会被复制（如需修改它们，请上传 zip）。"
+    },
+    "fields": {
+      "name": "名称（任意语言；不能包含 \"@\" 或 \"/\"）",
+      "version": "版本（semver）",
+      "shape": "形态",
+      "kind": "类型",
+      "class": "类（留空 = 代码中唯一的 Operator 子类）",
+      "description": "描述",
+      "requirements": "依赖（pip，每行一个）",
+      "changelog": "变更内容"
+    },
+    "declarations": {
+      "title": "声明",
+      "class": "类",
+      "shape": "形态",
+      "input": "输入",
+      "output": "输出",
+      "level": "级别",
+      "params": "参数"
+    }
+  },
+  "flows": {
+    "title": "流程",
+    "new": "新建流程",
+    "intro": "流程是由步骤组成的 DAG。打开流程即可在画布上或以 YAML 形式编辑并运行它。",
+    "search": "搜索名称或描述…",
+    "empty": "暂无流程。",
+    "triggerCron": "cron {{cron}}",
+    "triggerAsset": "{{asset}} 有新版本时",
+    "columns": {
+      "name": "名称",
+      "description": "描述",
+      "version": "版本",
+      "lastRun": "最近运行",
+      "updated": "更新时间",
+      "triggers": "触发器",
+      "owner": "所有者"
+    },
+    "filters": {
+      "lastRun": "最近运行",
+      "never": "从未运行",
+      "trigger": "触发器",
+      "triggerCron": "定时（cron）",
+      "triggerAsset": "数据集新版本",
+      "triggerManual": "仅手动",
+      "mine": "我的",
+      "others": "他人的"
+    },
+    "delete": {
+      "title": "删除流程",
+      "tip": "删除此流程（其运行及历史记录将保留）",
+      "message": "删除流程“{{name}}”？其运行及历史记录将保留。",
+      "warning": "警告：{{list}}。",
+      "feedsItem": "“{{flow}}” 使用它的数据集“{{asset}}”"
+    },
+    "create": {
+      "title": "新建流程",
+      "submit": "创建",
+      "name": "名称",
+      "description": "描述",
+      "nameRequired": "名称为必填项"
+    }
+  },
+  "docs": {
+    "title": "文档",
+    "newPage": "新建页面",
+    "draftBadge": "草稿",
+    "noPages": "暂无页面。",
+    "noDocs": "暂无文档。",
+    "updated": "由 {{user}} 更新于 {{time}}",
+    "edit": {
+      "label": "编辑页面",
+      "tip": "编辑此页面"
+    },
+    "delete": {
+      "title": "删除页面",
+      "tip": "删除此页面",
+      "message": "删除页面“{{title}}”？"
+    },
+    "draftBanner": "<b>草稿：</b>仅管理员可见此页面（其他人在列表、页面或搜索中都看不到它）。",
+    "publishPage": "发布页面",
+    "editor": {
+      "title": "标题",
+      "address": "地址",
+      "addressPlaceholder": "根据标题生成",
+      "addressTip": "页面地址：/docs/<address>",
+      "position": "位置",
+      "draft": "草稿（仅管理员可见）",
+      "draftTip": "仅管理员可见草稿页面：其他人在列表、页面或搜索中都看不到它",
+      "create": "创建页面",
+      "save": "保存",
+      "markdownHelp": "Markdown：# 标题、**粗体**、`代码`、```代码块```、- 列表、| 表格 |、[链接](/docs/other-page)。预览在右侧。",
+      "section": "分组"
+    },
+    "sections": {
+      "start": "入门",
+      "more": "更多"
+    }
+  },
+  "dashboard": {
+    "title": "仪表盘",
+    "overview": "平台概览",
+    "hero": {
+      "getStarted": "开始使用"
+    },
+    "stats": {
+      "flows": "流程",
+      "operators": "算子",
+      "activeRuns": "进行中的运行",
+      "failedRuns": "失败的运行",
+      "datasets": "数据集"
+    },
+    "recentRuns": {
+      "title": "最近的运行",
+      "viewAll": "查看全部",
+      "run": "运行",
+      "flow": "流程",
+      "status": "状态",
+      "items": "条目",
+      "started": "开始时间",
+      "duration": "耗时",
+      "empty": "暂无运行 — 打开一个流程并点击运行。"
+    },
+    "storage": "存储",
+    "ray": {
+      "title": "Ray worker",
+      "reachable": "可连接",
+      "unreachable": "不可连接",
+      "summary_other": "{{count}} 个 worker · {{cpus}} 个 CPU",
+      "launcher": "启动器：{{launcher}}",
+      "dashboardLink": "Ray 仪表盘 ↗",
+      "columns": {
+        "node": "节点",
+        "state": "状态",
+        "cpus": "CPU 数",
+        "cpuUse": "CPU 使用率",
+        "memory": "内存",
+        "objectStore": "对象存储",
+        "processes": "进程"
+      },
+      "head": "head",
+      "startedAt": "启动于 {{time}}",
+      "headTip": "head 节点负责协调并运行各次运行的驱动程序：Ray 不会在其上放置任务或 actor，但策略为 local 的步骤会在这里的运行驱动程序中执行",
+      "memoryTip": "{{used}} / {{total}}",
+      "processesTip": "此节点上的 Ray worker 进程（步骤任务和 actor）",
+      "noWorkers": "没有在线的 worker：运行将等待，直到有 worker 加入（docker compose up -d --scale ray-worker=2）。"
+    },
+    "scheduler": {
+      "running": "调度器：运行中（自 {{since}} 起在同一实例上）",
+      "none": "调度器：未运行——自 {{until}} 起没有 API 实例续期"
+    }
+  },
+  "usedBy": {
+    "title": "使用它的流程",
+    "titleCount": "使用它的流程（{{n}}）",
+    "empty": "暂无流程使用它。",
+    "columns": {
+      "flow": "流程",
+      "step": "步骤",
+      "how": "方式",
+      "in": "所在位置",
+      "owner": "所有者"
+    }
+  },
+  "usedInRuns": {
+    "workingCopy": "工作副本",
+    "operatorVersion": "算子版本",
+    "allVersions": "全部",
+    "count_other": "{{count}} 个运行",
+    "empty": "没有运行使用它。",
+    "columns": {
+      "run": "运行",
+      "flow": "流程",
+      "steps": "步骤（算子版本）",
+      "status": "状态",
+      "published": "已发布",
+      "started": "开始时间"
+    }
+  },
+  "relations": {
+    "columns": {
+      "flow": "流程",
+      "asset": "数据集",
+      "how": "方式",
+      "owner": "所有者"
+    },
+    "publishesIt": "导出它",
+    "fedBy": {
+      "title": "上游（{{n}}）",
+      "help": "导出此流程所读取或监视的数据集的流程：{{assets}}。",
+      "helpNone": "导出此流程所读取或监视的数据集的流程（它不读取任何导出数据集）。"
+    },
+    "feeds": {
+      "title": "下游（{{n}}）",
+      "help": "读取或监视此流程导出的数据集的流程：{{assets}}。",
+      "helpNone": "读取或监视此流程导出的数据集的流程（它不导出任何数据集）。"
+    }
+  },
+  "assetReaders": {
+    "readBy_other": "被 {{count}} 个运行读取"
+  },
+  "curatorImport": {
+    "title": "导入 NeMo Curator",
+    "intro": "选择 NVIDIA NeMo Curator 某个版本的源代码 zip（例如其 GitHub 发布页上的 Curator-1.4.0.zip）。IDCP 会读取其中的文本过滤器和修改器，将其改写为可在 IDCP 中运行的代码，并发布为 curator_text 算子的下一个版本。请先检查：导入之前不会发布任何内容。",
+    "allowOlder": "允许较旧的版本",
+    "check": "检查",
+    "checking": "正在检查…",
+    "importing": "正在导入…",
+    "cancel": "取消",
+    "close": "关闭",
+    "done": "已发布：{{list}}。",
+    "open": "打开 curator_text_filter",
+    "curator": "NeMo Curator 版本",
+    "previousCurator": "当前已导入：{{version}}",
+    "version": "新版本",
+    "previousVersion": "当前：{{version}}",
+    "found": "找到",
+    "counts": "{{filters}} 个过滤器，{{modifiers}} 个修改器",
+    "added": "新增",
+    "removed": "已移除（使用它们的流程将失败）",
+    "args": "参数有变化",
+    "code": "代码有变化",
+    "changes": "变化",
+    "noChanges": "过滤器和修改器与当前版本相同。",
+    "unavailable": "无法在工作节点上运行",
+    "needs": "需要 {{list}}",
+    "excluded": "未包含",
+    "warnings": "警告",
+    "changelog": "变更记录",
+    "import": "导入为 {{version}}",
+    "importPlain": "导入"
+  }
+}

@@ -1,0 +1,11 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: datasource_read
+version: 1.0.1
+description: Read rows from any data source (database, warehouse, search index, topic, API, files as tables). One item per partition.
+requirements: []
+changelog: "1.0.1: Redis: a list key (no pattern) is drained like a queue (LPOP, `max_items`), as documented; it was read as one row. 1.0.0: Initial version (seed)"
+operators:
+  - name: datasource_read
+    entry: datasource_read.ops:DatasourceRead
+    description: Read rows from any data source (database, warehouse, search index, topic, API, files as tables). One item per partition.
+official: true

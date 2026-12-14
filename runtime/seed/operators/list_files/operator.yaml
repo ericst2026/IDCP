@@ -1,0 +1,11 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: list_files
+version: 1.0.0
+description: List files under a storage prefix at any depth (one item per file; key = relative path).
+requirements: []
+changelog: Initial version (seed)
+operators:
+  - name: list_files
+    entry: list_files.ops:ListFiles
+    description: List files under a storage prefix at any depth (one item per file; key = relative path).
+official: true

@@ -1,0 +1,487 @@
+{
+  "loading": "Loading…",
+  "cancel": "Cancel",
+  "kind": {
+    "official": "official",
+    "custom": "custom",
+    "mine": "mine"
+  },
+  "toolbar": {
+    "versionSelectTip": "The working copy, or open a published version (Save makes it the working copy)",
+    "workingCopy": "Working copy",
+    "versionOption": "v{{version}} — {{message}}",
+    "versionOptionLatest": "v{{version}} (published, latest) — {{message}}",
+    "noMessage": "no message",
+    "unsaved": "unsaved changes",
+    "draftTip": "Save and test freely; Publish version when it is ready",
+    "savedNotInLatest": "saved {{time}} · not yet in v{{version}}",
+    "savedNotPublished": "saved {{time}} · not published",
+    "sameAs": "same as v{{version}}",
+    "notSaved": "not saved",
+    "showingVersion": "showing v{{version}}: Save to continue from it",
+    "problems_one": "{{count}} problem",
+    "problems_other": "{{count}} problems",
+    "valid": "valid",
+    "views": {
+      "canvas": "Canvas",
+      "canvasTip": "Canvas: Edit the flow as boxes and arrows",
+      "split": "Split view",
+      "splitTip": "Split view: Canvas and YAML side by side",
+      "yaml": "YAML",
+      "yamlTip": "YAML: Edit the flow as YAML text"
+    },
+    "autoLayout": "Auto-layout",
+    "autoLayoutTip": "Auto-layout: arrange the boxes top to bottom",
+    "related": "Related flows",
+    "relatedTip": "Flows connected to this one through exported datasets",
+    "deleteFlow": "Delete flow",
+    "deleteFlowTip": "Delete this flow (its runs and history stay)",
+    "save": "Save",
+    "saveTip": "Save the working copy (no new version; Publish version makes one)",
+    "publish": "Publish version",
+    "publishTip": "Make what is on screen the next version",
+    "saveCopy": "Save as my copy",
+    "run": "Run",
+    "runTip": "Run the working copy (saved first) or the latest published version"
+  },
+  "readOnlyBanner": "This flow belongs to {{owner}}: you can look at it, but only its owner or an admin can change or run it. “Save as my copy” starts your own flow from it.",
+  "nobody": "nobody",
+  "notices": {
+    "cycle": "Connecting {{source}} → {{target}} would create a cycle.",
+    "unchanged": "No changes since version {{version}}.",
+    "published": "Published version {{version}}."
+  },
+  "changeOperator": {
+    "title": "Change the operator of {{step}}",
+    "confirm": "Change",
+    "dropsParams_one": "{{operator}} has no parameter {{params}}: it is removed from the step.",
+    "dropsParams_other": "{{operator}} has no parameters {{params}}: they are removed from the step.",
+    "dropsPin": "The pinned version {{pin}} does not apply to {{operator}}: the step uses its latest version."
+  },
+  "yaml": {
+    "notMapping": "the flow must be a mapping",
+    "status": "YAML and canvas edit the same flow. Box positions are kept separately."
+  },
+  "deleteFlow": {
+    "title": "Delete flow",
+    "confirm": "Delete",
+    "message": "Delete flow \"{{name}}\"? Its runs and their history stay.",
+    "messageWithFeeds": "Delete flow \"{{name}}\"? Its runs and their history stay.\n\nWarning: {{feeds}}.",
+    "feed": "\"{{flow}}\" uses its dataset \"{{asset}}\"",
+    "feedSeparator": "; ",
+    "notDeleted": "Not deleted"
+  },
+  "saveCopy": {
+    "title": "Save as my copy",
+    "label": "Name of your copy",
+    "defaultName": "{{name}} (copy)"
+  },
+  "publishDialog": {
+    "title": "Publish version {{version}}",
+    "publish": "Publish",
+    "text": "What is on screen becomes v{{version}}. Published versions never change; schedules and sensors run the latest one. Keep saving and testing the working copy in between.",
+    "message": "What changed?",
+    "messagePlaceholder": "e.g. raise the score threshold"
+  },
+  "relationsTitle": "Flows connected to {{name}}",
+  "quickAdd": {
+    "replaceTitle": "Operator of step {{step}}",
+    "addAfterTitle": "Add a step after {{step}}",
+    "addTitle": "Add a step",
+    "hintReplace": "↑ ↓ to choose, Enter or double-click to use it.",
+    "hintAdd": "↑ ↓ to choose, Enter or double-click to add it.",
+    "hintAddAfter": "↑ ↓ to choose, Enter or double-click to add it. The new step reads from {{step}}."
+  },
+  "settings": {
+    "title": "Flow settings",
+    "owner": "Owner <b>{{owner}}</b>",
+    "changeOwner": "Change owner",
+    "name": "Name",
+    "nameRequired": "Name is required",
+    "description": "Description",
+    "selectHint": "Select a box to configure that step. Delete a box or edge with the Delete key.",
+    "storage": "Work storage: where runs of this flow write their step outputs",
+    "storageDefault": "platform default",
+    "storageDefaultNamed": "platform default ({{backend}})",
+    "storageHelp": "Saved with the flow (published versions keep theirs). Each run's folder is runs/<run id>/ on this storage.",
+    "triggers": "Triggers",
+    "schedule": "Schedule (cron)",
+    "timeZone": "Times in {{zone}} (the platform's time zone)",
+    "sensor": "When this dataset gets a new version",
+    "assetPlaceholder": "exported dataset name",
+    "triggersHelp": "Triggers run the latest published version, with the default parameters. See Docs → Flow settings and triggers.",
+    "tolerance": {
+      "label": "Tolerated failed items",
+      "help": "Share of a step's items that may fail without failing the run (0: none). Checked per step: when no step goes over it, the run succeeds with a warning and its exported datasets get a new version; the failed items stay listed."
+    },
+    "openDataset": "Open the dataset {{name}}"
+  },
+  "stepId": {
+    "required": "Step id is required",
+    "spaces": "Step id cannot start or end with spaces",
+    "tooLong": "Step id is too long (at most 100 characters)",
+    "badChars": "Step id cannot contain {{chars}}",
+    "charsJoin": " or ",
+    "exists": "A step named \"{{name}}\" already exists"
+  },
+  "node": {
+    "inlinePython": "inline Python",
+    "noLogic": "(no logic yet)",
+    "batch": "batch {{size}}",
+    "mergesChildren": "merges children of {{step}}",
+    "oneResultPer": "one result per {{group}}",
+    "oneResult": "one result for everything"
+  },
+  "properties": {
+    "deleteStep": "Delete step",
+    "deleteStepTip": "Delete this step (also the Delete key)",
+    "invalidJson": "invalid JSON",
+    "tabs": {
+      "logic": "Logic",
+      "inputs": "Inputs",
+      "params": "Params",
+      "execution": "Execution",
+      "output": "Output",
+      "checks": "Checks"
+    },
+    "logic": {
+      "inlineIntro": "Inline Python step logic, saved with this flow version.",
+      "editCode": "Edit code",
+      "requirements": "Requirements (pip, one per line)",
+      "operator": "Operator",
+      "change": "Change…",
+      "version": "Version",
+      "versionPlaceholder": "latest ({{version}})",
+      "versionHelp": "empty = latest active · 1.2.0 = exact · ^1 = latest 1.x",
+      "viewCode": "View code"
+    },
+    "inputs": {
+      "sourceNone": "A source step has no inputs; it produces items.",
+      "label": "Inputs (connect boxes on the canvas)",
+      "remove": "remove",
+      "required": "connect at least one input",
+      "joinMode": "Join mode",
+      "joinZip": "zip — one unit per key present in every input",
+      "joinUnion": "union — every item of every input",
+      "when": "Condition (when) — items failing it are skipped and passed through",
+      "lookup": "Lookup — another step's finished result for this step: <code>{{field}}</code> in the condition, <code>{{ctx}}</code> in the code",
+      "lookupNone": "— none —",
+      "lookupOptionPer": "{{step}} (one result per {{group}})",
+      "lookupOptionOne": "{{step}} (one result)",
+      "lookupHelpGroup": "Each item uses the result of <b>{{step}}</b> for its own <code>{{group}}</code>, e.g. <code>{{example}}</code>. The step starts when <b>{{step}}</b> has finished.",
+      "lookupHelp": "Each item uses the result of <b>{{step}}</b>, e.g. <code>{{example}}</code>. The step starts when <b>{{step}}</b> has finished.",
+      "lookupOptionShape": "{{step}} ({{shape}})",
+      "lookupMatch": "Match",
+      "lookupMatchGroup": "group — the aggregate's result for the item's own group",
+      "lookupMatchField": "field — the item whose key is in one of this item's fields",
+      "lookupMatchAll": "all — every item, for the step's code",
+      "lookupHelpField": "Each item gets the fields of the <b>{{step}}</b> item whose key equals its <code>{{on}}</code>: in the condition (e.g. <code>{{example}}</code>) and in the code as <code>{{ctx}}</code>. No match: empty, so a condition on it skips the item. The step starts when <b>{{step}}</b> has finished.",
+      "lookupHelpAll": "The code gets every item of <b>{{step}}</b> as <code>{{ctx}}</code>, read once per worker (e.g. <code>{{op}}</code>). Not for conditions. A change in <b>{{step}}</b> computes every item again. The step starts when <b>{{step}}</b> has finished.",
+      "lookupOn": "On (this item's field holding the key)",
+      "lookupKeyField": "Key field of the lookup item",
+      "lookupKeyFieldEmpty": "empty: its key",
+      "context": "Neighbour context (read-only, e.g. previous/next chunk)",
+      "contextNone": "none",
+      "groupBy": "Group by (an item field or meta value; empty: one result for everything)",
+      "groupByHelpParallel": "Runs once its input step has finished. Each group runs in slices on many workers, then one combine.",
+      "groupByHelp": "Runs once its input step has finished. One worker handles each group.",
+      "sliceSize": "Slice size (members per parallel slice; 0: one task per group)",
+      "sliceHelp": "Smaller: more workers at once. Only slices whose members changed run again.",
+      "mergeOf": "Merge the children of (split step)",
+      "uses": "Data sources this step's code opens",
+      "usesSearch": "Search data sources to add…",
+      "usesNone": "No data sources registered",
+      "usesHelp": "Only needed when the operator's own code calls ctx.datasource(name). Steps like datasource_read / datasource_write name theirs in Params."
+    },
+    "params": {
+      "allJson": "All params (JSON) — use \"{{example}}\" for run parameters"
+    },
+    "execution": {
+      "sourceParallel": "Sources list their partitions in parallel Ray tasks.",
+      "strategy": "Strategy",
+      "rayTasks": "ray_tasks — stateless work, one task per batch",
+      "rayActors": "ray_actors — long-lived workers, setup() once (models)",
+      "local": "local — in the driver process (small steps, debugging)",
+      "replicas": "Replicas (actors)",
+      "batchSize": "Batch size",
+      "maxInFlight": "Max batches in flight",
+      "maxAttempts": "Max attempts per item",
+      "cpus": "CPUs per task",
+      "gpus": "GPUs per task",
+      "localHelp": "local runs in the run's driver on the head node, without Ray: nothing is reserved, so CPUs and GPUs per task do not apply. A small thread pool shared by all local steps of the run limits how many batches run at once.",
+      "cache": "Item cache (skip items computed before with the same input, code and params)",
+      "cacheDefaultOn": "default (on)",
+      "cacheDefaultOff": "default (off: non-deterministic)",
+      "on": "on",
+      "off": "off",
+      "clusterNote": "v1 runs every step on the shared Ray cluster (no dynamic pools yet)."
+    },
+    "output": {
+      "where": "Outputs go to the run work area: <code>{{path}}</code>. Keys keep the input folder structure.",
+      "workStorage": "<work storage>",
+      "export": "Export as dataset (other flows can read it)",
+      "exportPlaceholder": "e.g. ocr-md",
+      "exportHelp": "Each successful run of a published version adds a version of this dataset. Other flows read it with asset_items, or start when it gets a new version.",
+      "openDataset": "Open the dataset page"
+    }
+  },
+  "palette": {
+    "intro": "Drag onto the canvas, or double-click to add after the selected step. Double-click a box to see its code.",
+    "operators": "Operators",
+    "inFlow": "In this flow",
+    "favorites": "Favorites",
+    "recent": "Recently used",
+    "searchHint": "Type to search, or pick a kind or shape. Ctrl+K or double-click the canvas to add a step there.",
+    "newInline": "New inline logic",
+    "newInlineHint": "one-off Python in this flow",
+    "inlineSaved": "Python, saved with the flow",
+    "inline": {
+      "map": "Inline step (per item)",
+      "batch": "Inline step (per batch)",
+      "split": "Inline split (1 → many)",
+      "merge": "Inline merge (many → 1, after a split)",
+      "aggregate": "Inline aggregate (all or a group → 1)",
+      "source": "Inline source",
+      "sink": "Inline sink (write somewhere outside)"
+    }
+  },
+  "search": {
+    "placeholder": "Search operators… (name, description)",
+    "kind": "Kind",
+    "kindAll": "Kind: all",
+    "shape": "Shape",
+    "shapeAll": "Shape: all",
+    "count_one": "{{count}} operator",
+    "count_other": "{{count}} operators",
+    "countShowing_one": "{{count}} operator, showing {{shown}}",
+    "countShowing_other": "{{count}} operators, showing {{shown}}",
+    "showMore": "Show more",
+    "favRemove": "Remove from favorites",
+    "favAdd": "Add to favorites",
+    "favorite": "favorite"
+  },
+  "runDialog": {
+    "title": "Run version {{version}}",
+    "titleWorkingCopy": "Run the working copy",
+    "run": "Run",
+    "what": "Run",
+    "whatWorkingCopy": "the working copy",
+    "whatPublished": "published version v{{version}}",
+    "parameters": "Parameters",
+    "presetTip": "Preset: {{name}}",
+    "presetPickTip": "Fill in a saved set of values",
+    "noPresetsTip": "No presets yet: Save as preset…",
+    "presetDefaults": "Preset: defaults",
+    "noPresets": "No presets yet",
+    "presetOption": "Preset: {{name}}",
+    "deletePreset": "Delete preset",
+    "deletePresetTip": "Delete this preset",
+    "saveAsPreset": "Save as preset…",
+    "paramsHelp": "For this run only: the flow keeps its defaults. Steps use them as <code>{{example}}</code>.",
+    "noParams": "None (add them in Flow settings).",
+    "sample": "Sample",
+    "samplePlaceholder": "all",
+    "sampleHelp": "only the first N source items, to try a change quickly",
+    "recomputeFrom": "Recompute from",
+    "reuseUnchanged": "— reuse whatever is unchanged —",
+    "fromStep": "{{step}} (and everything after it)",
+    "cache": "Cache",
+    "noCache": "ignore the cache for every step",
+    "savePreset": {
+      "title": "Save as preset",
+      "label": "Preset name",
+      "message": "Saves these parameter values to pick again in this dialog."
+    },
+    "deletePresetDialog": {
+      "title": "Delete preset",
+      "confirm": "Delete",
+      "message": "Delete the preset \"{{name}}\"?"
+    }
+  },
+  "params": {
+    "types": {
+      "text": "Text",
+      "number": "Number",
+      "boolean": "True / false",
+      "folder": "Folder (storage)",
+      "json": "JSON"
+    },
+    "errors": {
+      "enterNumber": "enter a number",
+      "notNumber": "not a number",
+      "notJson": "not valid JSON",
+      "duplicate": "two parameters have the same name",
+      "badName": "names: letters, digits and _ (used as {{example}})"
+    },
+    "true": "true",
+    "false": "false",
+    "folderPlaceholder": "folder in {{backend}}",
+    "browse": "Browse…",
+    "table": "Run parameters: steps use them as <code>{{example}}</code>; each run can change them",
+    "namePlaceholder": "name",
+    "descriptionPlaceholder": "description (shown when running)",
+    "remove": "Remove",
+    "removeLabel": "Remove parameter",
+    "add": "Add parameter"
+  },
+  "folderPicker": {
+    "title": "Choose a folder",
+    "usePath": "Use “{{path}}”",
+    "useTop": "Use the top folder",
+    "noFolders": "No folders inside.",
+    "noFoldersFiles_one": "No folders inside ({{count}} file here).",
+    "noFoldersFiles_other": "No folders inside ({{count}} files here).",
+    "files_one": "{{count}} file in this folder.",
+    "files_other": "{{count}} files in this folder."
+  },
+  "codeModal": {
+    "readOnlyTitle": "{{step}} · {{operator}} (read-only)",
+    "officialNote": "Official operators cannot be edited in place.",
+    "immutableNote": "Registered versions are immutable; publish a new version to change it.",
+    "duplicate": "Duplicate as inline step",
+    "loading": "loading…",
+    "loadError": "# could not load source: {{error}}",
+    "inlineTitle": "{{step}} · inline step logic",
+    "promote": "Promote to operator…",
+    "promoteTip": "Publish this code as a reusable, versioned operator",
+    "namePlaceholder": "operator name",
+    "descriptionPlaceholder": "description",
+    "useIt": "use it in this step",
+    "publish": "Publish",
+    "done": "Done",
+    "class": "Class (empty = the one Operator subclass)",
+    "contract": "The contract",
+    "rules": {
+      "unit": "Write for <b>one item</b> (<code>process</code>) or <b>one batch</b> (<code>process_batch</code>). No Ray code.",
+      "copies": "Many copies run at once: no global counters, no local files other steps need.",
+      "setup": "Load models in <code>setup</code> — once per worker.",
+      "returns": "Return values; the platform writes them (str → text, dict → JSON).",
+      "fields": "Small numbers in a returned dict become fields for conditions (e.g. <code>score</code>).",
+      "kinds": "<code>input_kind</code>: file · text · json · records. <code>shape = \"split\"</code> yields children.",
+      "datasource": "Use <code>ctx.datasource(name)</code> for declared data sources, <code>ctx.secret(name)</code> for secrets."
+    },
+    "tryIt": "To try it, save the flow and use Run with a small sample. When it works, <b>Promote to operator</b> publishes it as a versioned operator other flows can use."
+  },
+  "conflict": {
+    "title": "Someone else saved this flow",
+    "overwrite": "Overwrite",
+    "message": "{{who}} saved this flow at {{when}}, after you opened it. Overwrite their changes with what is on your screen?",
+    "notSaved": "Not saved: someone else changed this flow. Reload the page to see their version.",
+    "recent": "{{who}} saved this flow {{minutes}} min ago: check with them before editing."
+  },
+  "checks": {
+    "none": "No checks: the step’s data is not checked.",
+    "stepHelp": "Quality checks on this step’s data (for a sink: the rows it writes), run once all its items are done. A failed check of severity \"error\" fails the run, and a failed run adds no version to its exported datasets. Optional: without checks the step works as before.",
+    "severityHelp": "error: a failure fails the run; warning: the run goes on and the failure is reported",
+    "severity": {
+      "error": "error",
+      "warn": "warning"
+    },
+    "remove": "Remove this check",
+    "add": "Add a check",
+    "number": "Check number (messages about checks refer to it)",
+    "allTextFields": "all text fields",
+    "args": {
+      "field": "Field",
+      "values": "Allowed values",
+      "min": "Min",
+      "max": "Max",
+      "ratio": "Max share (%)"
+    },
+    "kinds": {
+      "min_rows": {
+        "label": "At least N rows",
+        "help": "The data has at least Min rows."
+      },
+      "not_null": {
+        "label": "Never empty",
+        "help": "Every row has a value in the field (not missing, not null, not blank)."
+      },
+      "unique": {
+        "label": "Unique",
+        "help": "No two rows have the same value in the field (empty values are ignored)."
+      },
+      "in_set": {
+        "label": "Allowed values only",
+        "help": "The field only holds one of the allowed values (comma-separated); empty values are ignored."
+      },
+      "range": {
+        "label": "Within a range",
+        "help": "Numbers in the field are between Min and Max (either may be left empty)."
+      },
+      "max_empty": {
+        "label": "Few empty values",
+        "help": "At most this share of rows have the field empty."
+      },
+      "max_drop_ratio": {
+        "label": "No big drop in rows",
+        "help": "The number of rows did not fall by more than this share compared with the last successful run of a published version. Not meant for incremental reads, which only see new rows."
+      },
+      "text_length": {
+        "label": "Text length",
+        "help": "The text in the field has between Min and Max characters (training data: no empty or huge samples)."
+      },
+      "chat_format": {
+        "label": "Chat format",
+        "help": "The field is a conversation: a list of messages, each with a role (system, user, assistant, tool) and content."
+      },
+      "max_pii": {
+        "label": "Little personal data",
+        "help": "At most this share of rows contain an e-mail address, a phone number or a payment card number (in the field, or in any text field if empty)."
+      }
+    },
+    "status": {
+      "pass": "passed",
+      "fail": "failed",
+      "error": "not checked",
+      "warn": "warning"
+    },
+    "columns": {
+      "result": "Result",
+      "step": "Step",
+      "check": "Check",
+      "severity": "Severity",
+      "detail": "Detail",
+      "when": "When",
+      "run": "Run",
+      "trigger": "Started by"
+    },
+    "runTitle": "Quality checks",
+    "onDataset": "check of the dataset {{name}}",
+    "noHistory": "No results yet: checks run when a published run writes this dataset, when someone uses Check now, and on the schedule.",
+    "groups": {
+      "builtin": "Built-in",
+      "official": "Official rules",
+      "custom": "Custom rules"
+    },
+    "ruleKinds": {
+      "preset": "A preset: a built-in rule with saved limits",
+      "row": "A condition every row must meet",
+      "dataset": "A condition on the whole data (counts, sums, shares)"
+    },
+    "ruleMissing": "The check rule {{name}} no longer exists: choose another rule or remove this check.",
+    "severityTwoLevel": "With a warning limit the check has two levels: past the warning limit it warns, past the error limit it fails.",
+    "scopeHelp": "This run's rows: only what the run writes. The whole dataset: everything in it after the run has written (also for Check now and scheduled checks).",
+    "scope": {
+      "run": "this run's rows",
+      "dataset": "whole dataset"
+    },
+    "rowShareHelp": "The share of rows that may fail the condition (0 % = every row must meet it).",
+    "warnHelp": "Optional: a second, looser limit that only warns. It must be reached before the error limit.",
+    "warnAt": {
+      "label": "warn at",
+      "min": "warn below",
+      "max": "warn above",
+      "ratio": "warn at (%)",
+      "optional": "optional"
+    },
+    "updateRule": "Update to v{{version}}",
+    "updateRuleHelp": "The rule has changed since this check was saved: use its latest version.",
+    "warnShort": "warning {{limit}}",
+    "trigger": {
+      "run": "run",
+      "manual": "Check now",
+      "schedule": "schedule"
+    }
+  }
+}

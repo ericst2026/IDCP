@@ -1,0 +1,11 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: merge_text
+version: 1.0.0
+description: Join the children of one parent into one text file, in order (e.g. chunks -> document).
+requirements: []
+changelog: Initial version (seed)
+operators:
+  - name: merge_text
+    entry: merge_text.ops:MergeText
+    description: Join the children of one parent into one text file, in order (e.g. chunks -> document).
+official: true

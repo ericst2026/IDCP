@@ -1,0 +1,11 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: concat_text
+version: 1.0.0
+description: "Join the text of all items into one file, in key order. Any size: runs in parallel slices."
+requirements: []
+changelog: Initial version (seed)
+operators:
+  - name: concat_text
+    entry: concat_text.ops:ConcatText
+    description: "Join the text of all items into one file, in key order. Any size: runs in parallel slices."
+official: true

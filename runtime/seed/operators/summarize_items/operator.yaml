@@ -1,0 +1,11 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: summarize_items
+version: 1.0.0
+description: "One summary of the items: count, total size, and the totals of their numeric fields. Runs in parallel slices."
+requirements: []
+changelog: Initial version (seed)
+operators:
+  - name: summarize_items
+    entry: summarize_items.ops:CountItems
+    description: "One summary of the items: count, total size, and the totals of their numeric fields. Runs in parallel slices."
+official: true

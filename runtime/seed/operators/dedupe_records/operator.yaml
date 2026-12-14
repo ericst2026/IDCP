@@ -1,0 +1,11 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: dedupe_records
+version: 1.0.1
+description: "Remove duplicate rows across all items (by key fields or whole rows). Any size: runs in parallel slices."
+requirements: []
+changelog: "1.0.1: rows whose `by` fields are all empty are kept, not merged into one (`keep_empty: false` restores that). 1.0.0: Initial version (seed)"
+operators:
+  - name: dedupe_records
+    entry: dedupe_records.ops:DedupeRecords
+    description: "Remove duplicate rows across all items (by key fields or whole rows). Any size: runs in parallel slices."
+official: true

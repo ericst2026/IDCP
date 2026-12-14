@@ -1,0 +1,981 @@
+{
+  "runs": {
+    "title": "Runs",
+    "intro": "Every run of every flow, newest first. Open one to follow it live, see its items, logs and checks, or resume and retry it.",
+    "columns": {
+      "run": "Run",
+      "flow": "Flow",
+      "status": "Status",
+      "trigger": "Trigger",
+      "items": "Items",
+      "startedBy": "Started by",
+      "created": "Created",
+      "duration": "Duration",
+      "files": "Files"
+    },
+    "filters": {
+      "status": "Status",
+      "flow": "Flow",
+      "trigger": "Trigger"
+    },
+    "bulk": {
+      "pause": "Pause",
+      "cancel": "Cancel"
+    },
+    "stuck": "stuck",
+    "fromStep": " · from {{step}}",
+    "sample": " · sample {{n}}",
+    "filesDeleted": "deleted",
+    "search": "Search run id or flow name…",
+    "empty": "No runs yet."
+  },
+  "runDetail": {
+    "loading": "Loading…",
+    "title": "Run {{id}}",
+    "header": {
+      "workingCopy": "working copy",
+      "recomputeFrom": " · recompute from {{step}}",
+      "sampleOf": " · sample of {{n}}",
+      "storage_one": " · {{size}} in {{count}} file",
+      "storage_other": " · {{size}} in {{count}} files"
+    },
+    "actions": {
+      "pause": "Pause",
+      "resume": "Resume",
+      "retryFailed": "Retry failed items",
+      "cancel": "Cancel"
+    },
+    "deleteFiles": {
+      "label": "Delete files",
+      "tip": "Delete this run's files to free space (its history stays)",
+      "title": "Delete run files",
+      "confirm": "Delete files",
+      "sizeNote_one": " ({{size}}, {{count}} file)",
+      "sizeNote_other": " ({{size}}, {{count}} files)",
+      "message": "Delete the files of run {{id}}{{size}}?\n\nKept: its history, item list, lineage and logs. Gone: its outputs (downloads and previews stop working). The cache forgets them, so the next run recomputes those steps.\n\nRefused if this run published the latest version of an exported dataset.",
+      "doneTitle": "Files deleted",
+      "done_one": "Freed {{size}} ({{count}} file).",
+      "done_other": "Freed {{size}} ({{count}} files).",
+      "doneOtherRuns_one": " {{count}} item of later runs had reused them and is marked as removed.",
+      "doneOtherRuns_other": " {{count}} items of later runs had reused them and are marked as removed.",
+      "failedTitle": "Not deleted"
+    },
+    "cancel": {
+      "title": "Cancel run",
+      "message": "Cancel this run? Finished items stay; nothing new starts.",
+      "confirm": "Cancel run"
+    },
+    "banners": {
+      "draft": "This run used the working copy saved {{time}}. Its graph and code below are exactly what ran, even after later edits.",
+      "oldVersion": "This run used flow version {{version}}; the current version is {{current}}. Its graph and code below are exactly what ran.",
+      "superseded": "Superseded by <link>{{id}}</link>.",
+      "filesDeleted_one": "Files deleted {{time}} by {{user}}: freed {{size}} ({{count}} file). The history, item list, lineage and logs are kept; its outputs can no longer be downloaded or previewed.",
+      "filesDeleted_other": "Files deleted {{time}} by {{user}}: freed {{size}} ({{count}} files). The history, item list, lineage and logs are kept; its outputs can no longer be downloaded or previewed."
+    },
+    "meta": {
+      "created": "created {{time}}",
+      "startedBy": "by {{user}}",
+      "duration": "· duration {{duration}}"
+    },
+    "rerun": {
+      "title": "Re-run",
+      "latest": "with latest published version",
+      "workingCopy": "with working copy",
+      "asItWas": "as it was",
+      "asItWasVersion": "as it was (v{{version}})",
+      "fromStep": "recompute from step…",
+      "runFrom": "Run from",
+      "continue": "continue on latest version",
+      "continueTip": "New run on the latest version that reuses everything this run finished"
+    },
+    "tabs": {
+      "items": "Items",
+      "logs": "Logs",
+      "lock": "Versions used"
+    },
+    "items": {
+      "search": "Search item key…",
+      "empty": "No items yet.",
+      "columns": {
+        "step": "Step",
+        "key": "Key",
+        "status": "Status",
+        "fields": "Fields",
+        "tries": "Tries"
+      },
+      "filters": {
+        "step": "Step",
+        "status": "Status"
+      }
+    },
+    "logs": {
+      "search": "Search messages…",
+      "empty": "No log entries.",
+      "columns": {
+        "time": "Time",
+        "step": "Step",
+        "level": "Level",
+        "message": "Message"
+      },
+      "filters": {
+        "level": "Level",
+        "step": "Step"
+      }
+    },
+    "lock": {
+      "intro": "Everything this run used is pinned, so history stays exact after flows and operators change.",
+      "columns": {
+        "step": "Step",
+        "logic": "Step logic",
+        "signature": "Signature",
+        "execution": "Execution"
+      },
+      "noCache": " · no cache",
+      "batch": " · batch {{n}}",
+      "footer": "runtime {{runtime}} · sdk {{sdk}} · params {{params}}"
+    },
+    "item": {
+      "error": "Error",
+      "output": "Output",
+      "binary_one": "binary content ({{count}} byte)",
+      "binary_other": "binary content ({{count}} bytes)",
+      "download": "Download",
+      "children_one": "{{count}} child item",
+      "children_other": "{{count}} child items",
+      "noOutput": "no output yet",
+      "details": "Details",
+      "fields": "fields",
+      "meta": "meta",
+      "attempts": "attempts",
+      "input": "input",
+      "cacheKey": "cache key",
+      "finished": "finished",
+      "lineage": "Lineage (where it came from)",
+      "sourceItem": "source item"
+    },
+    "tolerated": "Succeeded with {{failed}} failed item(s): at most {{pct}} % of a step's items (step {{step}}), within the flow's tolerated {{allowed}} %. The failed items are listed in Items (filter: failed)."
+  },
+  "assets": {
+    "delete": {
+      "label": "Delete exported dataset",
+      "tip": "Delete this exported dataset (refused while a flow exports or reads it)",
+      "title": "Delete exported dataset",
+      "confirm": "Delete",
+      "message": "Delete the exported dataset \"{{name}}\"? Its versions are hidden; the files stay in the runs that made them. Refused while a flow exports or reads it.",
+      "failedTitle": "Not deleted"
+    },
+    "items": {
+      "title_one": "v{{version}} · {{count}} item",
+      "title_other": "v{{version}} · {{count}} items",
+      "search": "Search item key…",
+      "empty": "No items.",
+      "columns": {
+        "key": "Key",
+        "output": "Output",
+        "computedIn": "Computed in"
+      },
+      "cachedTip": "This run found the result in the cache and reused it instead of computing it again",
+      "cachedFrom": "cached from {{run}}",
+      "thisRun": "this run",
+      "download": "Download",
+      "downloading": "Downloading…",
+      "downloadTip": "Download this file"
+    }
+  },
+  "storage": {
+    "title": "Storage",
+    "intro": "Storage backends hold the platform's files, labelled by tier: <b>cold</b> (raw archive), <b>warm</b> (run work areas), <b>hot</b> (published results). Register as many as you need; flows pick them by name. Click a backend for its details.",
+    "kinds": {
+      "s3": {
+        "label": "S3-compatible object storage",
+        "hint": "MinIO, Ceph RGW, AWS S3, Wasabi, R2 …"
+      },
+      "posix": {
+        "label": "Shared folder",
+        "hint": "NFS, BeeGFS, 3FS, Lustre, SMB mount: the same path on the API host and every Ray node"
+      }
+    },
+    "tiers": {
+      "cold": "raw archive: the original files flows read from",
+      "warm": "run work areas: every step's intermediate results",
+      "hot": "published results other flows and people use"
+    },
+    "usage": {
+      "notMeasured": "not measured yet",
+      "measured": "measured {{time}}",
+      "measuredApprox": "measured {{time}} (stopped counting: at least this much)",
+      "used": "<b>{{size}}</b> used",
+      "files_one": "{{files}}{{plus}} file",
+      "files_other": "{{files}}{{plus}} files",
+      "diskFree": "{{free}} free of {{total}}"
+    },
+    "spark": {
+      "none": "no checks yet",
+      "tip": "last 24 h: {{details}}",
+      "checks_one": "{{count}} check",
+      "checks_other": "{{count}} checks",
+      "latency": "median {{median}} ms, max {{max}} ms",
+      "down_one": "down {{count}}×",
+      "down_other": "down {{count}}×",
+      "separator": ", "
+    },
+    "backends": {
+      "title": "Storage backends",
+      "add": "Add backend",
+      "defaultWork": "default work storage",
+      "columns": {
+        "name": "Name",
+        "kind": "Kind",
+        "location": "Location",
+        "health": "Health",
+        "latency": "Latency 24 h",
+        "usage": "Usage"
+      },
+      "count_one": "{{count}} backend",
+      "count_other": "{{count}} backends",
+      "actions": {
+        "check": "Check",
+        "checkTip": "Check that it can be reached",
+        "browse": "Browse",
+        "browseTip": "Browse its folders and files",
+        "edit": "Edit",
+        "editTip": "Edit its settings",
+        "delete": "Delete",
+        "deleteTip": "Remove this backend from IDCP (its files stay where they are; refused while something uses it)",
+        "deleteTitle": "Delete storage backend",
+        "deleteMessage": "Remove the backend \"{{name}}\" from IDCP? Its files are not deleted. Refused while it is the default work storage or the backup destination, or while flows use it."
+      }
+    },
+    "pickKind": {
+      "title": "Add a storage backend: what kind?"
+    },
+    "browse": {
+      "title": "Browse {{name}}:/{{prefix}}",
+      "truncated_one": "Showing the first {{count}} entry of this folder.",
+      "truncated_other": "Showing the first {{count}} entries of this folder.",
+      "empty": "This folder is empty.",
+      "search": "Search this folder…",
+      "up": "Up one folder",
+      "columns": {
+        "name": "Name",
+        "size": "Size",
+        "modified": "Modified"
+      },
+      "download": "Download",
+      "downloading": "Downloading…",
+      "downloadTip": "Download this file",
+      "filters": {
+        "type": "Type",
+        "folders": "folders",
+        "files": "files"
+      }
+    },
+    "form": {
+      "titleNew": "New storage backend · {{kind}}",
+      "titleEdit": "Edit storage backend · {{kind}}",
+      "checkSaved": "Check saved settings",
+      "cancel": "Cancel",
+      "save": "Save",
+      "changeKind": "Change kind",
+      "general": "General",
+      "name": "Name",
+      "nameTip": "Any language; not \"/\"",
+      "description": "Description",
+      "tier": "Tier",
+      "location": "Location",
+      "endpoint": "Endpoint URL",
+      "endpointPlaceholder": "http://minio:9000 (empty for AWS S3)",
+      "bucket": "Bucket",
+      "region": "Region",
+      "credentials": "Credentials",
+      "accessKey": "Access key ID",
+      "secretKey": "Secret access key",
+      "revealTip": "Recorded in the audit log",
+      "show": "Show",
+      "hide": "Hide",
+      "secretSaved": "Saved (hidden). Leave it to keep it.",
+      "mountPath": "Mount path",
+      "mountPathHelp": "The same path on the API host and every Ray node (e.g. a 3FS or BeeGFS mount)."
+    },
+    "details": {
+      "loading": "Loading…",
+      "posixFolder": "POSIX folder",
+      "settings": {
+        "title": "Settings",
+        "endpoint": "Endpoint",
+        "bucket": "Bucket",
+        "region": "Region",
+        "path": "Path",
+        "health": "Health",
+        "notChecked": "not checked"
+      },
+      "usedFor": {
+        "title": "Used for",
+        "empty": "No flow uses it.",
+        "flow": "Flow",
+        "use": "Use",
+        "platform": "Platform",
+        "defaultWork": "The platform's run work area (default): runs write their step outputs here unless a flow chooses another work storage",
+        "flowWork": "Work storage of the flow",
+        "steps": "Steps: {{steps}}"
+      },
+      "flows": {
+        "flow": "Flow",
+        "runs": "Runs",
+        "size": "Size",
+        "largest": "Largest run"
+      },
+      "space": {
+        "title": "Space",
+        "disk": "Disk: {{used}} used of {{total}} · <b>{{free}} free</b>",
+        "diskError": "Disk space: {{error}}.",
+        "objectStorage": "Object storage has no fixed capacity: see the space used below.",
+        "runFiles": "Run files here: <b>{{size}}</b> in {{files}}, {{runs}}",
+        "fileCount_one": "{{count}} file",
+        "fileCount_other": "{{count}} files",
+        "runCount_one": "{{count}} run",
+        "runCount_other": "{{count}} runs",
+        "runsDeleted_one": " · {{count}} run with files deleted",
+        "runsDeleted_other": " · {{count}} runs with files deleted",
+        "runsNotMeasured_one": " · {{count}} not measured yet",
+        "runsNotMeasured_other": " · {{count}} not measured yet"
+      },
+      "all": {
+        "title": "Everything stored here",
+        "measuring": "Measuring…",
+        "measureAgain": "Measure again",
+        "measureNow": "Measure now",
+        "adminsOnly": "Admins can measure everything on it.",
+        "summary_one": "<b>{{size}}</b> in {{files}} file (measured {{time}})",
+        "summary_other": "<b>{{size}}</b> in {{files}} files (measured {{time}})",
+        "summaryBackground_one": "<b>{{size}}</b> in {{files}} file (measured {{time}}, in the background every few hours)",
+        "summaryBackground_other": "<b>{{size}}</b> in {{files}} files (measured {{time}}, in the background every few hours)",
+        "lowerBound": ". More files than the measurement counts: a lower bound.",
+        "folder": "Top-level folder",
+        "topFiles": "(files at the top)",
+        "size": "Size",
+        "share": "Share"
+      }
+    },
+    "upload": {
+      "files": "Upload files",
+      "filesTip": "Upload files into this folder (or drop them here)",
+      "folder": "Upload a folder",
+      "folderTip": "Upload a whole folder, with its sub-folders, into this folder",
+      "newFolder": "New folder",
+      "newFolderTip": "Create a folder here",
+      "newFolderTitle": "New folder",
+      "newFolderHelp": "Name of the new folder (it is created inside the folder you are in). On S3 storage it appears once it holds a file.",
+      "create": "Create",
+      "dropHint": "Drop files or folders here to upload them into this folder.",
+      "progress": "Uploading {{done}} of {{total}}: {{name}} {{pct}} %",
+      "existsTitle": "File already exists",
+      "exists": "{{name}} already exists here. Replace it?",
+      "replace": "Replace",
+      "delete": "Delete",
+      "deleteTip": "Delete this file (admins)",
+      "deleteTitle": "Delete file",
+      "deleteConfirm": "Delete {{name}}? Flows reading it will no longer find it; this cannot be undone."
+    }
+  },
+  "dataSources": {
+    "title": "Data sources",
+    "intro": "External systems (databases, warehouses, search indexes, queues, file servers, APIs, data hubs) that flows read and write by name. Their credentials stay here.",
+    "caps": {
+      "records": "rows",
+      "stream": "rows (snapshot)",
+      "write": "write",
+      "files": "files",
+      "upload": "upload",
+      "incremental": "incremental",
+      "browse": "browse"
+    },
+    "delete": {
+      "title": "Delete data source",
+      "confirm": "Delete",
+      "messageOne": "Delete data source \"{{name}}\"? A data source still used by a flow is not deleted.",
+      "messageMany_one": "Delete {{count}} data source? A data source still used by a flow is not deleted.",
+      "messageMany_other": "Delete {{count}} data sources? A data source still used by a flow is not deleted.",
+      "failedTitle": "Not deleted"
+    },
+    "columns": {
+      "name": "Name",
+      "connector": "Connector",
+      "where": "Where",
+      "status": "Status",
+      "updated": "Updated"
+    },
+    "status": {
+      "up": "up",
+      "down": "down",
+      "untested": "not tested",
+      "checking": "checking"
+    },
+    "actions": {
+      "test": "Test",
+      "testTip": "Test the connection",
+      "explore": "Explore",
+      "exploreTip": "Browse its data and preview rows",
+      "usedBy": "Used by",
+      "usedByTip": "Flows that use this data source",
+      "edit": "Edit",
+      "editTip": "Edit the connection settings",
+      "delete": "Delete",
+      "deleteTip": "Delete this data source (refused while a flow uses it)"
+    },
+    "filters": {
+      "category": "Category",
+      "connector": "Connector",
+      "status": "Status"
+    },
+    "bulk": {
+      "test": "Test",
+      "delete": "Delete"
+    },
+    "section": {
+      "title": "Data sources",
+      "connectorsAvailable_one": "{{count}} connector available",
+      "connectorsAvailable_other": "{{count}} connectors available",
+      "add": "Add data source",
+      "search": "Search name, description, connector, host…",
+      "empty": "No data sources yet."
+    },
+    "usedBy": {
+      "title": "Flows using {{name}}",
+      "empty": "No flow uses this data source."
+    },
+    "connectionStringSummary": "{{scheme}}://… (connection string)",
+    "gallery": {
+      "title": "Add a data source: choose a connector",
+      "search": "Search: postgres, kafka, s3, datahub, vector…",
+      "shown": "{{shown}} of {{total}}",
+      "all": "All",
+      "driverMissing": "driver missing",
+      "noMatch": "No connector matches. \"Other SQL database (SQLAlchemy URL)\" and \"REST / JSON API\" cover most other systems."
+    },
+    "form": {
+      "badConnectionString": "That does not look like a connection string (scheme://user:password@host:port/database).",
+      "titleNew": "New data source · {{connector}}",
+      "titleEdit": "Edit data source · {{connector}}",
+      "delete": "Delete data source",
+      "deleteMessage": "Delete data source \"{{name}}\"? Refused while a flow uses it.",
+      "testing": "Testing…",
+      "test": "Test connection",
+      "loading": "Loading…",
+      "browse": "Browse",
+      "cancel": "Cancel",
+      "save": "Save",
+      "reachable": "Must be reachable from the API host and every Ray node.",
+      "driverMissing": "The driver for this connector is not installed on this server ({{requires}}). Add it to the API and Ray images before using it.",
+      "changeConnector": "Change connector",
+      "general": "General",
+      "name": "Name",
+      "nameTip": "Any language; not \"/\"",
+      "description": "Description",
+      "modeFields": "Fields",
+      "modeString": "Connection string",
+      "options": "Options",
+      "maxConnections": "Connection pool size (per worker process)",
+      "maxConnectionsHelp": "How many connections each worker process keeps open to this data source (SQL databases and MongoDB). Every process that uses it has its own pool, so the total can be several times this number.",
+      "example": "Example: <code>{{example}}</code>",
+      "fillFromString": "Fill the fields from this string",
+      "secretsHidden": "Secrets are hidden. Leave them as they are to keep the saved values.",
+      "secretsHiddenAdmin": "Saved secrets are hidden. Leave them as they are to keep them, or press <b>Show</b> to see them (recorded in the audit log)."
+    },
+    "field": {
+      "charsLoaded_one": "{{count}} character loaded",
+      "charsLoaded_other": "{{count}} characters loaded",
+      "savedHidden": "saved (hidden)",
+      "show": "Show",
+      "hide": "Hide",
+      "clear": "Clear",
+      "pastePlaceholder": "…or paste the contents here",
+      "revealTip": "Admins only; recorded in the audit log"
+    },
+    "browse": {
+      "top": "(top)",
+      "filter_one": "Filter {{count}} entry…",
+      "filter_other": "Filter {{count}} entries…",
+      "shown": "{{shown}} of {{total}}",
+      "preview": "Preview",
+      "download": "Download",
+      "nothing": "Nothing here.",
+      "noMatch": "No match."
+    },
+    "explorer": {
+      "uploadTip": "Upload files into {{folder}} of this data source (or drop them on the list)",
+      "browse": "Browse",
+      "cannotBrowse": "This connector cannot be browsed; type a {{target}} on the right.",
+      "targetLower": "target",
+      "target": "Target",
+      "preview": "Preview",
+      "optional": "{{label}} (optional)",
+      "loading": "Loading…",
+      "previewAction": "Preview",
+      "files": {
+        "title": "Files ({{n}})",
+        "search": "Search files…",
+        "empty": "No files.",
+        "file": "File",
+        "size": "Size",
+        "download": "Download",
+        "downloadTip": "Download this file",
+        "type": "Type",
+        "noExt": "(none)",
+        "truncated_one": "First {{shown}} of {{count}} file.",
+        "truncated_other": "First {{shown}} of {{count}} files."
+      },
+      "useInFlow": "Use it in a flow"
+    },
+    "rows": {
+      "empty": "No rows.",
+      "first_one": "Showing the first {{count}} row only: a preview never reads more. A flow reads every row, page by page.",
+      "first_other": "Showing the first {{count}} rows only: a preview never reads more. A flow reads every row, page by page.",
+      "all_one": "Showing all {{count}} row.",
+      "all_other": "Showing all {{count}} rows.",
+      "columns_one": " {{shown}} of {{count}} column shown.",
+      "columns_other": " {{shown}} of {{count}} columns shown."
+    }
+  },
+  "datasets": {
+    "title": "Datasets",
+    "intro": "Every table, folder and exported dataset that published flow versions read or write, found automatically when their runs finish, plus the ones added by hand. Open one to see what it is and which flows use it.",
+    "search": "Search name, description or tag…",
+    "empty": "No datasets yet: they appear when a published flow version finishes a run, or add one by hand.",
+    "neverUsed": "not used by a run yet",
+    "kinds": {
+      "table": "Table",
+      "folder": "Folder",
+      "files": "File folder",
+      "asset": "Exported"
+    },
+    "columns": {
+      "name": "Dataset",
+      "kind": "Kind",
+      "writers": "Written by (flows)",
+      "readers": "Read by (flows)",
+      "lastSeen": "Last used",
+      "tags": "Tags",
+      "owners": "Owners",
+      "version": "Version"
+    },
+    "filters": {
+      "kind": "Kind",
+      "system": "Data source / storage",
+      "tag": "Tag",
+      "freshness": "Freshness"
+    },
+    "add": {
+      "button": "Add dataset",
+      "title": "Add to datasets",
+      "confirm": "Add",
+      "open": "Open it",
+      "backend": "Storage backend",
+      "datasource": "Data source",
+      "path": {
+        "table": "Table, collection or index",
+        "folder": "Folder (path in the backend)",
+        "files": "Folder (path in the data source)",
+        "asset": "Exported dataset name"
+      },
+      "here": "Add to datasets",
+      "hereTip": "Add this to the data catalog, so people can find it and describe it"
+    },
+    "remove": {
+      "title": "Remove from datasets",
+      "confirm": "Remove",
+      "tip": "Remove this dataset from the catalog (the data stays)",
+      "message": "Remove {{name}} from the data catalog? The data itself is not touched. It comes back if a published run uses it again; its description is then lost."
+    },
+    "page": {
+      "id": "Identifier",
+      "description": "Description",
+      "noDescription": "No description yet.",
+      "editDescription": "Edit the description",
+      "firstSeen": "In the catalog since",
+      "addedBy": "added by {{who}}",
+      "where": {
+        "table": "Data source",
+        "folder": "Storage backend",
+        "files": "Data source",
+        "asset": "Exported by"
+      },
+      "uses": "Flows that use it",
+      "noUses": "No published run has used it yet.",
+      "searchUses": "Search flows, steps…",
+      "roles": {
+        "read": "reads",
+        "write": "writes"
+      },
+      "columns": {
+        "flow": "Flow",
+        "step": "Step",
+        "role": "Reads / writes",
+        "version": "Flow version",
+        "lastRun": "Last run",
+        "runs": "Runs"
+      },
+      "owners": "Owners",
+      "ownersHelp": "The people responsible for this data: they get its schema-change and failed-check notifications, and they (or an admin) change its owners, tags and checks. By default: the owner of the flow that writes it.",
+      "noOwners": "nobody yet",
+      "addOwner": "Add a person…",
+      "tags": "Tags",
+      "addTag": "Add a tag (Enter)…",
+      "removeTag": "Remove #{{tag}}",
+      "producedBy": "Produced by",
+      "producedByHelp": "The flow step that exports it. Each successful run of a published version of that flow adds a version.",
+      "noProducer": "No flow exports it now.",
+      "latestVersion": "Latest version",
+      "latestDetail": "{{count}} items, {{time}}",
+      "allVersions": "All versions",
+      "ownersHelpExported": "The people responsible for this data: they get its schema-change and failed-check notifications. They start as the owner of the flow that exports it; its owners, that flow’s owner and co-editors, and admins change its owners, tags and checks."
+    },
+    "tabs": {
+      "overview": "Overview",
+      "schema": "Schema",
+      "quality": "Quality",
+      "versions": "Versions",
+      "usedBy": "Used by"
+    },
+    "schema": {
+      "none": "No schema yet: it is recorded after a published run reads or writes this table or exported dataset (only data in rows: tables, JSON, JSON Lines, CSV, Parquet).",
+      "intro": "Fields found in a sample of {{rows}} rows, last seen {{time}}. Empty: share of rows where the field is empty; present: share of rows that have it.",
+      "searchFields": "Search fields…",
+      "noFields": "No fields.",
+      "columns": {
+        "field": "Field",
+        "type": "Type",
+        "empty": "Empty",
+        "present": "Present",
+        "change": "Change",
+        "when": "When",
+        "what": "What changed"
+      },
+      "change": {
+        "added": "added",
+        "removed": "removed",
+        "changed": "type changed"
+      },
+      "changesTitle": "Changes",
+      "noChanges": "No change since it was first seen.",
+      "breaking": "breaking",
+      "added": "added: {{fields}}.",
+      "removed": "removed: {{fields}}.",
+      "changed": "type changed: {{fields}}.",
+      "compare": "Compare",
+      "compareTitle": "Compare two schemas",
+      "fieldCount_one": "{{count}} field",
+      "fieldCount_other": "{{count}} fields"
+    },
+    "quality": {
+      "intro": "Quality checks of this dataset run whenever a run writes it, together with the checks of the step that writes it: runs of published versions and test runs of a working copy alike. A failed check of severity \"error\" fails that run. Only runs of published versions count in its quality history and notify its owners of failures. You can also check the dataset as it is now, or on a schedule.",
+      "checks": "Checks of this dataset",
+      "history": "Results",
+      "none": "No checks on this dataset.",
+      "checkNow": {
+        "title": "Check now and on a schedule",
+        "button": "Check now",
+        "help": "Runs every check of this dataset on the whole dataset as it is now, in the background. Tables in SQL data sources are checked inside the database where possible."
+      },
+      "job": {
+        "running": "running",
+        "since": "since {{time}} · {{who}}",
+        "failed": "could not run",
+        "done": "done",
+        "at": "{{time}} · {{who}}",
+        "counts": "{{passed}} passed, {{failed}} failed, {{notChecked}} not checked",
+        "schedule": "schedule"
+      },
+      "schedule": {
+        "title": "Scheduled checks",
+        "on": "Every time the schedule {{cron}} fires ({{zone}})",
+        "next": "next {{time}}",
+        "setBy": "set by {{who}}",
+        "off": "No schedule.",
+        "change": "Set schedule",
+        "turnOff": "Turn off",
+        "enabled": "Check on a schedule",
+        "help": "Scheduled checks run on the whole dataset like Check now. When one fails, the dataset's owners are notified. They run with the permissions of the person who set the schedule."
+      }
+    },
+    "freshness": {
+      "label": "Freshness",
+      "late": "late",
+      "lateSince": "late since {{time}}",
+      "nextDue": "next new data due by {{time}}",
+      "noRule": "No rule: lateness is not watched.",
+      "rule_one": "New data at least every {{count}} hour.",
+      "rule_other": "New data at least every {{count}} hours.",
+      "lastWritten": "Last written by a published run {{time}}",
+      "change": "Change",
+      "set": "Set a rule",
+      "remove": "Remove the rule",
+      "every": "New data at least every",
+      "hours": "hours",
+      "suggestion_one": "Suggested: {{count}} hour (twice the schedule of {{flow}}, {{cron}}).",
+      "suggestion_other": "Suggested: {{count}} hours (twice the schedule of {{flow}}, {{cron}}).",
+      "help": "When no published run writes it in time, it is marked late and its owners are notified once (dataset.late); the next write clears it.",
+      "state": {
+        "none": "no rule",
+        "late": "late",
+        "ok": "on time"
+      },
+      "useSuggestion_one": "Use {{count}} hour",
+      "useSuggestion_other": "Use {{count}} hours"
+    },
+    "noVersion": "no version yet",
+    "producedBy": "from {{flow}} · {{step}}"
+  },
+  "lineage": {
+    "title": "Lineage",
+    "intro": "Where data comes from and where it goes: datasets, the flows that read them and the datasets those flows write, across flows chained by exported datasets. Built from published runs.",
+    "button": "Lineage",
+    "buttonTip": "Show where this data comes from and where it goes",
+    "start": "Start from",
+    "up": "Flows upstream",
+    "down": "Flows downstream",
+    "all": "Include what older flow versions used (dashed)",
+    "flow": "Flow",
+    "pick": "Pick a dataset or a flow to start from.",
+    "alone": "Nothing is connected to it yet: lineage appears when published flow versions read or write it.",
+    "help": "Click a box to see it and open its page, double-click a box to center the graph on it, click an arrow to see the step and its last run.",
+    "edge": {
+      "title": "Step",
+      "old": "an older version; the current one no longer does this",
+      "items": "For single items, open the run: its page follows each item through the steps."
+    },
+    "node": {
+      "center": "Center here",
+      "openFlow": "Open the flow",
+      "openDataset": "Open the dataset",
+      "loading": "Loading…",
+      "owner": "Owner",
+      "owners": "Owners",
+      "version": "Published",
+      "notPublished": "not published",
+      "schedule": "Schedule",
+      "lastRun": "Last run",
+      "never": "never",
+      "lastWritten": "Last written",
+      "flows": "Flows",
+      "flowsValue": "{{w}} write · {{r}} read",
+      "quality": "Quality",
+      "checks_one": "{{count}} check",
+      "checks_other": "{{count}} checks",
+      "noChecks": "no checks",
+      "checkedAt": "last checked {{time}}"
+    }
+  },
+  "impact": {
+    "line": "Downstream: {{datasets}} dataset(s) and {{flows}} more flow(s); {{people}} person(s) to tell.",
+    "seeAll": "See the impact",
+    "publishTitle": "Publish {{ref}}?",
+    "publishConfirm": "Publish",
+    "title": "Impact of a change",
+    "intro": "What a change to {{what}} touches: the flows using it, the datasets and flows downstream of them, and the people responsible.",
+    "pick": "Open this page from a delete or publish dialog, or a link.",
+    "kinds": {
+      "operator": "operator",
+      "version": "version",
+      "datasource": "data source",
+      "asset": "exported dataset",
+      "dataset": "dataset",
+      "flow": "flow"
+    },
+    "flows_one": "{{count}} flow uses it",
+    "flows_other": "{{count}} flows use it",
+    "noFlows": "No flow uses it.",
+    "columns": {
+      "flow": "Flow",
+      "how": "How",
+      "affected": "Affected",
+      "owner": "Owner and co-editors"
+    },
+    "pinned": "no: pinned to another version",
+    "published": "yes: published version",
+    "workingCopy": "only a working copy",
+    "datasets_one": "{{count}} dataset downstream",
+    "datasets_other": "{{count}} datasets downstream",
+    "noDatasets": "Nothing downstream that the catalog knows of.",
+    "downstreamFlows_one": "{{count}} more flow downstream",
+    "downstreamFlows_other": "{{count}} more flows downstream",
+    "people_one": "{{count}} person to tell",
+    "people_other": "{{count}} people to tell",
+    "nobody": "nobody",
+    "notify": {
+      "button": "Notify them",
+      "title": "Notify the people concerned",
+      "message_one": "Your message goes to {{count}} person (their IDCP notifications and the webhooks that want impact.notice).",
+      "message_other": "Your message goes to {{count}} people (their IDCP notifications and the webhooks that want impact.notice).",
+      "label": "Message (what changes, when, what to do)",
+      "sent_one": "Sent to {{count}} person.",
+      "sent_other": "Sent to {{count}} people."
+    }
+  },
+  "checkRules": {
+    "title": "Check rules",
+    "new": "New check rule",
+    "intro": "Rules for quality checks that you can reuse: a preset keeps a built-in rule with its limits under a name; an expression rule checks a condition on every row or on the whole data. Pick them in any check list, next to the built-in rules. Engineers make rules; the owner and co-editors change them; admins mark rules official.",
+    "search": "Search check rules…",
+    "empty": "No check rules yet.",
+    "official": "official",
+    "custom": "custom",
+    "kinds": {
+      "preset": "preset",
+      "row": "row condition",
+      "dataset": "dataset condition"
+    },
+    "kindHelp": {
+      "preset": "A built-in rule with saved limits (and optionally a warning limit and the whole-dataset scope). A check that names it can only choose the severity and the scope.",
+      "row": "A condition every row must meet. The check counts the rows that do not meet it; its share limit and warning limit apply.",
+      "dataset": "One condition over the whole data: counts, sums, averages and shares. It is true or false, so it has no limits."
+    },
+    "columns": {
+      "definition": "Definition",
+      "by": "By",
+      "when": "When"
+    },
+    "filters": {
+      "kind": "Kind",
+      "official": "Official",
+      "whose": "Whose",
+      "mine": "Mine",
+      "others": "Others'"
+    },
+    "delete": {
+      "title": "Delete check rule",
+      "message": "Delete the check rule {{name}} and all its versions? This is only possible while no check uses it.",
+      "failed": "Not deleted"
+    },
+    "expression": {
+      "row": "Condition on every row",
+      "dataset": "Condition on the whole data",
+      "rowExample": "amount >= 0 and status in ['paid', 'refunded']",
+      "datasetExample": "count() >= 1000 and share(status == 'paid') between 0.5 and 1",
+      "rowHelp": "Like a filter step's condition: field, comparison (< <= > >= == != in, not in, contains), value; join with and / or.",
+      "datasetHelp": "count(), count_distinct(f), null_count(f), sum(f), avg(f), min(f), max(f), share(row condition); numbers, + - * /, comparisons, between … and …, and / or / not, brackets.",
+      "ok": "The expression reads correctly."
+    },
+    "nameHelp": "Letters, digits, - and _, starting with a letter. It cannot be changed later.",
+    "descriptionHelp": "What the rule checks and why: shown as help when someone picks it.",
+    "base": "Built-in rule and limits",
+    "baseHelp": "Checks that name this preset use these limits.",
+    "newVersionNote": "Changing the definition makes a new version; checks keep the version they were saved with until someone updates them. The description changes in place.",
+    "edit": "Edit",
+    "markOfficial": "Mark official",
+    "unmarkOfficial": "Remove official mark",
+    "usedBy": "Used by",
+    "notUsed": "No check uses this rule.",
+    "usedByDataset": "dataset",
+    "usedByFlow": "flow",
+    "versions": "Versions"
+  },
+  "exported": {
+    "noVersions": "No version yet: each successful run of a published version of the flow that exports it adds one.",
+    "versionsIntro": "Each successful run of a published version of the producing flow adds a version: the list of that run’s items (the files stay in the run’s folder; nothing is copied). Flows read the latest version unless a step pins a number.",
+    "versions": {
+      "title": "Versions ({{n}})",
+      "search": "Search run…",
+      "latest": "latest",
+      "flowVersion": "flow v{{version}}",
+      "filesRemoved": "deleted",
+      "filesKept": "kept",
+      "columns": {
+        "version": "Version",
+        "run": "Made by run",
+        "items": "Items",
+        "files": "Files"
+      }
+    },
+    "pinned": {
+      "latest": "Reading the latest version (v{{n}}):",
+      "pinned": "Pinned to a version (they do not move to new versions):"
+    },
+    "usedBy": {
+      "producer": "Produced by",
+      "noProducer": "No flow exports it now.",
+      "readers": "Read by ({{n}})",
+      "readersHelp": "Flow steps that read it with the asset_items operator: the latest version, or a pinned one.",
+      "noReaders": "No flow reads it.",
+      "triggers": "Starts flows ({{n}})",
+      "triggersHelp": "Flows whose trigger is \"When dataset {{name}} gets a new version\" (flow settings).",
+      "noTriggers": "No flow starts on its new versions.",
+      "latest": "latest",
+      "pinnedTo": "v{{v}} (pinned)",
+      "sensorOn": "on",
+      "sensorOff": "off",
+      "workingCopy": "working copy",
+      "columns": {
+        "flow": "Flow",
+        "step": "Step",
+        "version": "Reads",
+        "in": "Where",
+        "sensor": "Trigger"
+      }
+    }
+  },
+  "searchPage": {
+    "title": "Search",
+    "coming": "Search over dataset metadata and contents is coming."
+  },
+  "quality": {
+    "title": "Checks",
+    "intro": "Every quality check in use and its latest result: the checks on datasets (a dataset’s Quality tab), the checks on flow steps (the latest published version of each flow) and freshness rules.",
+    "summary_one": "{{count}} check",
+    "summary_other": "{{count}} checks",
+    "search": "Search dataset, flow, step or rule…",
+    "empty": "No checks yet: add them on a dataset’s Quality tab, or on a flow step’s Checks tab.",
+    "columns": {
+      "target": "Checks",
+      "rule": "Rule",
+      "severity": "Severity",
+      "scope": "On",
+      "result": "Latest result",
+      "detail": "Detail",
+      "when": "When",
+      "trigger": "From"
+    },
+    "scope": {
+      "run": "each run’s data",
+      "dataset": "the whole dataset",
+      "step": "the step’s data",
+      "freshness": "new data"
+    },
+    "state": {
+      "pass": "passed",
+      "warn": "warning",
+      "fail": "failed",
+      "error": "not checked",
+      "late": "late",
+      "none": "not run yet"
+    },
+    "running": "running",
+    "twoLevel": "with a warning level",
+    "freshnessRule_one": "Freshness: new data every {{count}} hour",
+    "freshnessRule_other": "Freshness: new data every {{count}} hours",
+    "lastWritten": "last written by",
+    "lateSince": "Late since {{time}}",
+    "neverWritten": "No published run has written it yet.",
+    "onTime": "On time",
+    "nextDue": "next due {{time}}",
+    "notRunStep": "No published run has checked it yet.",
+    "notRunDataset": "Not checked yet: it runs when a published run writes the dataset, with Check now, or on its schedule.",
+    "runTrigger": {
+      "schedule": "scheduled run",
+      "sensor": "started by a new version"
+    },
+    "checkNow": "Check now",
+    "checkNowTip": "Run this dataset’s checks now, on the whole dataset",
+    "open": "Quality",
+    "openFlow": "Flow",
+    "filters": {
+      "target": "Kind"
+    },
+    "targets": {
+      "dataset": "Dataset check",
+      "step": "Step check",
+      "freshness": "Freshness"
+    },
+    "help": "A failed check of severity error fails the run that wrote the data; a warning is only reported. Change step checks in the flow editor (step → Checks), dataset checks on the dataset’s Quality tab, and freshness on its Overview tab."
+  }
+}

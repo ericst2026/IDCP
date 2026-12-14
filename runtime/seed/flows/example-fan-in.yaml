@@ -1,0 +1,114 @@
+name: example-fan-in
+description: 'Fan-in, the reverse of nemotron-dag-test: three steps (info, text, pages) work on the same PDFs in parallel, and one step (combine) takes all three. With join "zip" it gets, for each PDF, the three outputs with the same key and makes one result: size, hash, pages, words, first line. publish_files puts them on hot:/examples/fan-in.'
+sensor:
+  enabled: false
+  asset: ""
+schedule:
+  enabled: false
+  cron: ""
+param_presets: []
+spec:
+  params: {}
+  steps:
+    pdfs:
+      operator: list_files
+      inputs: []
+      params:
+        backend: cold
+        prefix: scans
+        include:
+          - "**/*.pdf"
+    info:
+      operator: file_info
+      inputs:
+        - pdfs
+      params: {}
+    text:
+      operator: pdf_text
+      inputs:
+        - pdfs
+      params: {}
+    pages:
+      code:
+        source: |
+          import io
+
+          from flowsdk import Operator
+
+
+          class PageCount(Operator):
+              """How many pages a PDF has."""
+              input_kind = "file"
+              output_ext = ".json"
+
+              def setup(self, ctx):
+                  from pypdf import PdfReader
+                  self.Reader = PdfReader
+
+              def process(self, pdf, ctx):
+                  return {"pages": len(self.Reader(io.BytesIO(pdf.read_bytes())).pages)}
+      inputs:
+        - pdfs
+      params: {}
+    combine:
+      code:
+        source: |
+          import json
+
+          from flowsdk import Operator
+
+
+          class Combine(Operator):
+              """Fan-in: one result per PDF from three steps. With join "zip", the step gets the outputs of all its inputs
+              for the same item key, as {input step: item}."""
+              input_kind = "file"
+              output_ext = ".json"
+
+              def process(self, inputs, ctx):
+                  info = json.loads(ctx.storage.read_text(inputs["info"].uri))
+                  pages = json.loads(ctx.storage.read_text(inputs["pages"].uri))
+                  text = ctx.storage.read_text(inputs["text"].uri)
+                  return {
+                      "file": info.get("name") or info.get("path"),
+                      "size": info.get("size"),
+                      "sha256": info.get("sha256"),
+                      "pages": pages["pages"],
+                      "words": len(text.split()),
+                      "first_line": next((l.strip("# ").strip() for l in text.splitlines() if l.strip() and not l.startswith("<!--")), ""),
+                  }
+      inputs:
+        - info
+        - text
+        - pages
+      join: zip
+      params: {}
+    publish:
+      operator: publish_files
+      inputs:
+        - combine
+      params:
+        backend: hot
+        path: examples/fan-in
+  exports: []
+  execution:
+    cluster: default
+    pool: shared
+layout:
+  pdfs:
+    x: 300
+    y: 40
+  info:
+    x: 60
+    y: 200
+  text:
+    x: 300
+    y: 200
+  pages:
+    x: 540
+    y: 200
+  combine:
+    x: 300
+    y: 360
+  publish:
+    x: 300
+    y: 520

@@ -1,0 +1,201 @@
+name: example-training-dataset
+description: "Publish training datasets (recipe): Nemotron samples in cold:/nemotron → clean → filter → exact dedupe → one `text` per row (pre-training) and chat `messages` (fine-tuning) → quality checks → exported datasets training-pretrain and training-sft (one version per successful run) → Parquet / JSON Lines on warm:/training/<kind>/<run id>/. Needs the curator_text operators: an admin imports them under Operators → Import NeMo Curator."
+sensor:
+  enabled: false
+  asset: ""
+schedule:
+  enabled: false
+  cron: ""
+param_presets: []
+spec:
+  params: {}
+  steps:
+    web_text:
+      operator: list_files
+      inputs: []
+      params:
+        backend: cold
+        prefix: nemotron
+        include:
+          - "Nemotron-Pretraining-Dataset-sample/Nemotron-CC-High-Quality/*.parquet"
+          - "Nemotron-Pretraining-Dataset-sample/Nemotron-CC-MATH/*.parquet"
+    clean:
+      operator: curator_text_modify
+      inputs:
+        - web_text
+      params:
+        modifiers:
+          - UnicodeReformatter
+          - NewlineNormalizer
+        text_field: text
+        format: parquet
+    filter:
+      operator: curator_text_filter
+      inputs:
+        - clean
+      params:
+        filters:
+          - name: WordCountFilter
+            args:
+              min_words: 50
+          - RepeatedLinesFilter
+          - UrlsFilter
+        text_field: text
+        format: parquet
+    dedupe:
+      operator: curator_text_exact_dedup
+      inputs:
+        - filter
+      params:
+        text_field: text
+        format: parquet
+    pretrain:
+      operator: reshape_records
+      inputs:
+        - dedupe
+      params:
+        select:
+          - id
+          - text
+        format: parquet
+      checks:
+        - check: min_rows
+          args:
+            min: 500
+        - check: not_null
+          args:
+            field: text
+        - check: unique
+          args:
+            field: text
+        - check: text_length
+          args:
+            field: text
+            min: 200
+            max: 200000
+        - check: max_pii
+          args:
+            field: text
+            ratio: 0.08
+          severity: warn
+        - check: max_drop_ratio
+          args:
+            ratio: 0.3
+          severity: warn
+    publish_pretrain:
+      operator: publish_files
+      inputs:
+        - pretrain
+      params:
+        backend: warm
+        path: training/pretrain
+    sft_text:
+      operator: list_files
+      inputs: []
+      params:
+        backend: cold
+        prefix: nemotron
+        include:
+          - "Nemotron-Pretraining-Dataset-sample/Nemotron-SFT-General/*.parquet"
+          - "Nemotron-Pretraining-Dataset-sample/Nemotron-SFT-MATH/*.parquet"
+    to_chat:
+      code:
+        source: |
+          import re
+
+          from flowsdk import Operator, TableWriter, param
+
+          TURN = re.compile(r"<extra_id_1>(System|User|Assistant)\n")
+          PAIR = re.compile(r"^input:\s*(.*?)\s+output:\s*(.*)$", re.S)
+
+
+          def to_messages(text):
+              """Both layouts in the sample: chat turns, or a single "input: ... output: ..." pair."""
+              pair = PAIR.match(text)
+              if pair and "<extra_id_1>" not in text:
+                  return [{"role": "user", "content": pair.group(1).strip()},
+                          {"role": "assistant", "content": pair.group(2).strip()}]
+              parts = TURN.split(text)  # [before, role, text, role, text, ...]
+              return [{"role": parts[i].lower(), "content": parts[i + 1].strip()}
+                      for i in range(1, len(parts) - 1, 2) if parts[i + 1].strip()]
+
+
+          class ToChat(Operator):
+              """Turns `text` into chat rows {id, messages: [{role, content}, ...]}. The text is either turns
+              ("<extra_id_1>User ... <extra_id_1>Assistant ...") or one "input: ... output: ..." pair.
+              Rows without a user and an assistant message are left out."""
+              input_kind = "file"
+              output_ext = ".jsonl"
+              params = {"text_field": param("text", description="The column with the conversation text")}
+
+              def process(self, item, ctx):
+                  w = TableWriter("jsonl")
+                  kept = dropped = 0
+                  for row in item.rows():
+                      messages = [m for m in to_messages(str(row.get(self.p["text_field"]) or "")) if m["content"]]
+                      roles = {m["role"] for m in messages}
+                      if {"user", "assistant"} <= roles:
+                          w.write({"id": row.get("id"), "messages": messages})
+                          kept += 1
+                      else:
+                          dropped += 1
+                  return w.store(ctx, ctx.output_uri(item.key, ".jsonl"), rows=kept, dropped=dropped)
+      inputs:
+        - sft_text
+      params:
+        text_field: text
+      checks:
+        - check: min_rows
+          args:
+            min: 100
+        - check: chat_format
+          args:
+            field: messages
+        - check: max_pii
+          args:
+            field: messages
+            ratio: 0.08
+          severity: warn
+    publish_sft:
+      operator: publish_files
+      inputs:
+        - to_chat
+      params:
+        backend: warm
+        path: training/sft
+  exports:
+    - dataset: training-pretrain
+      step: pretrain
+    - dataset: training-sft
+      step: to_chat
+  execution:
+    cluster: default
+    pool: shared
+layout:
+  web_text:
+    x: 200
+    y: 30
+  clean:
+    x: 200
+    y: 160
+  filter:
+    x: 200
+    y: 290
+  dedupe:
+    x: 200
+    y: 420
+  pretrain:
+    x: 200
+    y: 550
+  publish_pretrain:
+    x: 200
+    y: 680
+  sft_text:
+    x: 560
+    y: 30
+  to_chat:
+    x: 560
+    y: 290
+  publish_sft:
+    x: 560
+    y: 680

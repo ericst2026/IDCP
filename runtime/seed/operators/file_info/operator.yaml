@@ -1,0 +1,11 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: file_info
+version: 1.0.0
+description: "Describe each file: size, SHA-256, type, lines of text, table details (Parquet), and optionally every record."
+requirements: []
+changelog: Initial version (seed)
+operators:
+  - name: file_info
+    entry: file_info.ops:FileInfo
+    description: "Describe each file: size, SHA-256, type, lines of text, table details (Parquet), and optionally every record."
+official: true
