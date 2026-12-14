@@ -12,7 +12,7 @@
 
 | Area | Part | What it is |
 |---|---|---|
-| Data catalog | **Search** | Coming: search over dataset descriptions, schemas and contents. For now the page is a placeholder; the search box at the top already finds datasets by name, description or tag. |
+| Data catalog | **Search** | One search over everything IDCP knows: datasets (by name, column, description, tag or owner), flows, operators, check rules and docs pages; and words inside the datasets whose content is searchable (the **Contents** tab). |
 | | **Datasets** | Every place data lives that flows read or write: database tables and collections, storage folders, file folders, and **exported** datasets (a flow step's result that other flows read, with versions). Each has owners, tags, a schema and a history. |
 | | **Freshness** | A rule saying how often a dataset must be written. Late data is marked and its owners are told. |
 | | **Lineage** | Where data comes from and where it goes: datasets and flows drawn as boxes and arrows. |
@@ -55,7 +55,7 @@ The pages are in groups:
 | Group | Page | What you do there |
 |---|---|---|
 | *(no group, at the top)* | **Dashboard** | the state of the platform at a glance: how many flows, operators and datasets there are, active and failed runs (click a figure to open its list), the recent runs, storage use, the **Ray workers** (the machines that do the work, with a link to the Ray dashboard) and whether the scheduler is running |
-| **Data catalog** | **Search** | coming soon: search over dataset metadata and contents (a placeholder for now) |
+| **Data catalog** | **Search** | find datasets by name, column, description, tag or owner, with filters; also flows, operators, check rules and docs; and words inside searchable datasets (see [Datasets → Search](/docs/datasets)) |
 | | **Datasets** | every table, folder and file flows read and write, and the exported datasets flows make for each other (with their versions): owners, schema, quality, freshness (see [Datasets](/docs/datasets)) |
 | | **Lineage** | what feeds what: which flows and runs made a dataset, and what uses it (see [Lineage](/docs/lineage)) |
 | **Data pipelines** | **Flows** | list, open, create and delete flows; the flow editor |
@@ -78,7 +78,9 @@ The logo and platform name at the left of the top bar take you back to the Dashb
 
 ## Search everything
 
-The search box at the top finds flows, operators, exported datasets, data sources, storage backends, docs pages, runs (by run id, e.g. `r00042`) and datasets. Press **/** anywhere (outside a text field) to jump into it. Every word you type must appear, in any order, upper or lower case (`json csv` finds things mentioning both). A few results per kind are shown; use the arrow keys and Enter, or click.
+The search box at the top finds datasets, flows, operators, check rules, exported datasets, data sources, storage backends, docs pages and runs (by run id, e.g. `r00042`). Press **/** anywhere (outside a text field) to jump into it. Every word you type must appear, in any order, upper or lower case (`json csv` finds things mentioning both). The last word can be unfinished: `ord` already finds `orders`. A few results per kind are shown; use the arrow keys and Enter, or click. When a dataset was found by one of its columns, the column is named next to it. After the datasets comes **In data sources, not registered yet**: tables and folders a scan found that are not datasets yet.
+
+**See all results** at the bottom (or Enter before you pick a result) opens the **Search** page with the same words, where you see every result and can filter them (see [Datasets → Search](/docs/datasets)).
 
 ## Your account
 

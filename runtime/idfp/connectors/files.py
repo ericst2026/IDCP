@@ -40,6 +40,7 @@ class FileConnector(Connector):
     requires = ["fsspec"]
     target_label = "Folder or file"
     query_label = ""
+    scan_kind = "folders"
     protocol = "file"
 
     def __init__(self, cfg, storage=None):

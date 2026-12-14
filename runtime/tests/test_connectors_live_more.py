@@ -16,7 +16,7 @@ from email.message import EmailMessage
 import pytest
 
 from idfp import connectors
-from test_connectors_live import ROWS, _retry, _t, _up, contract, need
+from test_connectors_live import ROWS, _retry, _t, _up, contract, need, rm_cold
 
 HTTP_DIR = pathlib.Path(__file__).resolve().parents[2] / "docker" / "test" / "http"
 VEC = [{**r, "vector": [float(r["id"]) + 1.0, 1.0, 0.5]} for r in ROWS]
@@ -283,9 +283,12 @@ def test_delta_on_minio():
     cfg = {"name": "dl", "connector": "delta", "settings": {"base_uri": "s3://cold/delta-test", "endpoint_url": "http://localhost:9300",
                                                             "access_key": "idfp-cold", "secret_key": "idfp-cold-secret"}}
     t = _t("orders")
-    c = _lake_contract(cfg, t)
-    got = [r for p in c.partitions({"target": t}) for r in c.read(p)]
-    assert sorted(r["id"] for r in got) == list(range(23))
+    try:
+        c = _lake_contract(cfg, t)
+        got = [r for p in c.partitions({"target": t}) for r in c.read(p)]
+        assert sorted(r["id"] for r in got) == list(range(23))
+    finally:
+        rm_cold(f"delta-test/{t}")  # leave nothing in the cold bucket: scans would list it
 
 
 def test_iceberg_sql_catalog(tmp_path):

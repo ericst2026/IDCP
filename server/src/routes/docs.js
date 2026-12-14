@@ -10,6 +10,7 @@ import { config } from '../config/env.js';
 import { requireRole } from '../middleware/auth.js';
 import { audit } from '../models/index.js';
 import { HttpError } from '../utils/util.js';
+import { queueSearch } from '../services/searchOutbox.js';
 
 const r = Router();
 const docs = () => col('docs');
@@ -62,6 +63,7 @@ r.post('/docs', requireRole('admin'), async (req, res) => {
   if (await docs().findOne({ slug, ...live })) throw new HttpError(409, `a page "${slug}" already exists`);
   const t = new Date();
   await docs().updateOne({ slug }, { $set: { slug, ...page, deleted: false, updated_at: t, updated_by: req.user.email }, $setOnInsert: { created_at: t } }, { upsert: true });
+  await queueSearch('doc', slug);
   await audit(req.user.email, 'doc.create', slug);
   res.json(await docs().findOne({ slug }, { projection: { _id: 0 } }));
 });
@@ -76,6 +78,7 @@ r.put('/docs/:slug', requireRole('admin'), async (req, res) => {
   // a deleted page keeps its address (so its seed is not installed again): this page takes the address over, as a new page would
   if (slug !== old.slug) await docs().deleteOne({ slug, deleted: true });
   await docs().updateOne({ _id: old._id }, { $set: { slug, ...page, updated_at: new Date(), updated_by: req.user.email } });
+  await queueSearch('doc', [old.slug, slug]);
   await audit(req.user.email, 'doc.update', slug);
   res.json(await docs().findOne({ _id: old._id }, { projection: { _id: 0 } }));
 });
@@ -84,6 +87,7 @@ r.put('/docs/:slug', requireRole('admin'), async (req, res) => {
 r.delete('/docs/:slug', requireRole('admin'), async (req, res) => {
   const d = await docs().findOneAndUpdate({ slug: req.params.slug, ...live }, { $set: { deleted: true, updated_at: new Date(), updated_by: req.user.email } });
   if (!d) throw new HttpError(404, 'page not found');
+  await queueSearch('doc', req.params.slug);
   await audit(req.user.email, 'doc.delete', req.params.slug);
   res.json({ ok: true });
 });
@@ -127,6 +131,7 @@ export async function installSeedDocs(dir = path.join(config.runtimeDir, 'seed',
   const slugs = files.map((f) => { const m = /^(\d+)-(.+)\.md$/.exec(f); return slugOf(m ? m[2] : f.replace(/\.md$/, '')); });
   const gone = await docs().updateMany({ seeded: true, updated_by: 'the platform', deleted: { $ne: true }, slug: { $nin: slugs } },
     { $set: { deleted: true, updated_at: new Date() } });
+  if (installed || gone.modifiedCount) await queueSearch('doc', [...slugs, ...(await docs().distinct('slug', { seeded: true }))]);
   return { total: files.length, installed, removed: gone.modifiedCount };
 }
 

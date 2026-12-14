@@ -7,6 +7,7 @@ import { loadRules } from './checkRules.js';
 import { assertMayUseDatasources, datasourceMap } from './connectors.js';
 import { notify } from './notify.js';
 import { profileJobs } from './python.js';
+import { queueFoundTables, queueSearch } from './searchOutbox.js';
 import { scheduleTimezone } from './settings.js';
 import { exportName, resolveCheck, substitute } from './spec.js';
 import { storageMap } from './storage.js';
@@ -89,7 +90,12 @@ export async function collectFromRun(runId) {
       if (d.role === 'write' && owner) await col('datasets').updateOne({ _id: urn, owners: { $size: 0 }, owners_set: { $ne: true } }, { $set: { owners: [owner] } });
     }
     // what an older version of this flow used and this one does not: kept as history, no longer current
+    const dropped = await col('dataset_uses').find({ flow_id: run.flow_id, _id: { $nin: touched }, flow_version: { $lte: run.flow_version }, current: { $ne: false } }, { projection: { urn: 1 } }).toArray();
     await col('dataset_uses').updateMany({ flow_id: run.flow_id, _id: { $nin: touched }, flow_version: { $lte: run.flow_version } }, { $set: { current: false } });
+    // search: the datasets' writers, readers, last written and owners
+    await queueSearch('dataset', [...touched.map((t) => t.split('|')[0]), ...dropped.map((u) => u.urn)]);
+    // a found table a flow now uses is a dataset: it leaves the "not registered yet" results
+    await queueFoundTables(touched.map((t) => t.split('|')[0]));
     return found.length;
   } catch (e) {
     console.warn(`catalog: could not collect the datasets of run ${runId}: ${e.message}`);
@@ -144,11 +150,12 @@ export async function ensureExportedDatasets() {
         first_seen: a.created_at || new Date(), last_seen: a.updated_at || null },
     }, { upsert: true });
   }
+  if (missing.length) await queueSearch('dataset', missing.map((a) => `asset:${a.name}`));
   return missing.length;
 }
 
 /** Add a dataset by hand (a folder, table or file folder no flow has touched yet). */
-export async function addDataset({ kind, system, path, description }, user) {
+export async function addDataset({ kind, system, path, description }, user, role = 'admin') {
   const d = { kind, system: clean(system), path: clean(path) };
   const urn = urnOf(kind, kind === 'asset' ? d.path || d.system : d.system, d.path);
   if (await col('datasets').findOne({ _id: urn }, { projection: { _id: 1 } })) throw new HttpError(409, `${urn} is already in the catalog`, { code: 'dataset.exists' });
@@ -156,6 +163,8 @@ export async function addDataset({ kind, system, path, description }, user) {
   if (kind === 'table' || kind === 'files') {
     if (!(await DataSource.exists({ name: d.system }))) throw new HttpError(400, `data source "${d.system}" is not registered`);
     if (kind === 'table' && !d.path) throw new HttpError(400, 'a table needs its name');
+    // who may add its tables: who may use the data source ("Who may use it in flows"), as for a found table
+    await assertMayUseDatasources(new Set([d.system]), role);
   }
   if (kind === 'folder' && !(await StorageBackend.exists({ name: d.system }))) throw new HttpError(400, `unknown storage backend "${d.system}"`);
   if (kind === 'asset') {
@@ -306,6 +315,7 @@ export async function recordSchema(urn, result, run) {
     }
   }
   await col('datasets').updateOne({ _id: urn }, { $set: { schema_hash: hash, schema_at: at } });
+  await queueSearch('dataset', urn); // its columns
   return { hash, changed: Boolean(diff), diff };
 }
 
@@ -519,6 +529,7 @@ export async function runChecks(runId) {
     const at = new Date();
     const hist = results.flatMap(({ urns, ...x }) => (x.on === 'step' ? urns : [x.on]).map((urn) => ({ urn, at, run_id: runId, flow: run.flow_name, flow_id: run.flow_id, trigger: 'run', ...x })));
     if (hist.length) await col('dataset_checks').insertMany(hist);
+    await queueSearch('dataset', hist.map((h) => h.urn)); // their quality state
     const failed = results.filter((x) => x.status !== 'pass');
     if (failed.length) {
       const owners = (await col('datasets').find({ _id: { $in: [...new Set(failed.flatMap((x) => x.urns))] } }, { projection: { owners: 1 } }).toArray()).flatMap((d) => d.owners || []);
@@ -598,6 +609,7 @@ async function runDatasetCheck(job, d) {
   await col('dataset_check_jobs').updateOne({ _id: job._id }, { $set: { status: error ? 'failed' : 'done', finished_at: at, error,
     passed: count('pass'), failed: count('fail'), not_checked: count('error'), blocking: failed.filter((x) => x.severity === 'error').length } });
   await col('datasets').updateOne({ _id: urn, 'check_running.id': job._id }, { $unset: { check_running: '' }, $set: { last_check: { at, job_id: job._id, trigger: job.trigger, failed: failed.length } } });
+  await queueSearch('dataset', urn);
   if (job.trigger === 'schedule' && (failed.length || error)) {
     const list = failed.slice(0, 3).map((x) => `${x.rule || x.check}${x.args?.field ? ` ${x.args.field}` : ''} (${x.detail || x.status})`).join('; ');
     notify('check.failed', error ? `the scheduled checks of ${d.name} could not run: ${error}` : `${failed.length} quality check(s) failed in the scheduled check of ${d.name}: ${list}`,
@@ -690,6 +702,7 @@ export async function checkFreshness() {
     if (!due || due > now) continue;
     const r = await col('datasets').updateOne({ _id: d._id, late_since: { $exists: false } }, { $set: { late_since: due } });
     if (!r.modifiedCount) continue; // another instance just did
+    await queueSearch('dataset', d._id);
     const last = d.last_written ? `last written ${new Date(d.last_written).toISOString().slice(0, 16).replace('T', ' ')} UTC` : 'never written by a published run';
     const since = `${last}${await lateReason(d._id)}`;
     notify('dataset.late', `${d.name} has no new data: expected at least every ${d.freshness.hours} hour(s), ${since}`, { urn: d._id, users: d.owners || [], path: `/datasets/${d._id}` });

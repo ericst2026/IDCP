@@ -110,6 +110,10 @@ Click a backend's row for its details:
   delete; see [Runs](/docs/runs));
 - **Everything stored here**: total size and files by top-level folder, from the last measurement. **Measure now** /
   **Measure again** (admins) measures it at once; on a big backend this can take a while.
+- **Found folders**: what the last **scan** found: the folders of the first two levels, with their files and, for
+  CSV, JSON Lines and Parquet files, their columns. Run folders (`runs/`) and the backup folder are left out. A found
+  folder is not a dataset yet: **Add as dataset** makes it one. Scans, their schedule and their settings work as for
+  data sources (see *Tables: what a scan finds* in [Data sources](/docs/data-sources)).
 
 ## Work storage
 

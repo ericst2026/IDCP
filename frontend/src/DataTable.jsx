@@ -11,6 +11,7 @@
  * selectable + selection + onSelectionChange: a checkbox column whose picks the page keeps (row keys), e.g. to
  *          export the chosen rows; with a search or filter on, "Select all N matching" picks every matching row.
  * compact: for tables inside panels: a narrower search box (search, sorting and paging as usual).
+ * initialQuery: start with this search (e.g. a link to one row), instead of the remembered one.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -29,7 +30,7 @@ export const searchMemoryMinutes = () => {
 
 export function DataTable({ id, rows, rowKey, columns, filters = [], bulk = [], searchPlaceholder, empty, toolbar,
   onRowClick, rowClass, total, onQuery, defaultSort, filterValues, onFiltersChange, compact = false,
-  selectable = false, selection, onSelectionChange }) {
+  selectable = false, selection, onSelectionChange, initialQuery }) {
   const { t } = useTranslation('common');
   const remote = typeof onQuery === 'function';
   const store = `idfp.table.${id}`;
@@ -44,16 +45,16 @@ export function DataTable({ id, rows, rowKey, columns, filters = [], bulk = [], 
     }
   }, [store]);
   // the search, filters and page are remembered with the sort and size: a reload shows the same rows
-  const [q, setQ] = useState(saved.q || '');
+  const [q, setQ] = useState(initialQuery ?? saved.q ?? '');
   const [ownActive, setOwnActive] = useState(saved.filters || {}); // filter key -> value
   const active = filterValues || ownActive;
   const setActive = onFiltersChange || setOwnActive;
   const [sort, setSort] = useState(saved.sort || defaultSort || { key: columns[0]?.key, dir: 1 });
-  const [dq, setDq] = useState(saved.q || ''); // search text, debounced for server mode
+  const [dq, setDq] = useState(initialQuery ?? saved.q ?? ''); // search text, debounced for server mode
   // 10 rows a page unless the person picked another size for this table (remembered)
   const [size, setSize] = useState(saved.sizeSet && saved.size ? saved.size : 10);
   const [sizeSet, setSizeSet] = useState(Boolean(saved.sizeSet));
-  const [page, setPage] = useState(saved.page || 0);
+  const [page, setPage] = useState(initialQuery !== undefined ? 0 : saved.page || 0);
   const [ownSelected, setOwnSelected] = useState(new Set());
   // controlled selection (the page keeps it) or the table's own
   const selected = selection ? new Set(selection) : ownSelected;

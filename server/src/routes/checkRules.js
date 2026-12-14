@@ -7,6 +7,7 @@ import { cleanEditors } from '../services/editors.js';
 import { assertExpression, createRule, deleteRule, getRule, KINDS, listRules, ruleUsage, ruleVersions, updateRule } from '../services/checkRules.js';
 import { HttpError } from '../utils/util.js';
 import { col } from '../config/db.js';
+import { queueSearch } from '../services/searchOutbox.js';
 
 const r = Router();
 
@@ -82,6 +83,7 @@ r.post('/check-rules/:name/official', requireRole('admin'), async (req, res) => 
   await col('check_rules').updateOne({ _id: rule.name }, official
     ? { $set: { official: true, official_by: req.user.email, official_at: new Date() } }
     : { $set: { official: false }, $unset: { official_by: '', official_at: '' } });
+  await queueSearch('check_rule', rule.name);
   await audit(req.user.email, 'check_rule.official', rule.name, { official });
   res.json({ official });
 });

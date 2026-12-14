@@ -119,6 +119,7 @@ class Connector:
     capabilities: ClassVar[set] = set()
     requires: ClassVar[list] = []
     target_label: ClassVar[str] = "Table"
+    scan_kind: ClassVar[str | None] = None   # what a scan reads (idfp/scan.py): tables | collections | folders; None: not scanned
 
     def __init__(self, cfg: dict, storage=None):
         self.cfg = cfg
@@ -135,7 +136,7 @@ class Connector:
             "fields": [*cls.fields, USED_BY], "url_scheme": cls.url_scheme, "url_example": cls.url_example, "url_field": cls.url_field,
             "query_label": cls.query_label, "destructive": cls.destructive,
             "capabilities": sorted(cls.capabilities), "requires": cls.requires, "target_label": cls.target_label,
-            "secret_keys": [f["key"] for f in cls.fields if f.get("secret")],
+            "scan": cls.scan_kind, "secret_keys": [f["key"] for f in cls.fields if f.get("secret")],
             "installed": cls.installed(),
         }
 

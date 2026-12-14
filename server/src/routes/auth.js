@@ -110,9 +110,9 @@ r.patch('/auth/me', async (req, res) => {
 r.get('/auth/me/summary', async (req, res) => {
   const email = req.user.email;
   const [flows, operators, runs] = await Promise.all([
-    Flow.find({ owner: email, deleted: { $ne: true } }).select('name description latest_version updated_at last_run').sort({ name: 1 }).lean(),
+    Flow.find({ owner: email, deleted: { $ne: true }, system: { $ne: true } }).select('name description latest_version updated_at last_run').sort({ name: 1 }).lean(),
     Operator.find({ owner: email, deleted: { $ne: true } }).select('name description latest_version official shape updated_at').sort({ name: 1 }).lean(),
-    Run.find({ created_by: email }).select('flow_id flow_name flow_version draft status created_at').sort({ created_at: -1 }).limit(200).lean(),
+    Run.find({ created_by: email, system: { $ne: true } }).select('flow_id flow_name flow_version draft status created_at').sort({ created_at: -1 }).limit(200).lean(),
   ]);
   res.json({ flows, operators, runs });
 });

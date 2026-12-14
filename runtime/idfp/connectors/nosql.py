@@ -23,6 +23,7 @@ class MongoDB(Connector):
     capabilities = {"records", "write", "incremental", "browse"}
     requires = ["pymongo"]
     target_label = "Collection"
+    scan_kind = "collections"
     query_label = "Filter (JSON, e.g. {\"status\": \"paid\"})"
     url_scheme, url_field, url_example = "mongodb", "uri", "mongodb://user:password@host:27017/?authSource=admin"
     fields = [conn_string_field(example=url_example, key="uri"),
@@ -360,6 +361,7 @@ class Cassandra(Connector):
     capabilities = {"records", "write", "browse"}
     requires = ["cassandra-driver"]
     target_label = "Table"
+    scan_kind = "tables"
     query_label = "CQL WHERE condition (optional)"
     fields = [field("contact_points", "Contact points", required=True, placeholder="node1,node2"),
               field("port", "Port", "number", default=9042),
@@ -493,6 +495,7 @@ class DynamoDB(Connector):
     capabilities = {"records", "write", "browse"}
     requires = ["boto3"]
     target_label = "Table"
+    scan_kind = "tables"
     query_label = "Filter expression (optional)"
     fields = [field("region", "Region"),
               field("endpoint_url", "Endpoint URL", section=ADV, help="Only for DynamoDB Local, Alternator or a VPC endpoint"),
@@ -587,6 +590,7 @@ class Neo4j(Connector):
     capabilities = {"records", "write", "browse"}
     requires = ["neo4j"]
     target_label = "Node label"
+    scan_kind = "collections"
     query_label = "Cypher query returning rows (ORDER BY for stable pages)"
     url_scheme, url_example = "neo4j", "neo4j://host:7687  (neo4j+s:// for TLS)"
     fields = [field("url", "Server URI", required=True, placeholder=url_example),

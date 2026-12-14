@@ -214,7 +214,7 @@ div.help + div.help { margin-top: 3px; }
 .badge.succeeded, .badge.done, .badge.up, .badge.ok, .badge.active { background: var(--ok-soft); color: var(--ok); }
 .badge.running, .badge.queued, .badge.pausing, .badge.checking { background: var(--run-soft); color: var(--run); }
 .badge.failed, .badge.upstream_failed, .badge.down, .badge.error, .badge.yanked, .badge.cancelled, .badge.disabled { background: var(--bad-soft); color: var(--danger); }
-.badge.paused, .badge.pending, .badge.warn { background: var(--warn-soft); color: var(--warn); }
+.badge.paused, .badge.pending, .badge.warn, .badge.gone { background: var(--warn-soft); color: var(--warn); }
 .badge.reused, .badge.custom { background: var(--violet-soft); color: var(--violet); }
 .badge.skipped { background: var(--muted-soft); color: var(--skip); }
 .badge.official, .badge.admin { background: var(--accent-soft); color: var(--accent); }
@@ -557,6 +557,36 @@ button.lp-submit { display: inline-flex; align-items: center; justify-content: c
 .gsearch-item.active { background: var(--accent-soft, rgba(124, 92, 255, 0.18)); }
 .gsearch-title { font-weight: 600; white-space: nowrap; }
 .gsearch-detail { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.gsearch-cols { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.gsearch-all { display: block; padding: 8px 12px 4px; border-top: 1px solid var(--border); margin-top: 4px; font-size: 13px; }
+
+/* Data catalog → Search: the box, the filters beside the results, one hit per object */
+.search-box { position: relative; max-width: 720px; margin: 4px 0 12px; }
+.search-box input { width: 100%; box-sizing: border-box; height: 42px; padding: 7px 14px 7px 40px; border-radius: 10px; font-size: 15px; }
+.tab-count { margin-left: 6px; font-size: 12px; font-weight: 500; color: var(--muted); }
+.search-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 860px) { .search-layout { grid-template-columns: minmax(0, 1fr); } }
+.search-facets { display: flex; flex-direction: column; gap: 14px; }
+.facet-title { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); margin-bottom: 4px; }
+.facet-value { display: flex; width: 100%; justify-content: space-between; gap: 8px; border: none; background: none; padding: 3px 6px; border-radius: 6px; text-align: left; color: var(--text); }
+.facet-value:hover:not(:disabled) { background: var(--panel-2); }
+.facet-value.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.facet-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.search-results { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.search-results > button { align-self: flex-start; }
+.search-group h3 { margin: 6px 0 8px; }
+.search-group { display: flex; flex-direction: column; gap: 8px; }
+.hit { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; min-width: 0; }
+.hit-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.hit-title { font-weight: 600; font-size: 15px; overflow-wrap: anywhere; }
+.hit-text { margin-top: 4px; overflow-wrap: anywhere; }
+.hit-col { margin-top: 3px; }
+/* content search (ContentSearch.jsx): one row or passage per hit */
+.content-hit { border-top: 1px solid var(--border); padding: 10px 0; overflow-wrap: anywhere; }
+.content-hit:first-of-type { border-top: 0; }
+input.content-q { max-width: 520px; }
+.hit-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 5px; }
+.hit mark, .gsearch mark { background: var(--warn-soft); color: inherit; border-radius: 3px; padding: 0 1px; }
 
 /* the account menu (top right) */
 .account { position: relative; }

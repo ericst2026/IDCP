@@ -11,6 +11,9 @@ import { notify } from '../services/notify.js';
 import { deleteExported, usageOf } from './flows.js';
 import { checkProblems, cleanCheck, normalize } from '../services/spec.js';
 import { checksOverview } from '../services/qualityChecks.js';
+import { queueFoundTables, queueSearch } from '../services/searchOutbox.js';
+import { cleanColumnNote, foundOfDataset } from '../services/scan.js';
+import { dropContent } from '../services/contentIndex.js';
 import { langOf, translate } from '../utils/i18n.js';
 
 const r = Router();
@@ -51,7 +54,9 @@ r.get('/datasets/:urn', async (req, res) => {
     exported = { name: d.path || d.name, flow: a?.flow ?? null, flow_id: producer?._id ?? null, step: a?.step ?? null, flow_owner: producer?.owner ?? null,
       latest_version: a?.latest_version ?? null, latest: latest && { run_id: latest.run_id, count: latest.count, created_at: latest.created_at, flow_version: latest.flow_version, files_removed: Boolean(latest.files_removed) } };
   }
-  res.json({ ...d, urn: d._id, uses, schema, due_at: dueAt(d), freshness_suggestion: await suggestHours(uses), exported,
+  // what the last scan of its data source found (columns, keys, database comments), when it found it
+  const found = d.kind === 'asset' ? null : await foundOfDataset(d._id);
+  res.json({ ...d, urn: d._id, uses, schema, due_at: dueAt(d), freshness_suggestion: await suggestHours(uses), exported, found,
     may_manage: await mayManageDataset(req.user, d, producer) });
 });
 
@@ -66,7 +71,9 @@ r.get('/datasets/:urn/schemas', async (req, res) => {
 
 /** Add a dataset by hand: {kind: table|folder|files|asset, system (data source or storage backend), path, description}. */
 r.post('/datasets', requireRole('engineer'), async (req, res) => {
-  const urn = await addDataset(req.body || {}, req.user.email);
+  const urn = await addDataset(req.body || {}, req.user.email, req.user.role);
+  await queueSearch('dataset', urn);
+  await queueFoundTables(urn); // no longer "not registered yet"
   await audit(req.user.email, 'dataset.add', urn);
   res.status(201).json({ urn });
 });
@@ -89,8 +96,33 @@ r.patch('/datasets/:urn', requireRole('engineer'), async (req, res) => {
   }
   if ('tags' in b) set.tags = [...new Set((Array.isArray(b.tags) ? b.tags : []).map((x) => String(x).trim().toLowerCase().replace(/^#/, '').replace(/\s+/g, '-').slice(0, 40)).filter(Boolean))].slice(0, 30);
   await col('datasets').updateOne({ _id: d._id }, { $set: set });
+  await queueSearch('dataset', d._id);
   await audit(req.user.email, 'dataset.update', d._id, { fields: Object.keys(b) });
   res.json({ ok: true, owners: set.owners ?? d.owners, tags: set.tags ?? d.tags });
+});
+
+/**
+ * A column's description and tags (Schema tab): {name, description, tags}. The description: any engineer (as the
+ * dataset's); the tags: its owners or an admin (anyone while it has no owner). Empty both: the note goes. A scan
+ * never changes these; until someone writes one, the database's comment on the column shows.
+ */
+r.put('/datasets/:urn/columns', requireRole('engineer'), async (req, res) => {
+  const d = await col('datasets').findOne({ _id: req.params.urn });
+  if (!d) throw new HttpError(404, 'dataset not found');
+  const b = req.body || {};
+  const note = cleanColumnNote(b);
+  const notes = [...(d.column_notes || [])];
+  const i = notes.findIndex((c) => c.name === note.name);
+  const before = i >= 0 ? notes[i] : { name: note.name, description: '', tags: [] };
+  if ('tags' in b && JSON.stringify(note.tags) !== JSON.stringify(before.tags || [])) await assertMayManageDataset(req.user, d);
+  const next = { name: note.name, description: 'description' in b ? note.description : before.description || '', tags: 'tags' in b ? note.tags : before.tags || [], by: req.user.email, at: new Date() };
+  if (i >= 0) notes.splice(i, 1);
+  if (next.description || next.tags.length) notes.push(next);
+  if (notes.length > 2000) throw new HttpError(400, 'too many column notes (2000 at most)');
+  await col('datasets').updateOne({ _id: d._id }, { $set: { column_notes: notes, updated_at: new Date(), updated_by: req.user.email } });
+  await queueSearch('dataset', d._id);
+  await audit(req.user.email, 'dataset.column', d._id, { column: note.name, fields: Object.keys(b).filter((k) => k !== 'name') });
+  res.json({ ok: true, column: next });
 });
 
 /** Every tag in use, with how many datasets have it. */
@@ -115,6 +147,9 @@ r.delete('/datasets/:urn', requireRole('engineer'), async (req, res) => {
   await col('dataset_schemas').deleteMany({ urn: req.params.urn });
   await col('dataset_schema_changes').deleteMany({ urn: req.params.urn });
   await col('dataset_checks').deleteMany({ urn: req.params.urn });
+  await dropContent(req.params.urn, req.user.email); // its content search index goes too
+  await queueSearch('dataset', req.params.urn);
+  await queueFoundTables(req.params.urn); // a table still in its data source is a found table again
   await audit(req.user.email, 'dataset.delete', req.params.urn);
   res.json({ ok: true });
 });
@@ -149,6 +184,7 @@ r.put('/datasets/:urn/freshness', requireRole('engineer'), async (req, res) => {
   }
   if (hours) await col('datasets').updateOne({ _id: d._id }, { $set: { freshness: { hours, set_at: new Date(), set_by: req.user.email } }, $unset: { late_since: '' } });
   else await col('datasets').updateOne({ _id: d._id }, { $unset: { freshness: '', late_since: '' } });
+  await queueSearch('dataset', d._id); // late or not
   await audit(req.user.email, 'dataset.freshness', d._id, { hours });
   res.json({ ok: true });
 });
@@ -166,6 +202,7 @@ r.put('/datasets/:urn/checks', requireRole('engineer'), async (req, res) => {
   if (errors.length) throw new HttpError(400, errors.join('; '));
   const clean = checks.map(cleanCheck);
   await col('datasets').updateOne({ _id: d._id }, { $set: { checks: clean, updated_at: new Date(), updated_by: req.user.email } });
+  await queueSearch('dataset', d._id); // its quality state follows its checks
   await audit(req.user.email, 'dataset.checks', d._id, { checks: clean.length });
   const lang = langOf(req.get('accept-language'));
   res.json({ checks: clean, warnings: problems.map((p) => translate(p.message, lang)) });

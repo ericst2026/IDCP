@@ -1,9 +1,11 @@
 /**
  * Data sources: a gallery of connectors, then a form built from the chosen connector's own fields (sections,
  * conditional fields, connection-string mode, file uploads, secrets with an admin-only "Show"), with Test and
- * Browse before saving. Saved data sources open in an explorer (browse + preview + how to use it in a flow).
+ * Browse before saving. Saved data sources open in an explorer (browse + preview + how to use it in a flow) with a
+ * Tables tab: what the last scan found (FoundTables.jsx). /datasources?open=<name>&tab=tables&find=<table> opens it.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Trans, useTranslation } from 'react-i18next';
 import { api, downloadFile, enc, fmtBytes, fmtTime } from '../api.js';
 import { useAuth } from '../auth.jsx';
@@ -13,6 +15,7 @@ import { DataTable, optionsOf } from '../DataTable.jsx';
 import UsedBy from '../UsedBy.jsx';
 import { AddToCatalog } from './Datasets.jsx';
 import { droppedFiles, uploadList, UploadProgress } from './Storage.jsx';
+import FoundTables from '../FoundTables.jsx';
 
 const MASK = '••••';
 // capabilities shown on the connector cards (labels: dataSources.caps.<capability>)
@@ -93,7 +96,18 @@ export function DataSourcesSection() {
   const [picking, setPicking] = useState(false);
   const [form, setForm] = useState(null); // {doc, isNew}
   const [usage, setUsage] = useState(null); // data source name whose flows are shown
-  const [explore, setExplore] = useState(null);
+  const [explore, setExplore] = useState(null); // {ds, tab: explore | tables, find}
+  // a link to a data source's tables (search results): ?open=<name>&tab=tables&find=<table>
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    const name = params.get('open');
+    const d = name && cat.data && (sources.data || []).find((x) => x.name === name); // the connectors first: they say which tabs it has
+    if (d) setExplore({ ds: d, tab: params.get('tab') === 'tables' ? 'tables' : 'explore', find: params.get('find') || '' });
+  }, [params, sources.data, cat.data]);
+  const closeExplore = () => {
+    setExplore(null);
+    if (params.get('open')) setParams({}, { replace: true });
+  };
   const [health, setHealth] = useState({});
   const checked = useRef(false); // connections are checked once, in the background, after the table is shown
   const byKind = useMemo(() => Object.fromEntries((cat.data || []).map((c) => [c.kind, c])), [cat.data]);
@@ -153,7 +167,8 @@ export function DataSourcesSection() {
     { key: 'actions', label: '', sortable: false, className: 'actions', render: (d) => (
       <div className="icon-row">
         <IconButton icon="test" label={t('dataSources.actions.test')} tip={t('dataSources.actions.testTip')} onClick={() => test(d.name)} />
-        <IconButton icon="explore" label={t('dataSources.actions.explore')} tip={t('dataSources.actions.exploreTip')} onClick={() => setExplore(d)} />
+        <IconButton icon="explore" label={t('dataSources.actions.explore')} tip={t('dataSources.actions.exploreTip')} onClick={() => setExplore({ ds: d, tab: 'explore' })} />
+        {byKind[d.connector]?.scan && <IconButton icon="tables" label={t('dataSources.actions.tables')} tip={t('dataSources.actions.tablesTip')} onClick={() => setExplore({ ds: d, tab: 'tables' })} />}
         <IconButton icon="usedBy" label={t('dataSources.actions.usedBy')} tip={t('dataSources.actions.usedByTip')} onClick={() => setUsage(d.name)} />
         {can('admin') && <IconButton icon="edit" label={t('dataSources.actions.edit')} tip={t('dataSources.actions.editTip')} onClick={() => setForm({ doc: structuredClone(d), isNew: false })} />}
         {can('admin') && <IconButton icon="trash" danger label={t('dataSources.actions.delete')} tip={t('dataSources.actions.deleteTip')} onClick={() => remove([d])} />}
@@ -192,7 +207,7 @@ export function DataSourcesSection() {
           onClose={() => setForm(null)} onSaved={() => { setForm(null); sources.reload(); }} />
       )}
       {usage && <Modal medium title={t('dataSources.usedBy.title', { name: usage })} onClose={() => setUsage(null)}><UsedBy bare query={{ datasource: usage }} empty={t('dataSources.usedBy.empty')} /></Modal>}
-      {explore && <Explorer ds={explore} connector={byKind[explore.connector]} onClose={() => setExplore(null)} />}
+      {explore && <Explorer ds={explore.ds} tab={explore.tab} find={explore.find} connector={byKind[explore.ds.connector]} onClose={closeExplore} />}
     </>
   );
 }
@@ -525,8 +540,9 @@ function BrowseList({ state, onOpen, onClose, onPick, onDownload }) {
 
 // ====================================================================== explorer for a saved data source
 
-function Explorer({ ds, connector: c, onClose }) {
+function Explorer({ ds, connector: c, onClose, tab: firstTab = 'explore', find = '' }) {
   const { t } = useTranslation('data');
+  const [tab, setTab] = useState(c?.scan ? firstTab : 'explore');
   const [browse, setBrowse] = useState(null);
   const [spec, setSpec] = useState({ target: '', query: '' });
   const [result, setResult] = useState(null);
@@ -588,7 +604,13 @@ function Explorer({ ds, connector: c, onClose }) {
 
   return (
     <Modal title={`${ds.name} · ${c?.label || ds.connector}`} onClose={onClose}>
-      <div className="explorer">
+      {c?.scan && (
+        <div className="tabs">
+          {['explore', 'tables'].map((k) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{t(`dataSources.explorer.tabs.${k}`)}</button>)}
+        </div>
+      )}
+      {tab === 'tables' && <FoundTables type="datasource" name={ds.name} find={find} />}
+      {tab === 'explore' && <div className="explorer">
         <div className="explorer-left">
           <h3>{t('dataSources.explorer.browse')}</h3>
           {dlError && <p className="error small">{dlError}</p>}
@@ -640,7 +662,7 @@ function Explorer({ ds, connector: c, onClose }) {
             <pre className="small">{snippet}</pre>
           </details>
         </div>
-      </div>
+      </div>}
     </Modal>
   );
 }

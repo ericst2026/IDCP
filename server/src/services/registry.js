@@ -22,6 +22,7 @@ import { config } from '../config/env.js';
 import { audit, Operator, OperatorVersion, PackageBlob } from '../models/index.js';
 import { checkName, compareSemver, HttpError, SEMVER_RE, semverKey, sha256 } from '../utils/util.js';
 import { inspectSources } from './python.js';
+import { queueSearch } from './searchOutbox.js';
 
 const OP_NAME_FORBID = '@/,'; // operator references are written name@version; lists of names are comma-separated (?names=)
 
@@ -237,6 +238,7 @@ export async function setYanked(name, version, yanked, reason, actor) {
     const lv = await OperatorVersion.findOne({ name, version: latest.version }).lean();
     await Operator.collection.updateOne({ name }, { $set: { latest_version: lv.version, shape: lv.shape, parallel: Boolean(lv.parallel) } });
   } // every version yanked: latest_version stays as it was (runs refuse it)
+  await queueSearch('operator', name);
   await audit(actor.email, yanked ? 'operator.yank' : 'operator.unyank', `${name}@${version}`, yanked ? reason : undefined);
   return { ok: true, latest_version: latest?.version ?? null };
 }
@@ -331,6 +333,7 @@ export async function uploadPackage(data, actor, { official } = {}) {
     );
     created.push({ name: p.name, version });
   }
+  await queueSearch('operator', created.map((c) => c.name));
   await audit(user, 'package.publish', manifest.name || '?', created);
   return created;
 }
@@ -395,6 +398,7 @@ export async function setOfficial(name, official, actor) {
   const op = await Operator.findOne({ name }).lean();
   if (!op) throw new HttpError(404, 'operator not found');
   await Operator.collection.updateOne({ name }, { $set: { official: !!official, official_by: actor.email, official_at: new Date() } });
+  await queueSearch('operator', name);
   await audit(actor.email, official ? 'operator.official' : 'operator.unofficial', name);
   return { name, official: !!official };
 }

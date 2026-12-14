@@ -10,6 +10,8 @@ import { assertMayManageDataset } from '../services/catalog.js';
 import { canonicalExports, exportName, normalize, substitute } from '../services/spec.js';
 import { langOf, translate } from '../utils/i18n.js';
 import { cronProblem } from '../services/maintenance.js';
+import { queueSearch } from '../services/searchOutbox.js';
+import { dropContent } from '../services/contentIndex.js';
 
 const r = Router();
 
@@ -20,7 +22,8 @@ async function flowOr404(id) {
   return f;
 }
 
-r.get('/flows', async (req, res) => res.json(await Flow.find({ deleted: { $ne: true } }).sort({ name: 1 }).lean()));
+// the platform's hidden system flows (content search indexing: system: true) are not listed
+r.get('/flows', async (req, res) => res.json(await Flow.find({ deleted: { $ne: true }, system: { $ne: true } }).sort({ name: 1 }).lean()));
 
 r.post('/flows/validate', async (req, res) => {
   const v = await flowValidate(req.body?.spec || {});
@@ -43,6 +46,7 @@ r.post('/flows', requireRole('engineer'), async (req, res) => {
   };
   await Flow.collection.insertOne(flow);
   if (req.body?.spec) await saveFlowVersion(flow._id, req.body.spec, req.body.layout, 'initial version', req.user.email);
+  await queueSearch('flow', flow._id);
   await audit(req.user.email, 'flow.create', name);
   res.json(await Flow.findById(flow._id).lean());
 });
@@ -108,6 +112,7 @@ r.put('/flows/:id', requireRole('engineer'), async (req, res) => {
     if (await Flow.exists({ name: upd.name, _id: { $ne: req.params.id } })) throw new HttpError(409, `a flow named "${upd.name}" already exists`);
   }
   await Flow.collection.updateOne({ _id: req.params.id }, { $set: upd });
+  if (['name', 'description', 'draft'].some((k) => k in upd)) await queueSearch('flow', req.params.id);
   res.json(await Flow.findById(req.params.id).lean());
 });
 
@@ -115,7 +120,10 @@ r.delete('/flows/:id', requireRole('engineer'), async (req, res) => {
   const f = await flowOr404(req.params.id);
   assertCanEdit(req.user, f.owner, `flow "${f.name}"`, 'delete');
   await Flow.collection.updateOne({ _id: f._id }, { $set: { deleted: true, name: `${f.name}~deleted~${newId().slice(0, 4)}` } });
+  const urns = await col('dataset_uses').distinct('urn', { flow_id: f._id });
   await col('dataset_uses').deleteMany({ flow_id: f._id }); // the data catalog forgets what it read and wrote
+  await queueSearch('flow', f._id);
+  await queueSearch('dataset', urns); // no longer their writer or reader
   await audit(req.user.email, 'flow.delete', f.name);
   res.json({ ok: true });
 });
@@ -173,7 +181,7 @@ r.get('/usage', async (req, res) => {
 
 export async function usageOf({ operator, datasource, asset }) {
   const out = [];
-  for (const f of await Flow.find({ deleted: { $ne: true } }).sort({ name: 1 }).lean()) {
+  for (const f of await Flow.find({ deleted: { $ne: true }, system: { $ne: true } }).sort({ name: 1 }).lean()) {
     const latest = f.latest_version ? await FlowVersion.findOne({ flow_id: f._id, version: f.latest_version }).select('spec version').lean() : null;
     const copies = [...(latest ? [[`v${latest.version}`, latest.spec]] : []), ...(f.draft?.spec ? [['working copy', f.draft.spec]] : [])];
     const uses = new Map(); // "step|how" -> {step, how, in: [where]}
@@ -274,6 +282,7 @@ r.delete('/operators/:name', requireRole('engineer'), async (req, res) => {
   // original_name: a deleted seed operator is not installed again at the next start
   await Operator.collection.updateOne({ _id: op._id }, { $set: { name: gone, original_name: name, deleted: true, deleted_at: new Date(), deleted_by: req.user.email } });
   await OperatorVersion.collection.updateMany({ name }, { $set: { name: gone } });
+  await queueSearch('operator', name);
   await audit(req.user.email, 'operator.delete', name);
   res.json({ ok: true });
 });
@@ -297,6 +306,8 @@ export async function deleteExported(name, user) {
   const urn = `asset:${name}`;
   await col('datasets').deleteOne({ _id: urn });
   for (const c of ['dataset_uses', 'dataset_schemas', 'dataset_schema_changes', 'dataset_checks', 'dataset_check_jobs']) await col(c).deleteMany({ urn });
+  await dropContent(urn, user.email); // its content search index goes too
+  await queueSearch('dataset', urn);
   await audit(user.email, 'asset.delete', name);
 }
 
@@ -314,6 +325,7 @@ r.post('/flows/:id/owner', requireRole('admin'), async (req, res) => {
   // the new owner is no longer a co-editor; the previous owner becomes one (they keep editing until removed)
   const editors = [...new Set([...(f.editors || []).filter((e) => e !== owner), ...(f.owner && f.owner !== owner ? [f.owner] : [])])];
   await Flow.collection.updateOne({ _id: f._id }, { $set: { owner, editors, updated_at: new Date() } });
+  await queueSearch('flow', f._id);
   await audit(req.user.email, 'flow.owner', f.name, { from: f.owner, to: owner });
   res.json(await Flow.findById(f._id).lean());
 });

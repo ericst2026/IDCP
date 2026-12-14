@@ -35,6 +35,7 @@ import { canonicalExports, checkErrors, cleanCheck, normalize, ruleRefs, specHas
 import { DOC_SECTIONS, slugOf } from './docs.js';
 import { storageDoc } from './platform.js';
 import { cronProblem } from '../services/maintenance.js';
+import { queueSearch } from '../services/searchOutbox.js';
 
 const r = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 500 * 1024 * 1024 } });
@@ -111,7 +112,7 @@ r.get('/transfer/catalog', requireRole('admin'), async (req, res) => {
   for (const v of await OperatorVersion.find({}, { name: 1, version: 1, package: 1 }).lean()) pkgOf[`${v.name}@${v.version}`] = v.package || v.name;
   res.json({
     operators: ops.map((o) => ({ name: o.name, version: o.latest_version, official: Boolean(o.official), shape: o.shape || 'map', package: pkgOf[`${o.name}@${o.latest_version}`] || o.name })),
-    flows: (await Flow.find({ deleted: { $ne: true } }, { name: 1, latest_version: 1, draft: 1, updated_at: 1 }).sort({ name: 1 }).lean())
+    flows: (await Flow.find({ deleted: { $ne: true }, system: { $ne: true } }, { name: 1, latest_version: 1, draft: 1, updated_at: 1 }).sort({ name: 1 }).lean())
       .map((f) => ({ id: f._id, name: f.name, version: f.latest_version, working_copy: Boolean(f.draft) })),
     datasources: (await DataSource.find({}, { name: 1, connector: 1 }).sort({ name: 1 }).lean()).map((d) => ({ name: d.name, connector: d.connector })),
     storage: (await StorageBackend.find({}, { name: 1, tier: 1, kind: 1 }).sort({ name: 1 }).lean()).map((b) => ({ name: b.name, tier: b.tier, kind: b.kind })),
@@ -129,7 +130,7 @@ r.get('/transfer/catalog', requireRole('admin'), async (req, res) => {
 /** Everything there is: the selection a full backup exports. */
 export async function everything() {
   return {
-    flows: (await Flow.find({ deleted: { $ne: true } }, { _id: 1 }).lean()).map((f) => f._id),
+    flows: (await Flow.find({ deleted: { $ne: true }, system: { $ne: true } }, { _id: 1 }).lean()).map((f) => f._id),
     operators: (await Operator.find({ deleted: { $ne: true } }, { name: 1 }).lean()).map((o) => o.name),
     datasources: (await DataSource.find({}, { name: 1 }).lean()).map((d) => d.name),
     storage: (await StorageBackend.find({}, { name: 1 }).lean()).map((b) => b.name),
@@ -160,7 +161,7 @@ export async function buildExport(b, user) {
     operators: [], flows: [], datasources: [], storage: [], docs: [], datasets: [], check_rules: [] };
 
   // flows first: their operators, data sources and storage can come along
-  for (const f of await Flow.find({ _id: { $in: [...flowIds] }, deleted: { $ne: true } }).lean()) {
+  for (const f of await Flow.find({ _id: { $in: [...flowIds] }, deleted: { $ne: true }, system: { $ne: true } }).lean()) {
     const all = await FlowVersion.find({ flow_id: f._id }).sort({ version: 1 }).lean();
     const versions = (allVersions ? all : all.slice(-1)).map((v) => ({ version: v.version, message: v.message || '', created_at: v.created_at || null,
       created_by: v.created_by || null, spec: v.spec, layout: v.layout || {} }));
@@ -585,6 +586,7 @@ r.post('/transfer/import', requireRole('admin'), upload.single('file'), async (r
   }
   await audit(req.user.email, 'transfer.import', 'transfer', { file: req.file.originalname, items: results.length,
     failed: results.filter((x) => x.result === 'failed').length });
+  await queueSearch('all'); // many things may have changed: the search index compares everything soon
   res.json({ manifest, results });
 });
 

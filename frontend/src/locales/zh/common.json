@@ -98,7 +98,8 @@
   },
   "badge": {
     "official": "官方",
-    "custom": "自定义"
+    "custom": "自定义",
+    "gone": "已消失"
   },
   "roles": {
     "viewer": "查看者",
@@ -154,9 +155,12 @@
     "all": "全部通知 →"
   },
   "search": {
-    "placeholder": "搜索流程、算子、文档…  ( / )",
+    "placeholder": "搜索数据集、流程、文档…  ( / )",
     "label": "全局搜索",
-    "nothingFound": "未找到与“{{q}}”相关的结果。"
+    "nothingFound": "未找到与“{{q}}”相关的结果。",
+    "columns": "列 {{names}}",
+    "seeAll": "查看全部结果",
+    "foundTables": "在数据源中，尚未登记"
   },
   "coEditors": {
     "label": "协作编辑者",

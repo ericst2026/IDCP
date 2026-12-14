@@ -18,6 +18,7 @@ IDCP runs as a set of programs ("containers") managed by **Docker**, plus the we
 | MinIO cold, MinIO warm | file storage (raw files; run work areas) | Docker |
 | Ray head + 2 Ray workers | the machines that do the work | Docker |
 | API | the server the web app talks to | Docker |
+| search node | Elasticsearch: the copy of the metadata the Search page and the top-bar search use (optional: without it, search runs on MongoDB) | Docker |
 | seed | runs once at the first start: fills in operators, flows, demo data | Docker |
 | UI | the web app | Node.js on your computer |
 
@@ -110,17 +111,18 @@ IDCP uses these ports on your computer. Another program using one of them makes 
 | 27027 | MongoDB |
 | 9300, 9301 | MinIO cold (storage, console) |
 | 9310, 9311 | MinIO warm (storage, console) |
+| 9201 | the search node (only reachable from this computer) |
 
 **Check (Windows PowerShell):**
 
 ```powershell
-netstat -ano | findstr ":5280 :8080 :8266 :27027 :9300 :9301 :9310 :9311"
+netstat -ano | findstr ":5280 :8080 :8266 :27027 :9300 :9301 :9310 :9311 :9201"
 ```
 
 **Check (macOS / Linux):**
 
 ```bash
-lsof -i :5280 -i :8080 -i :8266 -i :27027 -i :9300 -i :9301 -i :9310 -i :9311
+lsof -i :5280 -i :8080 -i :8266 -i :27027 -i :9300 -i :9301 -i :9310 -i :9311 -i :9201
 ```
 
 No output means all are free. If one is taken, either stop that program, or change IDCP's port: in `docker-compose.yml`, find the line with that port (e.g. `"8080:8000"`) and change only the **first** number (e.g. `"8081:8000"`). For the web app's port 5280, change `port: 5280` in `frontend/vite.config.js`; if you change the API's 8080, also start the web app with `IDFP_API=http://localhost:8081` (see step 8).
@@ -142,14 +144,40 @@ docker image ls | grep idfp          # macOS / Linux
 docker image ls | findstr idfp       # Windows
 ```
 
-You should see `idcp-api` (about 2 GB) and `idcp-ray` (about 4 GB).
+You should see `idcp-api` (about 2 GB), `idcp-ray` (about 4 GB) and `idcp-search` (about 2 GB: Elasticsearch with its ICU plugin, which splits words in any language).
 
 **If the build fails** with a network error, just run `docker compose build` again: it continues where it stopped. If it asks for extra privileges ("Buildx bake"), build the two images directly:
 
 ```bash
 docker build -t idcp-api:dev -f docker/api.Dockerfile .
 docker build -t idcp-ray:dev -f docker/ray.Dockerfile .
+docker build -t idcp-search:dev -f docker/search.Dockerfile docker
 ```
+
+**Installing on a machine without internet?** Build the images on a machine **with** internet first, because the
+build downloads things (for the search node: the Elasticsearch image and its ICU plugin). Then save them to a file,
+copy the file over, and load it there:
+
+```bash
+docker save -o idcp-images.tar idcp-api:dev idcp-ray:dev idcp-search:dev mongo:7 bitnamilegacy/minio:2025.4.22
+docker load -i idcp-images.tar          # on the machine without internet
+```
+
+**Memory for the search node.** It uses 1 GB of Java memory by default (enough to try IDCP). For production, put
+`IDFP_SEARCH_HEAP=2g` (2g to 4g) in the `.env` file of step 7. The machine needs about twice that much free memory
+for it.
+
+**The search settings are set in the app.** `IDFP_SEARCH_URL` (the search node's address, `http://search:9200` in
+`docker-compose.yml`) and the other search and scan variables (`IDFP_SEARCH_TIMEOUT_MS`,
+`IDFP_SEARCH_RECONCILE_MINUTES`, `IDFP_SEARCH_URL_FOR_WORKERS`, `IDFP_SCAN_MAX_SECONDS`, `IDFP_SCAN_CONCURRENT`,
+`IDFP_CONTENT_CHECK_MINUTES`) are only the first values. After the first start, an admin changes them in
+**Admin → Settings → Search**: turn the search node off or on, point IDCP at your own Elasticsearch cluster (with a
+user and password or an API key), and set the limits. Only `IDFP_SEARCH_HEAP` and the index names
+(`IDFP_SEARCH_INDEX`, `IDFP_CONTENT_INDEX_PREFIX`) stay in `.env`.
+
+**Content search needs nothing extra.** The language of each text is detected inside the Ray image
+(`py3langid`, installed by `docker/ray.Dockerfile` with its model inside the package): it works without internet once
+the image is built.
 
 ---
 
@@ -192,7 +220,7 @@ Wait until the last line is **`seed complete`**, then press **Ctrl+C** (this onl
 docker compose ps
 ```
 
-You should see `idcp-api`, `idcp-mongo`, `idcp-minio-cold`, `idcp-minio-warm`, `idcp-ray-head`, `idcp-ray-worker-1`, `idcp-ray-worker-2` with state **running** (the `idcp-seed` container has finished and is not listed, or shows *exited*).
+You should see `idcp-api`, `idcp-mongo`, `idcp-minio-cold`, `idcp-minio-warm`, `idcp-ray-head`, `idcp-ray-worker-1`, `idcp-ray-worker-2`, `idcp-search` with state **running** (the `idcp-seed` container has finished and is not listed, or shows *exited*).
 
 And open http://localhost:8080/api/health in your browser: it should show `"status":"ok","db":"connected"`.
 

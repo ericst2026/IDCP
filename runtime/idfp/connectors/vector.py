@@ -46,6 +46,7 @@ class Qdrant(Connector):
     capabilities = {"records", "write", "browse"}
     requires = ["httpx"]
     target_label = "Collection"
+    scan_kind = "collections"
     query_label = "Filter (JSON, Qdrant filter syntax)"
     fields = [field("url", "URL", required=True, placeholder="http://qdrant:6333"),
               field("api_key", "API key", "password", section=AUTH, secret=True),
@@ -150,6 +151,7 @@ class Milvus(Connector):
     capabilities = {"stream", "write", "browse"}
     requires = ["pymilvus"]
     target_label = "Collection"
+    scan_kind = "collections"
     query_label = "Boolean filter expression, e.g. year > 2020"
     fields = [field("uri", "URI", required=True, placeholder="http://milvus:19530"),
               field("db_name", "Database", default="default"),
@@ -235,6 +237,7 @@ class Weaviate(Connector):
     capabilities = {"stream", "write", "browse"}
     requires = ["weaviate-client"]
     target_label = "Collection"
+    scan_kind = "collections"
     fields = [field("http_host", "HTTP host", required=True, placeholder="weaviate"),
               field("http_port", "HTTP port", "number", default=8080),
               field("grpc_host", "gRPC host", placeholder="(same as HTTP host)"),
@@ -307,6 +310,7 @@ class Pinecone(Connector):
     capabilities = {"stream", "write", "browse"}
     requires = ["pinecone"]
     target_label = "Index"
+    scan_kind = "collections"
     fields = [field("api_key", "API key", "password", section=AUTH, secret=True, required=True),
               field("namespace", "Namespace", default="")]
 
@@ -356,6 +360,7 @@ class Chroma(Connector):
     capabilities = {"records", "write", "browse"}
     requires = ["chromadb-client"]
     target_label = "Collection"
+    scan_kind = "collections"
     fields = [field("host", "Host", required=True, placeholder="chroma"), field("port", "Port", "number", default=8000),
               field("ssl", "Use TLS", "boolean", default=False),
               field("tenant", "Tenant", section="Options", default="default_tenant"),

@@ -7,6 +7,7 @@ import { audit, Operator, OperatorVersion, User } from '../models/index.js';
 import { escapeRegex, HttpError } from '../utils/util.js';
 import { importCurator } from '../services/curatorImport.js';
 import { createFromSource, inspectCode, installSeedVersion, nextVersion, operatorSource, replaceLatestVersion, setOfficial, setYanked, uploadPackage, versionInUse } from '../services/registry.js';
+import { queueSearch } from '../services/searchOutbox.js';
 
 const r = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: config.maxPackageMb * 1024 * 1024 } });
@@ -98,6 +99,7 @@ r.patch('/operators/:name/description', requireRole('engineer'), async (req, res
   assertCanEdit(req.user, op, `operator "${name}"`);
   const description = String(req.body?.description ?? '').trim().slice(0, 2000);
   await Operator.collection.updateOne({ _id: op._id }, { $set: { description, updated_at: new Date() } });
+  await queueSearch('operator', name);
   await audit(req.user.email, 'operator.description', name);
   res.json({ description });
 });
@@ -121,6 +123,7 @@ r.put('/operators/:name/draft', requireRole('engineer'), async (req, res) => {
   // the description is information, not behaviour: it applies right away (search, the operator page), no version needed
   const desc = b.description !== undefined ? { description: String(b.description).trim().slice(0, 2000) } : {};
   await Operator.collection.updateOne({ _id: op._id }, { $set: { draft, ...desc } });
+  if (desc.description !== undefined) await queueSearch('operator', name);
   res.json({ draft });
 });
 
@@ -185,6 +188,7 @@ r.post('/operators/:name/owner', requireRole('admin'), async (req, res) => {
   if (!u || u.disabled || u.role === 'viewer') throw new HttpError(400, 'the new owner must be an active engineer or admin');
   const editors = [...new Set([...(op.editors || []).filter((e) => e !== owner), ...(op.owner && op.owner !== owner ? [op.owner] : [])])];
   await Operator.collection.updateOne({ name: op.name }, { $set: { owner, editors } });
+  await queueSearch('operator', op.name);
   await audit(req.user.email, 'operator.owner', op.name, { from: op.owner, to: owner });
   res.json({ name: op.name, owner });
 });

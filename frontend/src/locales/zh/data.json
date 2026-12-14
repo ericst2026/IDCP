@@ -336,6 +336,9 @@
         "topFiles": "（顶层的文件）",
         "size": "大小",
         "share": "占比"
+      },
+      "tables": {
+        "title": "发现的文件夹"
       }
     },
     "upload": {
@@ -401,7 +404,9 @@
       "edit": "编辑",
       "editTip": "编辑连接设置",
       "delete": "删除",
-      "deleteTip": "删除此数据源（有流程使用时无法删除）"
+      "deleteTip": "删除此数据源（有流程使用时无法删除）",
+      "tables": "表",
+      "tablesTip": "上次扫描发现的内容：表和列"
     },
     "filters": {
       "category": "类别",
@@ -501,7 +506,11 @@
         "noExt": "（无）",
         "truncated_other": "前 {{shown}} 个，共 {{count}} 个文件。"
       },
-      "useInFlow": "在流程中使用"
+      "useInFlow": "在流程中使用",
+      "tabs": {
+        "explore": "浏览",
+        "tables": "表"
+      }
     },
     "rows": {
       "empty": "无数据行。",
@@ -601,17 +610,19 @@
       "latestVersion": "最新版本",
       "latestDetail": "{{count}} 个条目，{{time}}",
       "allVersions": "所有版本",
-      "ownersHelpExported": "对这些数据负责的人：他们会收到结构变化和检查失败的通知。默认是导出它的流程的所有者；它的负责人、该流程的所有者和协作编辑者以及管理员可以修改负责人、标签和检查。"
+      "ownersHelpExported": "对这些数据负责的人：他们会收到结构变化和检查失败的通知。默认是导出它的流程的所有者；它的负责人、该流程的所有者和协作编辑者以及管理员可以修改负责人、标签和检查。",
+      "fromDatabase": "来自数据库注释：写一条描述即可在此替换它。"
     },
     "tabs": {
       "overview": "概览",
       "schema": "结构",
       "quality": "质量",
       "versions": "版本",
-      "usedBy": "使用者"
+      "usedBy": "使用者",
+      "search": "搜索"
     },
     "schema": {
-      "none": "尚无结构：在已发布的运行读取或写入此表或导出数据集后记录（仅限行数据：表、JSON、JSON Lines、CSV、Parquet）。",
+      "none": "尚无结构：在已发布的运行读取或写入此表或导出数据集后记录（仅限行数据：表、JSON、JSON Lines、CSV、Parquet），或在扫描其数据源后记录。",
       "intro": "根据 {{rows}} 行样本得到的字段，最近一次见于 {{time}}。空值：字段为空的行所占比例；出现：含有该字段的行所占比例。",
       "searchFields": "搜索字段…",
       "noFields": "没有字段。",
@@ -622,7 +633,8 @@
         "present": "出现",
         "change": "变化",
         "when": "时间",
-        "what": "变化内容"
+        "what": "变化内容",
+        "description": "描述"
       },
       "change": {
         "added": "新增",
@@ -637,7 +649,13 @@
       "changed": "类型改变：{{fields}}。",
       "compare": "比较",
       "compareTitle": "比较两个结构",
-      "fieldCount_other": "{{count}} 个字段"
+      "fieldCount_other": "{{count}} 个字段",
+      "fromDatabase": "（数据库注释）",
+      "editColumn": "描述列 {{name}}",
+      "databaseComment": "数据库注释：{{comment}}",
+      "tagsOwners": "只有其负责人（或管理员）可以更改标签。",
+      "scanned": "{{source}} 的扫描在 {{time}} 看到的列。",
+      "describeHelp": "写下列的含义：搜索可据此找到数据集。在有人写下之前，显示数据库注释。扫描从不更改人们写下的内容。"
     },
     "quality": {
       "intro": "每当有运行写入此数据集时（无论是已发布版本的运行还是工作副本的测试运行），都会执行此数据集的质量检查，以及写入它的步骤的检查。严重级别为\"错误\"的检查失败会使该运行失败。只有已发布版本的运行会计入其质量历史，并在失败时通知其负责人。你也可以立即检查数据集的当前状态，或按计划检查。",
@@ -693,7 +711,12 @@
       "useSuggestion_other": "使用 {{count}} 小时"
     },
     "noVersion": "尚无版本",
-    "producedBy": "来自 {{flow}} · {{step}}"
+    "producedBy": "来自 {{flow}} · {{step}}",
+    "gone": {
+      "label": "已消失",
+      "help": "上次扫描其数据源时已找不到此表。这里写下的内容都会保留；表恢复后，标记会消失。",
+      "since": "自 {{time}} 起消失。"
+    }
   },
   "lineage": {
     "title": "血缘",
@@ -878,7 +901,58 @@
   },
   "searchPage": {
     "title": "搜索",
-    "coming": "对数据集元数据和内容的搜索即将推出。"
+    "intro": "查找数据集及其列、流程、算子、检查规则和文档页面。输入的每个词都必须出现；最后一个词可以只输入开头。",
+    "placeholder": "搜索名称、列、描述、标签、负责人…",
+    "tabs": {
+      "datasets": "数据集",
+      "contents": "内容",
+      "other": "其他"
+    },
+    "engine": {
+      "not_configured": "简单搜索：未设置搜索节点，搜索在数据库上进行。名称不会被拆分成词。",
+      "unavailable": "简单搜索：搜索节点暂时没有响应，搜索暂时在数据库上进行。",
+      "building": "简单搜索：搜索节点仍在填充索引。完成后会自动切换为完整搜索。"
+    },
+    "found_other": "“{{q}}”找到 {{count}} 个数据集",
+    "all_other": "{{count}} 个数据集",
+    "nothing": "未找到与“{{q}}”相关的结果。",
+    "nothingAtAll": "这里还没有内容。",
+    "clearFilters": "清除筛选",
+    "tips": "提示：减少词数、检查拼写，或试试列名。标签带不带 # 都可以。",
+    "showMore": "显示更多（还有 {{count}} 个）",
+    "types": {
+      "flow": "流程",
+      "operator": "算子",
+      "check_rule": "检查规则",
+      "doc": "文档页面"
+    },
+    "moreOther_other": "还有 {{count}} 个。",
+    "openList": "打开列表",
+    "facets": {
+      "kind": "类型",
+      "source": "数据源",
+      "tag": "标签",
+      "owner": "负责人",
+      "quality": "质量"
+    },
+    "noChecks": "无检查",
+    "fewer": "收起",
+    "more": "还有 {{count}} 个…",
+    "in": "位于 {{source}}",
+    "matchedColumn": "匹配的列",
+    "owners": "负责人：{{names}}",
+    "writtenBy": "写入的流程",
+    "readBy": "读取的流程",
+    "notPublished": "未发布",
+    "draft": "草稿",
+    "notRegistered": {
+      "title": "在数据源中，尚未登记",
+      "help": "扫描发现但还不是数据集的表和文件夹。添加后即可描述它、拥有它或检查其质量。",
+      "columns_other": "{{count}} 列",
+      "rows_other": "{{n}} 行（估计）",
+      "files_other": "{{n}} 个文件",
+      "open": "在其数据源中打开"
+    }
   },
   "quality": {
     "title": "检查",
@@ -939,5 +1013,260 @@
       "freshness": "新鲜度"
     },
     "help": "严重级别为“错误”的检查失败会使写入数据的运行失败；警告只会被报告。步骤检查在流程编辑器中修改（步骤 → 检查），数据集检查在数据集的“质量”标签页修改，新鲜度在其“概览”标签页修改。"
+  },
+  "scan": {
+    "notScanned": "这类数据源没有可发现的表：不会扫描。",
+    "intro": "上次扫描在此发现的内容及其列或字段：表和视图、集合（MongoDB 和向量数据库）、湖仓表（Delta、Iceberg），以及图数据库中的节点标签和关系类型。这里发现的内容还不是数据集。想要描述它、拥有它或检查其质量时，再添加它。",
+    "introFolders": "上次扫描在此发现的内容：文件夹及其文件，以及其中 CSV、JSON Lines 或 Parquet 文件的列。这里发现的文件夹还不是数据集：想要描述它、拥有它或检查其质量时，再添加它。",
+    "scanNow": "立即扫描",
+    "scanning": "正在扫描…",
+    "running": "扫描中",
+    "since": "自 {{time}}（{{who}}）",
+    "done": "已扫描",
+    "failed": "扫描失败",
+    "lastAt": "{{time}}，用时 {{took}}（{{who}}）",
+    "counts": "发现 {{found}} 个，{{columns}} 列，新增 {{added}} 个，移除 {{removed}} 个",
+    "kindCount": {
+      "table_other": "{{count}} 个表",
+      "view_other": "{{count}} 个视图",
+      "collection_other": "{{count}} 个集合",
+      "folder_other": "{{count}} 个文件夹",
+      "node_other": "{{count}} 个节点标签",
+      "relationship_other": "{{count}} 个关系类型"
+    },
+    "goneCount_other": "{{count}} 个数据集已消失",
+    "truncated": "扫描达到上限后停止：可能缺少部分表",
+    "warnings_other": "{{count}} 个问题",
+    "next": "下次扫描 {{time}}",
+    "scheduleOff": "没有定时扫描",
+    "neverShort": "尚未扫描",
+    "never": "尚未扫描。请立即扫描，或等待定时扫描。",
+    "empty": "上次扫描什么也没发现（或匹配规则排除了全部）。",
+    "search": "搜索名称、注释、列…",
+    "commentCount_other": "{{count}} 条注释",
+    "isDataset": "数据集",
+    "notRegistered": "未登记",
+    "trigger": {
+      "manual": "立即扫描",
+      "save": "保存后",
+      "schedule": "定时",
+      "settings": "设置"
+    },
+    "objects": {
+      "table": "表",
+      "view": "视图",
+      "collection": "集合",
+      "folder": "文件夹",
+      "node": "节点标签",
+      "relationship": "关系类型"
+    },
+    "columns": {
+      "name": "名称",
+      "folder": "文件夹",
+      "schema": "模式",
+      "columns": "列",
+      "rows": "行数（估计）",
+      "files": "文件",
+      "size": "大小",
+      "dataset": "数据集"
+    },
+    "settings": {
+      "title": "扫描设置",
+      "schedule": "计划",
+      "enabled": "按计划扫描",
+      "include": "仅包括",
+      "exclude": "排除",
+      "everything": "全部",
+      "nothing": "无",
+      "depth": "文件夹层级",
+      "change": "更改",
+      "help": "扫描只读取名称、列、类型、键、注释和估计大小，从不读取行。保存数据源时、按计划以及点击“立即扫描”时运行。系统表总是被排除。",
+      "helpFolders": "扫描会列出文件夹和文件，并在每个文件夹中读取一个样本文件的列（Parquet：文件尾；CSV 和 JSON Lines：前 64 KB）。扫描在 5,000 个文件夹或 15 分钟后停止。运行文件夹、备份和隐藏文件夹总是被排除。",
+      "includeHelp": "每行一个规则，例如 public.* 或 sales_*。留空：全部。* 匹配任意字符，? 匹配一个字符。",
+      "excludeHelp": "每行一个规则，例如 tmp_*。被排除的表会从此列表和搜索中消失。",
+      "depthHelp": "多少层文件夹成为发现的文件夹（1 到 5）。更深的文件夹计入其上级。",
+      "removed_other": "现在排除了 {{count}} 个发现的表。",
+      "platform": "平台计划（管理 → 设置 → 搜索）：",
+      "own": "使用自己的计划（代替平台计划）"
+    },
+    "add": {
+      "title": "添加为数据集",
+      "button": "添加为数据集",
+      "describe": "写描述",
+      "describeHelp": "保存后它即成为数据集，您是其第一位负责人。",
+      "help": "添加它（或写下第一条描述）会使其成为数据集，您是其第一位负责人。读写它的流程也会使其成为数据集。",
+      "notAllowed": "只有允许使用此数据源的人才能添加它。"
+    },
+    "detail": {
+      "id": "添加后的数据集 ID",
+      "schema": "模式 {{schema}}",
+      "comment": "数据库注释",
+      "estimate": "来自数据库的估计",
+      "files_other": "{{folders}} 个文件夹中的 {{count}} 个文件",
+      "partial": "（至少：并非所有文件夹都已列出）",
+      "sample": "样本",
+      "sampleHelp": "从此文件读取的列",
+      "sampledDocs_other": "字段由 {{count}} 个文档推断",
+      "scanned": "扫描时间",
+      "firstSeen": "首次发现 {{time}}",
+      "columnsTitle_other": "{{count}} 列",
+      "noColumns": "列未知。",
+      "pk": "键",
+      "unique": "唯一",
+      "notNull": "非空",
+      "fk": "→ {{target}}",
+      "indexes": "索引",
+      "keyKind": {
+        "partition": "分区键",
+        "clustering": "聚簇键",
+        "sort": "排序键"
+      },
+      "partition": "分区列",
+      "vector": "向量",
+      "indexed": "已索引",
+      "static": "静态"
+    }
+  },
+  "content": {
+    "title": "可搜索内容",
+    "on": "开",
+    "offLabel": "关",
+    "intro": "让此数据集的行和文本可以在这里以及搜索页面（“内容”标签）中被搜索。IDCP 会保持索引最新：流程写入数据集之后，以及每小时检查一次外部更改。",
+    "turnOn": "开启…",
+    "turnOff": "关闭",
+    "change": "列和语言…",
+    "reindex": "重新索引",
+    "notConfigured": "内容搜索不可用：未设置搜索服务器（管理 → 设置 → 搜索）。",
+    "askOwner": "其所有者（或管理员）可以开启。",
+    "notAllowed": "你不能搜索此数据集的内容：只有可以使用其数据源的人才可以。",
+    "off": {
+      "title": "关闭内容搜索",
+      "message": "关闭 {{name}} 的内容搜索？其搜索索引将被删除。",
+      "confirm": "关闭"
+    },
+    "index": {
+      "title": "搜索索引",
+      "state": "状态",
+      "last": "上次索引",
+      "never": "尚未",
+      "docs": "文档",
+      "limit": "最多 {{size}}",
+      "skipped_other": "跳过了 {{count}} 个文件",
+      "language": "语言",
+      "languageAuto": "按每行或每段检测",
+      "languageSet": "设为 {{lang}}",
+      "columns": "列",
+      "columnsAuto": "自动选择",
+      "current": "保持最新",
+      "changesOnly": "只索引更改的行（按 {{column}}）",
+      "everything": "每次重新索引全部（没有“更新时间”列）",
+      "latestVersion": "最新版本",
+      "files": "更改的文件会重新索引",
+      "runs": "索引运行"
+    },
+    "states": {
+      "ready": "就绪",
+      "building": "正在索引",
+      "indexing": "索引中",
+      "queued": "等待中",
+      "failed": "失败"
+    },
+    "jobs": {
+      "queued": "等待中",
+      "starting": "启动中",
+      "running": "运行中",
+      "finishing": "收尾中",
+      "done": "完成",
+      "failed": "失败",
+      "cancelled": "已取消",
+      "stats": "{{docs}} 个文档（{{rows}} 行，{{passages}} 段）"
+    },
+    "reasons": {
+      "enabled": "开启",
+      "settings": "设置已更改",
+      "run": "运行之后",
+      "check": "外部更改",
+      "manual": "手动",
+      "server": "新的搜索服务器"
+    },
+    "modes": {
+      "full": "全部",
+      "changes": "仅更改",
+      "auto": "尽量仅更改"
+    },
+    "setup": {
+      "titleOn": "让 {{name}} 可搜索",
+      "titleChange": "{{name}} 的内容搜索",
+      "estimating": "正在查看数据…",
+      "rows": "行",
+      "files": "文件",
+      "filesLine": "{{count}} 个文件，{{size}}（{{table}} 个表，{{text}} 个文本，{{pdf}} 个 PDF，{{other}} 个其他：其他文件会被跳过）",
+      "size": "索引",
+      "sizeLine": "约 {{docs}} 个文档，{{size}}",
+      "overLimit": "超过 {{size}} 的上限：索引会在那里停止。请少选一些列，或询问管理员。",
+      "time": "首次索引",
+      "timeLine": "约 {{minutes}} 分钟",
+      "estimateHelp": "根据样本的估计。索引在后台于 Ray 上运行，CPU 有限。",
+      "columns": "列",
+      "columnsHelp": "文本列变为可搜索；数字和日期可以按范围筛选。标记为个人数据的列以及名称像密码或密钥的列默认不包括，除非你选择它们。",
+      "column": "列",
+      "type": "类型",
+      "long": "长文本：切成段落",
+      "personal": "个人数据",
+      "secret": "看起来像密钥",
+      "automatic": "恢复自动选择",
+      "language": "语言",
+      "languageHelp": "自动：按每行或每段检测。如果所有文本都是同一种语言，请选择该语言。",
+      "auto": "自动",
+      "updated": "“更新时间”列",
+      "noUpdated": "无：每次索引全部",
+      "updatedHelp": "有它（以及主键）时，只重新索引更改的行。",
+      "confirmOn": "开启",
+      "confirmChange": "保存并重新索引"
+    },
+    "search": {
+      "title": "在此数据集中搜索",
+      "placeholder": "要查找的词…",
+      "column": "列",
+      "anyColumn": "任意",
+      "from": "从",
+      "to": "到",
+      "found_other": "{{count}} 条结果",
+      "more": "显示更多（{{count}}）",
+      "building": "正在索引：首次索引完成后即可搜索。",
+      "notConfigured": "内容搜索不可用：未设置搜索服务器。",
+      "unavailable": "内容搜索不可用：搜索服务器没有响应。请稍后再试。"
+    },
+    "hit": {
+      "row": "行",
+      "passage": "段落",
+      "inColumn": "{{column}}，第 {{part}} 段",
+      "page": "第 {{page}} 页",
+      "openRow": "打开行"
+    },
+    "row": {
+      "title": "{{name}} 的一行",
+      "cut": "（仅前面的字符）"
+    },
+    "types": {
+      "text": "文本",
+      "integer": "整数",
+      "number": "数字",
+      "date": "日期",
+      "boolean": "是/否",
+      "other": "不可搜索"
+    },
+    "contents": {
+      "in": "搜索范围",
+      "all": "全部（{{count}}）",
+      "none": "你可以搜索的数据集中还没有可搜索的内容。",
+      "howTo": "所有者在数据集的“搜索”标签中开启。",
+      "leftOut": "未包括：{{names}}。",
+      "why": {
+        "no_column": "没有该列",
+        "building": "正在索引",
+        "not_allowed": "无权限"
+      }
+    }
   }
 }

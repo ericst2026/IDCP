@@ -5,6 +5,7 @@ import { playAlarm } from '../sound.js';
 import { dialog, IconButton, MultiPick, useAsync } from '../components.jsx';
 import { DataTable } from '../DataTable.jsx';
 import { ImportCard } from './Transfer.jsx';
+import { SearchSettings } from './AdminSearchSettings.jsx';
 import { currentLanguage, i18next, LANGUAGES } from '../i18n.js';
 import { useAuth } from '../auth.jsx';
 import { hereOffset, offsetLabel, UTC_OFFSETS } from '../tz.js';
@@ -13,7 +14,7 @@ import { BrandLogo, FEATURES, LineIcon, TILE_ICONS } from '../Brand.jsx';
 const HERE = hereOffset(); // this computer's UTC offset, e.g. "+09:00"
 
 // tab keys; their labels: admin:settings.tabs.*
-const TABS = ['general', 'runs', 'notify', 'accounts', 'backup', 'cleanup', 'signin'];
+const TABS = ['general', 'runs', 'notify', 'accounts', 'backup', 'cleanup', 'search', 'signin'];
 
 const LOGO_MAX = 256 * 1024;
 // texts an admin writes per language: {en, zh, fr} (a plain string, from older settings, is English)
@@ -146,7 +147,7 @@ export default function AdminSettings() {
   useEffect(() => {
     if (!data.data) return;
     setS(structuredClone(data.data.settings));
-    setNext({ backup: data.data.next_backup, cleanup: data.data.next_cleanup });
+    setNext({ backup: data.data.next_backup, cleanup: data.data.next_cleanup, scan: data.data.next_scan });
   }, [data.data]);
   if (!s) return <p className="muted">{data.error?.message || t('common:loading')}</p>;
   const backends = (storage.data || []).map((b) => b.name);
@@ -158,7 +159,7 @@ export default function AdminSettings() {
     try {
       const r = await api('/admin/settings', { method: 'PUT', body: s });
       setS(structuredClone(r.settings));
-      setNext({ backup: r.next_backup, cleanup: r.next_cleanup });
+      setNext({ backup: r.next_backup, cleanup: r.next_cleanup, scan: r.next_scan });
       setMsg(t('settings.saved', { time: fmtClock(new Date()) }));
       refresh(); // e.g. the data catalog switch shows or hides the sidebar group
       reloadOptions(); // the logo, names and browser tab title
@@ -324,6 +325,8 @@ export default function AdminSettings() {
             <Cleanup state={data.data.cleanup_state} />
           </>
         )}
+
+        {tab === 'search' && <SearchSettings s={s} defaults={data.data.defaults} set={set} setIn={setIn} next={next} timezone={s.timezone} />}
 
         {tab === 'signin' && (
           <>

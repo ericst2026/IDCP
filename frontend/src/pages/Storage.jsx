@@ -1,11 +1,12 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, downloadUri, enc, fmtBytes, fmtTime, uploadFile } from '../api.js';
 import { useAuth } from '../auth.jsx';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Trans, useTranslation } from 'react-i18next';
 import { Badge, CloseButton, dialog, IconButton, Modal, useAsync } from '../components.jsx';
 import { DataTable } from '../DataTable.jsx';
 import { AddToCatalog } from './Datasets.jsx';
+import FoundTables from '../FoundTables.jsx';
 
 const MASK = '••••';
 // labels and hints: storage.kinds.<kind>.label / .hint in the "data" translations
@@ -144,6 +145,9 @@ export default function Storage() {
   const [health, setHealth] = useState({});
   const [browse, setBrowse] = useState(null);
   const [selected, setSelected] = useState(null); // backend shown in the detail panel
+  // a link to a backend's found folders (search results): ?backend=<name>&tab=tables&find=<folder>
+  const [params] = useSearchParams();
+  useEffect(() => { if (params.get('backend')) setSelected(params.get('backend')); }, [params]);
 
   const [downloading, setDownloading] = useState(null);
   const [browseError, setBrowseError] = useState('');
@@ -258,7 +262,8 @@ export default function Storage() {
         </tbody>
       </table>
 
-      {selected && <BackendDetails key={selected} name={selected} onClose={() => setSelected(null)} onBrowse={openBrowse} />}
+      {selected && <BackendDetails key={selected} name={selected} onClose={() => setSelected(null)} onBrowse={openBrowse}
+        find={params.get('backend') === selected ? params.get('find') || '' : ''} tablesFirst={params.get('backend') === selected && params.get('tab') === 'tables'} />}
 
       {pickKind && (
         <Modal narrow title={t('storage.pickKind.title')} onClose={() => setPickKind(false)}>
@@ -420,8 +425,10 @@ const flowUsageColumns = (t) => [
 ];
 
 /** One backend in detail: settings, role, disk space, run files on it, and (on demand) everything stored on it. */
-function BackendDetails({ name, onClose, onBrowse }) {
+function BackendDetails({ name, onClose, onBrowse, find = '', tablesFirst = false }) {
   const { t } = useTranslation('data');
+  const tablesRef = useRef(null);
+  useEffect(() => { if (tablesFirst) setTimeout(() => tablesRef.current?.scrollIntoView({ behavior: 'smooth' }), 300); }, [tablesFirst]);
   const { can } = useAuth();
   const d = useAsync(() => api(`/storage/${enc(name)}/details`), [name]);
   const [all, setAll] = useState(null); // whole-backend measurement made here (else the stored background one)
@@ -517,6 +524,9 @@ function BackendDetails({ name, onClose, onBrowse }) {
           )}
         </div>
       </div>
+      {/* what the last scan found: folders with their files and columns (FoundTables.jsx) */}
+      <h3 ref={tablesRef}>{t('storage.details.tables.title')}</h3>
+      <FoundTables type="storage" name={b.name} find={find} />
     </div>
   );
 }

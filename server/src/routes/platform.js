@@ -19,16 +19,18 @@ import { datasourceDownload, datasourceUpload } from '../services/python.js';
 import { makeUri, redact, Storage } from '../services/storage.js';
 import { checkBackend, latencyHistory, measureBackend } from '../services/storageMonitor.js';
 import { inUse, usageOf } from './flows.js';
+import { forgetSource, scanAfterSave } from '../services/scan.js';
 
 const r = Router();
 
 // ---------------------------------------------------------------- dashboard & cluster
 r.get('/dashboard', async (req, res) => {
-  const byStatus = Object.fromEntries((await col('runs').aggregate([{ $group: { _id: '$status', n: { $sum: 1 } } }]).toArray()).map((x) => [x._id, x.n]));
-  const recent = await col('runs').find({}, { projection: { lock: 0 } }).sort({ created_at: -1 }).limit(10).toArray();
+  // the hidden system flows' runs (content search indexing) are not counted here: the datasets' pages show them
+  const byStatus = Object.fromEntries((await col('runs').aggregate([{ $match: { system: { $ne: true } } }, { $group: { _id: '$status', n: { $sum: 1 } } }]).toArray()).map((x) => [x._id, x.n]));
+  const recent = await col('runs').find({ system: { $ne: true } }, { projection: { lock: 0 } }).sort({ created_at: -1 }).limit(10).toArray();
   for (const run of recent) run.summary ||= await summary(run._id);
   res.json({
-    flows: await col('flows').countDocuments({ deleted: { $ne: true } }),
+    flows: await col('flows').countDocuments({ deleted: { $ne: true }, system: { $ne: true } }),
     operators: await col('operators').countDocuments({ deleted: { $ne: true } }),
     assets: await col('assets').countDocuments({ deleted: { $ne: true } }),
     datasets: await col('datasets').countDocuments({}),
@@ -67,6 +69,7 @@ r.post('/storage', requireRole('admin'), async (req, res) => {
   if (await StorageBackend.exists({ name: doc.name })) throw new HttpError(409, `a storage backend named "${doc.name}" already exists`);
   await StorageBackend.collection.insertOne({ ...sealStorage(doc), created_at: new Date() });
   await audit(req.user.email, 'storage.create', doc.name);
+  await scanAfterSave('storage', doc.name, req.user.email);
   res.json(redact(doc));
 });
 
@@ -77,6 +80,7 @@ r.put('/storage/:name', requireRole('admin'), async (req, res) => {
   if (doc.s3 && ['', '••••'].includes(doc.s3.secret_key)) doc.s3.secret_key = old.s3?.secret_key || '';
   await StorageBackend.collection.updateOne({ name: req.params.name }, { $set: sealStorage(doc) });
   await audit(req.user.email, 'storage.update', req.params.name);
+  await scanAfterSave('storage', req.params.name, req.user.email);
   res.json(redact(await StorageBackend.findOne({ name: req.params.name }).lean()));
 });
 
@@ -96,7 +100,7 @@ const defaultWorkStorage = async () => (await platformSettings()).default_work_s
 async function backendFlows(name) {
   const workFlows = [];
   const stepFlows = [];
-  for (const f of await Flow.find({ deleted: { $ne: true } }, { name: 1, latest_version: 1, 'draft.spec': 1 }).sort({ name: 1 }).lean()) {
+  for (const f of await Flow.find({ deleted: { $ne: true }, system: { $ne: true } }, { name: 1, latest_version: 1, 'draft.spec': 1 }).sort({ name: 1 }).lean()) {
     const latest = f.latest_version ? await FlowVersion.findOne({ flow_id: f._id, version: f.latest_version }).select('spec').lean() : null;
     const specs = [latest?.spec, f.draft?.spec].filter(Boolean);
     if (specs.some((sp) => sp.execution?.storage === name)) workFlows.push({ flow_id: f._id, flow_name: f.name });
@@ -117,6 +121,7 @@ r.delete('/storage/:name', requireRole('admin'), async (req, res) => {
   if (workFlows.length) throw new HttpError(409, `flows write their runs to "${name}" (work storage): ${workFlows.map((f) => f.flow_name).join(', ')}. Change their work storage first`);
   if (stepFlows.length) throw new HttpError(409, `steps of flows read or write "${name}": ${stepFlows.map((f) => `${f.flow_name} (${f.steps.join(', ')})`).join('; ')}. Change those steps first`);
   await StorageBackend.deleteOne({ name });
+  await forgetSource('storage', name);
   await audit(req.user.email, 'storage.delete', req.params.name);
   res.json({ ok: true });
 });
@@ -342,6 +347,7 @@ r.post('/datasources', requireRole('admin'), async (req, res) => {
   if (await DataSource.exists({ name: doc.name })) throw new HttpError(409, `a data source named "${doc.name}" already exists`);
   await DataSource.collection.insertOne({ ...sealDatasource(doc), created_at: new Date() });
   await audit(req.user.email, 'datasource.create', doc.name);
+  await scanAfterSave('datasource', doc.name, req.user.email); // in the background: its tables show in a while
   res.json(redactDatasource(doc));
 });
 
@@ -351,6 +357,7 @@ r.put('/datasources/:name', requireRole('admin'), async (req, res) => {
   const doc = await dsDoc({ ...req.body, name: req.params.name }, old);
   await DataSource.collection.updateOne({ name: req.params.name }, { $set: sealDatasource(doc) });
   await audit(req.user.email, 'datasource.update', req.params.name);
+  await scanAfterSave('datasource', req.params.name, req.user.email);
   res.json(redactDatasource(await DataSource.findOne({ name: req.params.name }).lean()));
 });
 
@@ -358,6 +365,7 @@ r.delete('/datasources/:name', requireRole('admin'), async (req, res) => {
   const users = await usageOf({ datasource: req.params.name });
   if (users.length) throw inUse(`data source "${req.params.name}"`, users);
   await DataSource.deleteOne({ name: req.params.name });
+  await forgetSource('datasource', req.params.name);
   await audit(req.user.email, 'datasource.delete', req.params.name);
   res.json({ ok: true });
 });
