@@ -260,3 +260,27 @@ def test_content_operators(backends):
     res = _one(backends, st, "unzip_files", {"include": ["**/*.txt", "**/*.md"]}, arc, key="bundle", shape="split")
     assert [c["key"] for c in res["children"]] == ["bundle/docs/one", "bundle/docs/two"]
     assert st.read_text(res["children"][1]["uri"]) == "2"
+
+
+def test_split_parquet(backends, tmp_path):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    st = Storage(backends)
+    table = pa.table({"id": list(range(10_000)), "text": [f"row {i} " * 5 for i in range(10_000)]})
+    local = tmp_path / "big.parquet"
+    pq.write_table(table, local, row_group_size=10_000)  # one row group: split by rows, not by row groups
+    src = make_uri("cold", "in/big.parquet")
+    st.write_file_atomic(src, str(local))
+    res = _one(backends, st, "split_parquet", {"rows_per_piece": 3000}, src, shape="split")
+    kids = res["children"]
+    assert [c["key"] for c in kids] == ["t/00000", "t/00001", "t/00002", "t/00003"]
+    assert [c["meta"]["rows"] for c in kids] == [3000, 3000, 3000, 1000]
+    back = pa.concat_tables(pq.read_table(io.BytesIO(st.read_bytes(c["uri"]))) for c in kids)
+    assert back.schema.equals(table.schema) and back.column("id").to_pylist() == list(range(10_000))
+    # by size: a target larger than the file passes it on as it is (no copy)
+    res = _one(backends, st, "split_parquet", {"target_mb": 1024}, src, shape="split")
+    assert [(c["key"], c["uri"], c["meta"]["copied"]) for c in res["children"]] == [("t", src, False)]
+    # by size: a tiny target gives several pieces
+    res = _one(backends, st, "split_parquet", {"target_mb": 1, "rows_per_piece": 0}, src, shape="split")
+    assert sum(c["meta"]["rows"] for c in res["children"]) == 10_000

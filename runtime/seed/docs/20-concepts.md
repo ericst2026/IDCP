@@ -58,7 +58,7 @@ Every operator has a **shape**: the rule for how many items go in and come out. 
 |---|---|---|
 | **source** | nothing → many items | `list_files`, `datasource_read` |
 | **map** | 1 item → 1 output | `filter_records`, `clean_text` |
-| **split** | 1 item → many child items | `split_records` (a table into chunks), `unzip_files` |
+| **split** | 1 item → many child items | `split_records` (a table into chunks), `split_parquet` (big Parquet files into pieces), `unzip_files` |
 | **merge** | the children of one parent → 1 output | `merge_text` (chunks back into a document) |
 | **aggregate** | all items (or one group) → 1 output | `aggregate_records`, `combine_records` |
 | **sink** | 1 item → written outside the run | `datasource_write`, `publish_files` |

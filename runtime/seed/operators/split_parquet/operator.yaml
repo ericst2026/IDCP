@@ -1,0 +1,11 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: split_parquet
+version: 1.0.0
+description: "Split large Parquet files into smaller Parquet files (about N MB each), so later steps share the work across the cluster."
+requirements: []
+changelog: Initial version (seed)
+operators:
+  - name: split_parquet
+    entry: split_parquet.ops:SplitParquet
+    description: "Split large Parquet files into smaller Parquet files (about N MB each), so later steps share the work across the cluster."
+official: true
