@@ -1,0 +1,46 @@
+name: example-files-to-hot
+description: "Source and sink with files in IDCP storage: list_files lists the sample PDFs in cold:/scans, file_info describes each one, publish_files copies the descriptions to hot:/examples/pdf-info/<run id>/ (one JSON per PDF, same folder structure)."
+sensor:
+  enabled: false
+  asset: ""
+schedule:
+  enabled: false
+  cron: ""
+param_presets: []
+spec:
+  params: {}
+  steps:
+    pdfs:
+      operator: list_files
+      inputs: []
+      params:
+        backend: cold
+        prefix: scans
+        include:
+          - "**/*.pdf"
+    info:
+      operator: file_info
+      inputs:
+        - pdfs
+      params: {}
+    publish:
+      operator: publish_files
+      inputs:
+        - info
+      params:
+        backend: hot
+        path: examples/pdf-info
+  exports: []
+  execution:
+    cluster: default
+    pool: shared
+layout:
+  pdfs:
+    x: 300
+    y: 40
+  info:
+    x: 300
+    y: 180
+  publish:
+    x: 300
+    y: 320

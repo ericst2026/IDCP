@@ -1,0 +1,981 @@
+{
+  "runs": {
+    "title": "Exécutions",
+    "intro": "Chaque exécution de chaque flux, la plus récente en premier. Ouvrez-en une pour la suivre en direct, voir ses éléments, journaux et contrôles, ou la reprendre et la relancer.",
+    "columns": {
+      "run": "Exécution",
+      "flow": "Flux",
+      "status": "Statut",
+      "trigger": "Déclencheur",
+      "items": "Éléments",
+      "startedBy": "Lancée par",
+      "created": "Créée",
+      "duration": "Durée",
+      "files": "Fichiers"
+    },
+    "filters": {
+      "status": "Statut",
+      "flow": "Flux",
+      "trigger": "Déclencheur"
+    },
+    "bulk": {
+      "pause": "Suspendre",
+      "cancel": "Annuler"
+    },
+    "stuck": "bloquée",
+    "fromStep": " · à partir de {{step}}",
+    "sample": " · échantillon {{n}}",
+    "filesDeleted": "supprimés",
+    "search": "Rechercher un ID d'exécution ou un nom de flux…",
+    "empty": "Aucune exécution pour l'instant."
+  },
+  "runDetail": {
+    "loading": "Chargement…",
+    "title": "Exécution {{id}}",
+    "header": {
+      "workingCopy": "copie de travail",
+      "recomputeFrom": " · recalcul à partir de {{step}}",
+      "sampleOf": " · échantillon de {{n}}",
+      "storage_one": " · {{size}} dans {{count}} fichier",
+      "storage_other": " · {{size}} dans {{count}} fichiers"
+    },
+    "actions": {
+      "pause": "Suspendre",
+      "resume": "Reprendre",
+      "retryFailed": "Relancer les éléments en échec",
+      "cancel": "Annuler"
+    },
+    "deleteFiles": {
+      "label": "Supprimer les fichiers",
+      "tip": "Supprimer les fichiers de cette exécution pour libérer de l'espace (son historique est conservé)",
+      "title": "Supprimer les fichiers d'exécution",
+      "confirm": "Supprimer les fichiers",
+      "sizeNote_one": " ({{size}}, {{count}} fichier)",
+      "sizeNote_other": " ({{size}}, {{count}} fichiers)",
+      "message": "Supprimer les fichiers de l'exécution {{id}}{{size}}?\n\nConservés: son historique, sa liste d'éléments, sa lignée et ses journaux. Supprimés: ses sorties (les téléchargements et aperçus ne fonctionnent plus). Le cache les oublie, la prochaine exécution recalcule donc ces étapes.\n\nRefusé si cette exécution a publié la dernière version d'un jeu de données exporté.",
+      "doneTitle": "Fichiers supprimés",
+      "done_one": "{{size}} libérés ({{count}} fichier).",
+      "done_other": "{{size}} libérés ({{count}} fichiers).",
+      "doneOtherRuns_one": " {{count}} élément d'exécutions ultérieures les avait réutilisés et est marqué comme supprimé.",
+      "doneOtherRuns_other": " {{count}} éléments d'exécutions ultérieures les avaient réutilisés et sont marqués comme supprimés.",
+      "failedTitle": "Non supprimé"
+    },
+    "cancel": {
+      "title": "Annuler l'exécution",
+      "message": "Annuler cette exécution? Les éléments terminés sont conservés; rien de nouveau ne démarre.",
+      "confirm": "Annuler l'exécution"
+    },
+    "banners": {
+      "draft": "Cette exécution a utilisé la copie de travail enregistrée le {{time}}. Son graphe et son code ci-dessous sont exactement ce qui a été exécuté, même après des modifications ultérieures.",
+      "oldVersion": "Cette exécution a utilisé la version {{version}} du flux; la version actuelle est la {{current}}. Son graphe et son code ci-dessous sont exactement ce qui a été exécuté.",
+      "superseded": "Remplacée par <link>{{id}}</link>.",
+      "filesDeleted_one": "Fichiers supprimés le {{time}} par {{user}}: {{size}} libérés ({{count}} fichier). L'historique, la liste d'éléments, la lignée et les journaux sont conservés; ses sorties ne peuvent plus être téléchargées ni prévisualisées.",
+      "filesDeleted_other": "Fichiers supprimés le {{time}} par {{user}}: {{size}} libérés ({{count}} fichiers). L'historique, la liste d'éléments, la lignée et les journaux sont conservés; ses sorties ne peuvent plus être téléchargées ni prévisualisées."
+    },
+    "meta": {
+      "created": "créée le {{time}}",
+      "startedBy": "par {{user}}",
+      "duration": "· durée {{duration}}"
+    },
+    "rerun": {
+      "title": "Relancer",
+      "latest": "avec la dernière version publiée",
+      "workingCopy": "avec la copie de travail",
+      "asItWas": "à l'identique",
+      "asItWasVersion": "à l'identique (v{{version}})",
+      "fromStep": "recalculer à partir de l'étape…",
+      "runFrom": "Exécuter à partir de",
+      "continue": "continuer sur la dernière version",
+      "continueTip": "Nouvelle exécution sur la dernière version, qui réutilise tout ce que cette exécution a terminé"
+    },
+    "tabs": {
+      "items": "Éléments",
+      "logs": "Journaux",
+      "lock": "Versions utilisées"
+    },
+    "items": {
+      "search": "Rechercher une clé d'élément…",
+      "empty": "Aucun élément pour l'instant.",
+      "columns": {
+        "step": "Étape",
+        "key": "Clé",
+        "status": "Statut",
+        "fields": "Champs",
+        "tries": "Tentatives"
+      },
+      "filters": {
+        "step": "Étape",
+        "status": "Statut"
+      }
+    },
+    "logs": {
+      "search": "Rechercher des messages…",
+      "empty": "Aucune entrée de journal.",
+      "columns": {
+        "time": "Heure",
+        "step": "Étape",
+        "level": "Niveau",
+        "message": "Message"
+      },
+      "filters": {
+        "level": "Niveau",
+        "step": "Étape"
+      }
+    },
+    "lock": {
+      "intro": "Tout ce que cette exécution a utilisé est figé, l'historique reste donc exact après la modification des flux et des opérateurs.",
+      "columns": {
+        "step": "Étape",
+        "logic": "Logique d'étape",
+        "signature": "Signature",
+        "execution": "Exécution"
+      },
+      "noCache": " · sans cache",
+      "batch": " · lot {{n}}",
+      "footer": "runtime {{runtime}} · sdk {{sdk}} · paramètres {{params}}"
+    },
+    "item": {
+      "error": "Erreur",
+      "output": "Sortie",
+      "binary_one": "contenu binaire ({{count}} octet)",
+      "binary_other": "contenu binaire ({{count}} octets)",
+      "download": "Télécharger",
+      "children_one": "{{count}} élément enfant",
+      "children_other": "{{count}} éléments enfants",
+      "noOutput": "pas encore de sortie",
+      "details": "Détails",
+      "fields": "champs",
+      "meta": "méta",
+      "attempts": "tentatives",
+      "input": "entrée",
+      "cacheKey": "clé de cache",
+      "finished": "terminé",
+      "lineage": "Lignée (provenance)",
+      "sourceItem": "élément source"
+    },
+    "tolerated": "Réussie avec {{failed}} élément(s) en échec : au plus {{pct}} % des éléments d'une étape (étape {{step}}), dans la limite tolérée par le flux ({{allowed}} %). Les éléments en échec sont listés dans Éléments (filtre : échec)."
+  },
+  "assets": {
+    "delete": {
+      "label": "Supprimer le jeu de données exporté",
+      "tip": "Supprimer ce jeu de données exporté (refusé tant qu’un flux l’exporte ou le lit)",
+      "title": "Supprimer le jeu de données exporté",
+      "confirm": "Supprimer",
+      "message": "Supprimer le jeu de données exporté « {{name}} » ? Ses versions sont masquées ; les fichiers restent dans les exécutions qui les ont produits. Refusé tant qu’un flux l’exporte ou le lit.",
+      "failedTitle": "Non supprimé"
+    },
+    "items": {
+      "title_one": "v{{version}} · {{count}} élément",
+      "title_other": "v{{version}} · {{count}} éléments",
+      "search": "Rechercher une clé d'élément…",
+      "empty": "Aucun élément.",
+      "columns": {
+        "key": "Clé",
+        "output": "Sortie",
+        "computedIn": "Calculé dans"
+      },
+      "cachedTip": "Cette exécution a trouvé le résultat dans le cache et l'a réutilisé au lieu de le recalculer",
+      "cachedFrom": "en cache depuis {{run}}",
+      "thisRun": "cette exécution",
+      "download": "Télécharger",
+      "downloading": "Téléchargement…",
+      "downloadTip": "Télécharger ce fichier"
+    }
+  },
+  "storage": {
+    "title": "Stockage",
+    "intro": "Les backends de stockage contiennent les fichiers de la plateforme, classés par niveau: <b>cold</b> (archive brute), <b>warm</b> (zones de travail des exécutions), <b>hot</b> (résultats publiés). Enregistrez-en autant que nécessaire; les flux les choisissent par leur nom. Cliquez sur un backend pour voir ses détails.",
+    "kinds": {
+      "s3": {
+        "label": "Stockage objet compatible S3",
+        "hint": "MinIO, Ceph RGW, AWS S3, Wasabi, R2 …"
+      },
+      "posix": {
+        "label": "Dossier partagé",
+        "hint": "Montage NFS, BeeGFS, 3FS, Lustre, SMB: le même chemin sur l'hôte de l'API et sur chaque nœud Ray"
+      }
+    },
+    "tiers": {
+      "cold": "archive brute: les fichiers originaux que lisent les flux",
+      "warm": "zones de travail des exécutions: les résultats intermédiaires de chaque étape",
+      "hot": "résultats publiés utilisés par d'autres flux et par les personnes"
+    },
+    "usage": {
+      "notMeasured": "pas encore mesuré",
+      "measured": "mesuré le {{time}}",
+      "measuredApprox": "mesuré le {{time}} (comptage arrêté: au moins autant)",
+      "used": "<b>{{size}}</b> utilisés",
+      "files_one": "{{files}}{{plus}} fichier",
+      "files_other": "{{files}}{{plus}} fichiers",
+      "diskFree": "{{free}} libres sur {{total}}"
+    },
+    "spark": {
+      "none": "aucune vérification pour l'instant",
+      "tip": "dernières 24 h: {{details}}",
+      "checks_one": "{{count}} vérification",
+      "checks_other": "{{count}} vérifications",
+      "latency": "médiane {{median}} ms, max {{max}} ms",
+      "down_one": "indisponible {{count}}×",
+      "down_other": "indisponible {{count}}×",
+      "separator": ", "
+    },
+    "backends": {
+      "title": "Backends de stockage",
+      "add": "Ajouter un backend",
+      "defaultWork": "stockage de travail par défaut",
+      "columns": {
+        "name": "Nom",
+        "kind": "Type",
+        "location": "Emplacement",
+        "health": "Santé",
+        "latency": "Latence 24 h",
+        "usage": "Utilisation"
+      },
+      "count_one": "{{count}} backend",
+      "count_other": "{{count}} backends",
+      "actions": {
+        "check": "Vérifier",
+        "checkTip": "Vérifier qu'il est joignable",
+        "browse": "Parcourir",
+        "browseTip": "Parcourir ses dossiers et fichiers",
+        "edit": "Modifier",
+        "editTip": "Modifier ses paramètres",
+        "delete": "Supprimer",
+        "deleteTip": "Retirer ce backend d’IDCP (ses fichiers restent en place ; refusé tant que quelque chose l’utilise)",
+        "deleteTitle": "Supprimer le backend de stockage",
+        "deleteMessage": "Retirer le backend « {{name}} » d’IDCP ? Ses fichiers ne sont pas supprimés. Refusé tant qu’il est le stockage de travail par défaut ou la destination des sauvegardes, ou que des flux l’utilisent."
+      }
+    },
+    "pickKind": {
+      "title": "Ajouter un backend de stockage: de quel type?"
+    },
+    "browse": {
+      "title": "Parcourir {{name}}:/{{prefix}}",
+      "truncated_one": "Affichage de la première entrée de ce dossier ({{count}}).",
+      "truncated_other": "Affichage des {{count}} premières entrées de ce dossier.",
+      "empty": "Ce dossier est vide.",
+      "search": "Rechercher dans ce dossier…",
+      "up": "Dossier parent",
+      "columns": {
+        "name": "Nom",
+        "size": "Taille",
+        "modified": "Modifié"
+      },
+      "download": "Télécharger",
+      "downloading": "Téléchargement…",
+      "downloadTip": "Télécharger ce fichier",
+      "filters": {
+        "type": "Type",
+        "folders": "dossiers",
+        "files": "fichiers"
+      }
+    },
+    "form": {
+      "titleNew": "Nouveau backend de stockage · {{kind}}",
+      "titleEdit": "Modifier le backend de stockage · {{kind}}",
+      "checkSaved": "Vérifier les paramètres enregistrés",
+      "cancel": "Annuler",
+      "save": "Enregistrer",
+      "changeKind": "Changer de type",
+      "general": "Général",
+      "name": "Nom",
+      "nameTip": "Toute langue; pas de \"/\"",
+      "description": "Description",
+      "tier": "Niveau",
+      "location": "Emplacement",
+      "endpoint": "URL du point de terminaison",
+      "endpointPlaceholder": "http://minio:9000 (vide pour AWS S3)",
+      "bucket": "Bucket",
+      "region": "Région",
+      "credentials": "Identifiants",
+      "accessKey": "ID de clé d'accès",
+      "secretKey": "Clé d'accès secrète",
+      "revealTip": "Consigné dans le journal d'audit",
+      "show": "Afficher",
+      "hide": "Masquer",
+      "secretSaved": "Enregistré (masqué). Laissez tel quel pour le conserver.",
+      "mountPath": "Point de montage",
+      "mountPathHelp": "Le même chemin sur l'hôte de l'API et sur chaque nœud Ray (ex. un montage 3FS ou BeeGFS)."
+    },
+    "details": {
+      "loading": "Chargement…",
+      "posixFolder": "Dossier POSIX",
+      "settings": {
+        "title": "Paramètres",
+        "endpoint": "Point de terminaison",
+        "bucket": "Bucket",
+        "region": "Région",
+        "path": "Chemin",
+        "health": "Santé",
+        "notChecked": "non vérifié"
+      },
+      "usedFor": {
+        "title": "Utilisé pour",
+        "empty": "Aucun flux ne l'utilise.",
+        "flow": "Flux",
+        "use": "Usage",
+        "platform": "Plateforme",
+        "defaultWork": "La zone de travail des exécutions de la plateforme (par défaut): les exécutions y écrivent les sorties de leurs étapes, sauf si un flux choisit un autre stockage de travail",
+        "flowWork": "Stockage de travail du flux",
+        "steps": "Étapes: {{steps}}"
+      },
+      "flows": {
+        "flow": "Flux",
+        "runs": "Exécutions",
+        "size": "Taille",
+        "largest": "Plus grande exécution"
+      },
+      "space": {
+        "title": "Espace",
+        "disk": "Disque: {{used}} utilisés sur {{total}} · <b>{{free}} libres</b>",
+        "diskError": "Espace disque: {{error}}.",
+        "objectStorage": "Le stockage objet n'a pas de capacité fixe: voir l'espace utilisé ci-dessous.",
+        "runFiles": "Fichiers d'exécution ici: <b>{{size}}</b> dans {{files}}, {{runs}}",
+        "fileCount_one": "{{count}} fichier",
+        "fileCount_other": "{{count}} fichiers",
+        "runCount_one": "{{count}} exécution",
+        "runCount_other": "{{count}} exécutions",
+        "runsDeleted_one": " · {{count}} exécution aux fichiers supprimés",
+        "runsDeleted_other": " · {{count}} exécutions aux fichiers supprimés",
+        "runsNotMeasured_one": " · {{count}} pas encore mesurée",
+        "runsNotMeasured_other": " · {{count}} pas encore mesurées"
+      },
+      "all": {
+        "title": "Tout ce qui est stocké ici",
+        "measuring": "Mesure en cours…",
+        "measureAgain": "Mesurer à nouveau",
+        "measureNow": "Mesurer maintenant",
+        "adminsOnly": "Les administrateurs peuvent tout y mesurer.",
+        "summary_one": "<b>{{size}}</b> dans {{files}} fichier (mesuré le {{time}})",
+        "summary_other": "<b>{{size}}</b> dans {{files}} fichiers (mesuré le {{time}})",
+        "summaryBackground_one": "<b>{{size}}</b> dans {{files}} fichier (mesuré le {{time}}, en arrière-plan toutes les quelques heures)",
+        "summaryBackground_other": "<b>{{size}}</b> dans {{files}} fichiers (mesuré le {{time}}, en arrière-plan toutes les quelques heures)",
+        "lowerBound": ". Plus de fichiers que la mesure ne compte: une borne inférieure.",
+        "folder": "Dossier de premier niveau",
+        "topFiles": "(fichiers à la racine)",
+        "size": "Taille",
+        "share": "Part"
+      }
+    },
+    "upload": {
+      "files": "Téléverser des fichiers",
+      "filesTip": "Téléverser des fichiers dans ce dossier (ou les déposer ici)",
+      "folder": "Téléverser un dossier",
+      "folderTip": "Téléverser un dossier entier, avec ses sous-dossiers, dans ce dossier",
+      "newFolder": "Nouveau dossier",
+      "newFolderTip": "Créer un dossier ici",
+      "newFolderTitle": "Nouveau dossier",
+      "newFolderHelp": "Nom du nouveau dossier (créé dans le dossier courant). Sur un stockage S3, il apparaît dès qu'il contient un fichier.",
+      "create": "Créer",
+      "dropHint": "Déposez des fichiers ou des dossiers ici pour les téléverser dans ce dossier.",
+      "progress": "Téléversement {{done}} sur {{total}} : {{name}} {{pct}} %",
+      "existsTitle": "Le fichier existe déjà",
+      "exists": "{{name}} existe déjà ici. Le remplacer ?",
+      "replace": "Remplacer",
+      "delete": "Supprimer",
+      "deleteTip": "Supprimer ce fichier (admins)",
+      "deleteTitle": "Supprimer le fichier",
+      "deleteConfirm": "Supprimer {{name}} ? Les flux qui le lisent ne le trouveront plus ; c'est irréversible."
+    }
+  },
+  "dataSources": {
+    "title": "Sources de données",
+    "intro": "Systèmes externes (bases de données, entrepôts, index de recherche, files d'attente, serveurs de fichiers, API, data hubs) que les flux lisent et écrivent par leur nom. Leurs identifiants restent ici.",
+    "caps": {
+      "records": "lignes",
+      "stream": "lignes (instantané)",
+      "write": "écriture",
+      "files": "fichiers",
+      "upload": "envoi",
+      "incremental": "incrémental",
+      "browse": "parcourir"
+    },
+    "delete": {
+      "title": "Supprimer la source de données",
+      "confirm": "Supprimer",
+      "messageOne": "Supprimer la source de données \"{{name}}\"? Une source de données encore utilisée par un flux n'est pas supprimée.",
+      "messageMany_one": "Supprimer {{count}} source de données? Une source de données encore utilisée par un flux n'est pas supprimée.",
+      "messageMany_other": "Supprimer {{count}} sources de données? Une source de données encore utilisée par un flux n'est pas supprimée.",
+      "failedTitle": "Non supprimé"
+    },
+    "columns": {
+      "name": "Nom",
+      "connector": "Connecteur",
+      "where": "Où",
+      "status": "Statut",
+      "updated": "Mis à jour"
+    },
+    "status": {
+      "up": "disponible",
+      "down": "indisponible",
+      "untested": "non testé",
+      "checking": "vérification"
+    },
+    "actions": {
+      "test": "Tester",
+      "testTip": "Tester la connexion",
+      "explore": "Explorer",
+      "exploreTip": "Parcourir ses données et prévisualiser des lignes",
+      "usedBy": "Utilisé par",
+      "usedByTip": "Flux qui utilisent cette source de données",
+      "edit": "Modifier",
+      "editTip": "Modifier les paramètres de connexion",
+      "delete": "Supprimer",
+      "deleteTip": "Supprimer cette source de données (refusé tant qu'un flux l'utilise)"
+    },
+    "filters": {
+      "category": "Catégorie",
+      "connector": "Connecteur",
+      "status": "Statut"
+    },
+    "bulk": {
+      "test": "Tester",
+      "delete": "Supprimer"
+    },
+    "section": {
+      "title": "Sources de données",
+      "connectorsAvailable_one": "{{count}} connecteur disponible",
+      "connectorsAvailable_other": "{{count}} connecteurs disponibles",
+      "add": "Ajouter une source de données",
+      "search": "Rechercher nom, description, connecteur, hôte…",
+      "empty": "Aucune source de données pour l'instant."
+    },
+    "usedBy": {
+      "title": "Flux utilisant {{name}}",
+      "empty": "Aucun flux n'utilise cette source de données."
+    },
+    "connectionStringSummary": "{{scheme}}://… (chaîne de connexion)",
+    "gallery": {
+      "title": "Ajouter une source de données: choisissez un connecteur",
+      "search": "Rechercher: postgres, kafka, s3, datahub, vector…",
+      "shown": "{{shown}} sur {{total}}",
+      "all": "Tous",
+      "driverMissing": "pilote manquant",
+      "noMatch": "Aucun connecteur ne correspond. \"Other SQL database (SQLAlchemy URL)\" et \"REST / JSON API\" couvrent la plupart des autres systèmes."
+    },
+    "form": {
+      "badConnectionString": "Cela ne ressemble pas à une chaîne de connexion (scheme://user:password@host:port/database).",
+      "titleNew": "Nouvelle source de données · {{connector}}",
+      "titleEdit": "Modifier la source de données · {{connector}}",
+      "delete": "Supprimer la source de données",
+      "deleteMessage": "Supprimer la source de données \"{{name}}\"? Refusé tant qu'un flux l'utilise.",
+      "testing": "Test en cours…",
+      "test": "Tester la connexion",
+      "loading": "Chargement…",
+      "browse": "Parcourir",
+      "cancel": "Annuler",
+      "save": "Enregistrer",
+      "reachable": "Doit être joignable depuis l'hôte de l'API et chaque nœud Ray.",
+      "driverMissing": "Le pilote de ce connecteur n'est pas installé sur ce serveur ({{requires}}). Ajoutez-le aux images API et Ray avant de l'utiliser.",
+      "changeConnector": "Changer de connecteur",
+      "general": "Général",
+      "name": "Nom",
+      "nameTip": "Toute langue; pas de \"/\"",
+      "description": "Description",
+      "modeFields": "Champs",
+      "modeString": "Chaîne de connexion",
+      "options": "Options",
+      "maxConnections": "Taille du pool de connexions (par processus de travail)",
+      "maxConnectionsHelp": "Nombre de connexions que chaque processus de travail garde ouvertes vers cette source de données (bases SQL et MongoDB). Chaque processus qui l'utilise a son propre pool : le total peut valoir plusieurs fois ce nombre.",
+      "example": "Exemple: <code>{{example}}</code>",
+      "fillFromString": "Remplir les champs à partir de cette chaîne",
+      "secretsHidden": "Les secrets sont masqués. Laissez-les tels quels pour conserver les valeurs enregistrées.",
+      "secretsHiddenAdmin": "Les secrets enregistrés sont masqués. Laissez-les tels quels pour les conserver, ou appuyez sur <b>Afficher</b> pour les voir (consigné dans le journal d'audit)."
+    },
+    "field": {
+      "charsLoaded_one": "{{count}} caractère chargé",
+      "charsLoaded_other": "{{count}} caractères chargés",
+      "savedHidden": "enregistré (masqué)",
+      "show": "Afficher",
+      "hide": "Masquer",
+      "clear": "Effacer",
+      "pastePlaceholder": "…ou collez le contenu ici",
+      "revealTip": "Administrateurs uniquement; consigné dans le journal d'audit"
+    },
+    "browse": {
+      "top": "(racine)",
+      "filter_one": "Filtrer {{count}} entrée…",
+      "filter_other": "Filtrer {{count}} entrées…",
+      "shown": "{{shown}} sur {{total}}",
+      "preview": "Aperçu",
+      "download": "Télécharger",
+      "nothing": "Rien ici.",
+      "noMatch": "Aucun résultat."
+    },
+    "explorer": {
+      "uploadTip": "Téléverser des fichiers dans {{folder}} de cette source de données (ou les déposer sur la liste)",
+      "browse": "Parcourir",
+      "cannotBrowse": "Ce connecteur ne peut pas être parcouru; saisissez un(e) {{target}} à droite.",
+      "targetLower": "cible",
+      "target": "Cible",
+      "preview": "Aperçu",
+      "optional": "{{label}} (facultatif)",
+      "loading": "Chargement…",
+      "previewAction": "Aperçu",
+      "files": {
+        "title": "Fichiers ({{n}})",
+        "search": "Rechercher des fichiers…",
+        "empty": "Aucun fichier.",
+        "file": "Fichier",
+        "size": "Taille",
+        "download": "Télécharger",
+        "downloadTip": "Télécharger ce fichier",
+        "type": "Type",
+        "noExt": "(aucune)",
+        "truncated_one": "{{shown}} premier sur {{count}} fichier.",
+        "truncated_other": "{{shown}} premiers sur {{count}} fichiers."
+      },
+      "useInFlow": "L'utiliser dans un flux"
+    },
+    "rows": {
+      "empty": "Aucune ligne.",
+      "first_one": "Seule la première ligne ({{count}}) est affichée: un aperçu n'en lit jamais plus. Un flux lit toutes les lignes, page par page.",
+      "first_other": "Seules les {{count}} premières lignes sont affichées: un aperçu n'en lit jamais plus. Un flux lit toutes les lignes, page par page.",
+      "all_one": "Affichage de la seule ligne ({{count}}).",
+      "all_other": "Affichage des {{count}} lignes.",
+      "columns_one": " {{shown}} colonne affichée sur {{count}}.",
+      "columns_other": " {{shown}} colonnes affichées sur {{count}}."
+    }
+  },
+  "datasets": {
+    "title": "Jeux de données",
+    "intro": "Chaque table, dossier et jeu de données exporté que lisent ou écrivent les versions publiées des flux, trouvés automatiquement à la fin de leurs exécutions, ainsi que ceux ajoutés à la main. Ouvrez-en un pour voir ce qu’il est et quels flux l’utilisent.",
+    "search": "Rechercher un nom, une description ou une étiquette…",
+    "empty": "Aucun jeu de données pour l’instant : ils apparaissent quand une version publiée d’un flux termine une exécution, ou ajoutez-en un à la main.",
+    "neverUsed": "pas encore utilisé par une exécution",
+    "kinds": {
+      "table": "Table",
+      "folder": "Dossier",
+      "files": "Dossier de fichiers",
+      "asset": "Exporté"
+    },
+    "columns": {
+      "name": "Jeu de données",
+      "kind": "Type",
+      "writers": "Écrit par (flux)",
+      "readers": "Lu par (flux)",
+      "lastSeen": "Dernière utilisation",
+      "tags": "Étiquettes",
+      "owners": "Responsables",
+      "version": "Version"
+    },
+    "filters": {
+      "kind": "Type",
+      "system": "Source de données / stockage",
+      "tag": "Étiquette",
+      "freshness": "Fraîcheur"
+    },
+    "add": {
+      "button": "Ajouter un jeu de données",
+      "title": "Ajouter aux jeux de données",
+      "confirm": "Ajouter",
+      "open": "L’ouvrir",
+      "backend": "Stockage",
+      "datasource": "Source de données",
+      "path": {
+        "table": "Table, collection ou index",
+        "folder": "Dossier (chemin dans le stockage)",
+        "files": "Dossier (chemin dans la source de données)",
+        "asset": "Nom du jeu de données exporté"
+      },
+      "here": "Ajouter aux jeux de données",
+      "hereTip": "Ajouter ceci au catalogue de données, pour qu’on puisse le trouver et le décrire"
+    },
+    "remove": {
+      "title": "Retirer des jeux de données",
+      "confirm": "Retirer",
+      "tip": "Retirer ce jeu de données du catalogue (les données restent)",
+      "message": "Retirer {{name}} du catalogue de données ? Les données elles-mêmes ne sont pas touchées. Il revient si une exécution publiée l’utilise de nouveau ; sa description est alors perdue."
+    },
+    "page": {
+      "id": "Identifiant",
+      "description": "Description",
+      "noDescription": "Pas encore de description.",
+      "editDescription": "Modifier la description",
+      "firstSeen": "Dans le catalogue depuis",
+      "addedBy": "ajouté par {{who}}",
+      "where": {
+        "table": "Source de données",
+        "folder": "Stockage",
+        "files": "Source de données",
+        "asset": "Exporté par"
+      },
+      "uses": "Flux qui l’utilisent",
+      "noUses": "Aucune exécution publiée ne l’a encore utilisé.",
+      "searchUses": "Rechercher flux, étapes…",
+      "roles": {
+        "read": "lit",
+        "write": "écrit"
+      },
+      "columns": {
+        "flow": "Flux",
+        "step": "Étape",
+        "role": "Lit / écrit",
+        "version": "Version du flux",
+        "lastRun": "Dernière exécution",
+        "runs": "Exécutions"
+      },
+      "owners": "Responsables",
+      "ownersHelp": "Les personnes responsables de ces données : elles reçoivent les notifications de changement de schéma et de contrôle échoué, et ce sont elles (ou un administrateur) qui changent ses responsables, étiquettes et contrôles. Par défaut : le propriétaire du flux qui l’écrit.",
+      "noOwners": "personne pour l’instant",
+      "addOwner": "Ajouter une personne…",
+      "tags": "Étiquettes",
+      "addTag": "Ajouter une étiquette (Entrée)…",
+      "removeTag": "Retirer #{{tag}}",
+      "producedBy": "Produit par",
+      "producedByHelp": "L’étape de flux qui l’exporte. Chaque exécution réussie d’une version publiée de ce flux ajoute une version.",
+      "noProducer": "Aucun flux ne l’exporte actuellement.",
+      "latestVersion": "Dernière version",
+      "latestDetail": "{{count}} éléments, {{time}}",
+      "allVersions": "Toutes les versions",
+      "ownersHelpExported": "Les personnes responsables de ces données : elles reçoivent les notifications de changement de schéma et de contrôle échoué. Au départ, le propriétaire du flux qui l’exporte ; ses responsables, le propriétaire et les co-éditeurs de ce flux, et les administrateurs changent ses responsables, étiquettes et contrôles."
+    },
+    "tabs": {
+      "overview": "Vue d’ensemble",
+      "schema": "Schéma",
+      "quality": "Qualité",
+      "versions": "Versions",
+      "usedBy": "Utilisé par"
+    },
+    "schema": {
+      "none": "Pas encore de schéma : il est enregistré après qu’une exécution publiée lit ou écrit cette table ou ce jeu de données exporté (données en lignes seulement : tables, JSON, JSON Lines, CSV, Parquet).",
+      "intro": "Champs trouvés dans un échantillon de {{rows}} lignes, vus pour la dernière fois le {{time}}. Vide : part des lignes où le champ est vide ; présent : part des lignes qui l’ont.",
+      "searchFields": "Rechercher des champs…",
+      "noFields": "Aucun champ.",
+      "columns": {
+        "field": "Champ",
+        "type": "Type",
+        "empty": "Vide",
+        "present": "Présent",
+        "change": "Changement",
+        "when": "Quand",
+        "what": "Ce qui a changé"
+      },
+      "change": {
+        "added": "ajouté",
+        "removed": "supprimé",
+        "changed": "type changé"
+      },
+      "changesTitle": "Changements",
+      "noChanges": "Aucun changement depuis sa première apparition.",
+      "breaking": "cassant",
+      "added": "ajoutés : {{fields}}.",
+      "removed": "supprimés : {{fields}}.",
+      "changed": "type changé : {{fields}}.",
+      "compare": "Comparer",
+      "compareTitle": "Comparer deux schémas",
+      "fieldCount_one": "{{count}} champ",
+      "fieldCount_other": "{{count}} champs"
+    },
+    "quality": {
+      "intro": "Les contrôles de ce jeu de données ont lieu chaque fois qu’une exécution l’écrit, avec ceux de l’étape qui l’écrit : exécutions de versions publiées comme exécutions de test d’une copie de travail. Un contrôle de gravité « erreur » qui échoue fait échouer cette exécution. Seules les exécutions de versions publiées comptent dans son historique de qualité et avertissent ses responsables des échecs. Vous pouvez aussi contrôler le jeu de données tel qu’il est maintenant, ou selon une planification.",
+      "checks": "Contrôles de ce jeu de données",
+      "history": "Résultats",
+      "none": "Aucun contrôle sur ce jeu de données.",
+      "checkNow": {
+        "title": "Contrôler maintenant et selon une planification",
+        "button": "Contrôler maintenant",
+        "help": "Lance en arrière-plan tous les contrôles de ce jeu de données sur l’ensemble du jeu tel qu’il est maintenant. Les tables des sources de données SQL sont contrôlées dans la base de données quand c’est possible."
+      },
+      "job": {
+        "running": "en cours",
+        "since": "depuis {{time}} · {{who}}",
+        "failed": "n’a pas pu s’exécuter",
+        "done": "terminé",
+        "at": "{{time}} · {{who}}",
+        "counts": "{{passed}} réussis, {{failed}} échoués, {{notChecked}} non contrôlés",
+        "schedule": "planification"
+      },
+      "schedule": {
+        "title": "Contrôles planifiés",
+        "on": "Chaque fois que la planification {{cron}} se déclenche ({{zone}})",
+        "next": "prochain {{time}}",
+        "setBy": "définie par {{who}}",
+        "off": "Aucune planification.",
+        "change": "Définir la planification",
+        "turnOff": "Désactiver",
+        "enabled": "Contrôler selon une planification",
+        "help": "Les contrôles planifiés portent sur tout le jeu de données, comme « Contrôler maintenant ». En cas d’échec, les responsables du jeu de données sont avertis. Ils s’exécutent avec les droits de la personne qui a défini la planification."
+      }
+    },
+    "freshness": {
+      "label": "Fraîcheur",
+      "late": "en retard",
+      "lateSince": "en retard depuis le {{time}}",
+      "nextDue": "prochaines données attendues avant le {{time}}",
+      "noRule": "Pas de règle : le retard n’est pas surveillé.",
+      "rule_one": "De nouvelles données au moins toutes les {{count}} heure.",
+      "rule_other": "De nouvelles données au moins toutes les {{count}} heures.",
+      "lastWritten": "Dernière écriture par une exécution publiée : {{time}}",
+      "change": "Modifier",
+      "set": "Définir une règle",
+      "remove": "Supprimer la règle",
+      "every": "De nouvelles données au moins toutes les",
+      "hours": "heures",
+      "suggestion_one": "Suggestion : {{count}} heure (le double de la planification de {{flow}}, {{cron}}).",
+      "suggestion_other": "Suggestion : {{count}} heures (le double de la planification de {{flow}}, {{cron}}).",
+      "help": "Si aucune exécution publiée ne l’écrit à temps, il est marqué en retard et ses responsables sont avertis une fois (dataset.late) ; la prochaine écriture lève le retard.",
+      "state": {
+        "none": "pas de règle",
+        "late": "en retard",
+        "ok": "à l’heure"
+      },
+      "useSuggestion_one": "Utiliser {{count}} heure",
+      "useSuggestion_other": "Utiliser {{count}} heures"
+    },
+    "noVersion": "pas encore de version",
+    "producedBy": "de {{flow}} · {{step}}"
+  },
+  "lineage": {
+    "title": "Lignage",
+    "intro": "D’où viennent les données et où elles vont : les jeux de données, les flux qui les lisent et les jeux de données que ces flux écrivent, y compris entre flux chaînés par des jeux de données exportés. Construit à partir des exécutions publiées.",
+    "button": "Lignage",
+    "buttonTip": "Montrer d’où viennent ces données et où elles vont",
+    "start": "Partir de",
+    "up": "Flux en amont",
+    "down": "Flux en aval",
+    "all": "Inclure ce qu’utilisaient les anciennes versions (pointillés)",
+    "flow": "Flux",
+    "pick": "Choisissez un jeu de données ou un flux comme point de départ.",
+    "alone": "Rien n’y est encore relié : le lignage apparaît quand des versions publiées de flux le lisent ou l’écrivent.",
+    "help": "Cliquez sur une case pour la voir et ouvrir sa page, double-cliquez pour centrer le graphe sur elle, cliquez sur une flèche pour voir l’étape et sa dernière exécution.",
+    "edge": {
+      "title": "Étape",
+      "old": "une ancienne version ; la version actuelle ne le fait plus",
+      "items": "Pour suivre un élément, ouvrez l’exécution : sa page suit chaque élément à travers les étapes."
+    },
+    "node": {
+      "center": "Centrer ici",
+      "openFlow": "Ouvrir le flux",
+      "openDataset": "Ouvrir le jeu de données",
+      "loading": "Chargement…",
+      "owner": "Responsable",
+      "owners": "Responsables",
+      "version": "Publiée",
+      "notPublished": "non publiée",
+      "schedule": "Planification",
+      "lastRun": "Dernière exécution",
+      "never": "jamais",
+      "lastWritten": "Dernière écriture",
+      "flows": "Flux",
+      "flowsValue": "{{w}} écrivent · {{r}} lisent",
+      "quality": "Qualité",
+      "checks_one": "{{count}} contrôle",
+      "checks_other": "{{count}} contrôles",
+      "noChecks": "aucun contrôle",
+      "checkedAt": "dernière vérification {{time}}"
+    }
+  },
+  "impact": {
+    "line": "En aval : {{datasets}} jeu(x) de données et {{flows}} autre(s) flux ; {{people}} personne(s) à prévenir.",
+    "seeAll": "Voir l’impact",
+    "publishTitle": "Publier {{ref}} ?",
+    "publishConfirm": "Publier",
+    "title": "Impact d’un changement",
+    "intro": "Ce que touche un changement de {{what}} : les flux qui l’utilisent, les jeux de données et flux en aval, et les personnes responsables.",
+    "pick": "Ouvrez cette page depuis une fenêtre de suppression ou de publication, ou un lien.",
+    "kinds": {
+      "operator": "opérateur",
+      "version": "version",
+      "datasource": "source de données",
+      "asset": "jeu de données exporté",
+      "dataset": "jeu de données",
+      "flow": "flux"
+    },
+    "flows_one": "{{count}} flux l’utilise",
+    "flows_other": "{{count}} flux l’utilisent",
+    "noFlows": "Aucun flux ne l’utilise.",
+    "columns": {
+      "flow": "Flux",
+      "how": "Comment",
+      "affected": "Touché",
+      "owner": "Propriétaire et co-éditeurs"
+    },
+    "pinned": "non : fixé à une autre version",
+    "published": "oui : version publiée",
+    "workingCopy": "copie de travail seulement",
+    "datasets_one": "{{count}} jeu de données en aval",
+    "datasets_other": "{{count}} jeux de données en aval",
+    "noDatasets": "Rien en aval que le catalogue connaisse.",
+    "downstreamFlows_one": "{{count}} autre flux en aval",
+    "downstreamFlows_other": "{{count}} autres flux en aval",
+    "people_one": "{{count}} personne à prévenir",
+    "people_other": "{{count}} personnes à prévenir",
+    "nobody": "personne",
+    "notify": {
+      "button": "Les prévenir",
+      "title": "Prévenir les personnes concernées",
+      "message_one": "Votre message est envoyé à {{count}} personne (ses notifications IDCP et les webhooks qui veulent impact.notice).",
+      "message_other": "Votre message est envoyé à {{count}} personnes (leurs notifications IDCP et les webhooks qui veulent impact.notice).",
+      "label": "Message (ce qui change, quand, que faire)",
+      "sent_one": "Envoyé à {{count}} personne.",
+      "sent_other": "Envoyé à {{count}} personnes."
+    }
+  },
+  "checkRules": {
+    "title": "Règles de contrôle",
+    "new": "Nouvelle règle de contrôle",
+    "intro": "Des règles de contrôle qualité réutilisables : un préréglage garde une règle intégrée et ses limites sous un nom ; une règle d’expression vérifie une condition sur chaque ligne ou sur l’ensemble des données. Choisissez-les dans toute liste de contrôles, à côté des règles intégrées. Les ingénieurs créent les règles ; le responsable et les co-éditeurs les modifient ; les administrateurs les marquent officielles.",
+    "search": "Rechercher des règles de contrôle…",
+    "empty": "Aucune règle de contrôle pour l’instant.",
+    "official": "officielle",
+    "custom": "personnalisée",
+    "kinds": {
+      "preset": "préréglage",
+      "row": "condition par ligne",
+      "dataset": "condition sur le jeu"
+    },
+    "kindHelp": {
+      "preset": "Une règle intégrée avec des limites enregistrées (et, en option, une limite d’avertissement et la portée « tout le jeu de données »). Un contrôle qui la nomme ne choisit que la gravité et la portée.",
+      "row": "Une condition que chaque ligne doit remplir. Le contrôle compte les lignes qui ne la remplissent pas ; sa limite de part et sa limite d’avertissement s’appliquent.",
+      "dataset": "Une condition sur l’ensemble des données : comptes, sommes, moyennes et parts. Elle est vraie ou fausse, donc sans limites."
+    },
+    "columns": {
+      "definition": "Définition",
+      "by": "Par",
+      "when": "Quand"
+    },
+    "filters": {
+      "kind": "Type",
+      "official": "Officielle",
+      "whose": "À qui",
+      "mine": "Les miennes",
+      "others": "Des autres"
+    },
+    "delete": {
+      "title": "Supprimer la règle de contrôle",
+      "message": "Supprimer la règle de contrôle {{name}} et toutes ses versions ? Ce n’est possible que si aucun contrôle ne l’utilise.",
+      "failed": "Non supprimée"
+    },
+    "expression": {
+      "row": "Condition sur chaque ligne",
+      "dataset": "Condition sur l’ensemble des données",
+      "rowExample": "amount >= 0 and status in ['paid', 'refunded']",
+      "datasetExample": "count() >= 1000 and share(status == 'paid') between 0.5 and 1",
+      "rowHelp": "Comme la condition d’une étape de filtre : champ, comparaison (< <= > >= == != in, not in), valeur ; reliées par and / or.",
+      "datasetHelp": "count(), count_distinct(f), null_count(f), sum(f), avg(f), min(f), max(f), share(condition de ligne) ; nombres, + - * /, comparaisons, between … and …, and / or / not, parenthèses.",
+      "ok": "L’expression se lit correctement."
+    },
+    "nameHelp": "Lettres, chiffres, - et _, en commençant par une lettre. Il ne peut plus être changé.",
+    "descriptionHelp": "Ce que la règle vérifie et pourquoi : affiché comme aide quand quelqu’un la choisit.",
+    "base": "Règle intégrée et limites",
+    "baseHelp": "Les contrôles qui nomment ce préréglage utilisent ces limites.",
+    "newVersionNote": "Changer la définition crée une nouvelle version ; les contrôles gardent la version avec laquelle ils ont été enregistrés jusqu’à ce que quelqu’un les mette à jour. La description change sur place.",
+    "edit": "Modifier",
+    "markOfficial": "Marquer officielle",
+    "unmarkOfficial": "Retirer la marque officielle",
+    "usedBy": "Utilisée par",
+    "notUsed": "Aucun contrôle n’utilise cette règle.",
+    "usedByDataset": "jeu de données",
+    "usedByFlow": "flux",
+    "versions": "Versions"
+  },
+  "exported": {
+    "noVersions": "Pas encore de version : chaque exécution réussie d’une version publiée du flux qui l’exporte en ajoute une.",
+    "versionsIntro": "Chaque exécution réussie d’une version publiée du flux producteur ajoute une version : la liste des éléments de cette exécution (les fichiers restent dans le dossier de l’exécution ; rien n’est copié). Les flux lisent la dernière version, sauf si une étape fixe un numéro.",
+    "versions": {
+      "title": "Versions ({{n}})",
+      "search": "Rechercher une exécution…",
+      "latest": "dernière",
+      "flowVersion": "flux v{{version}}",
+      "filesRemoved": "supprimés",
+      "filesKept": "conservés",
+      "columns": {
+        "version": "Version",
+        "run": "Produite par l’exécution",
+        "items": "Éléments",
+        "files": "Fichiers"
+      }
+    },
+    "pinned": {
+      "latest": "Lisent la dernière version (v{{n}}) :",
+      "pinned": "Fixés sur une version (ils ne passent pas aux nouvelles versions) :"
+    },
+    "usedBy": {
+      "producer": "Produit par",
+      "noProducer": "Aucun flux ne l’exporte actuellement.",
+      "readers": "Lu par ({{n}})",
+      "readersHelp": "Étapes de flux qui le lisent avec l’opérateur asset_items : la dernière version, ou une version fixée.",
+      "noReaders": "Aucun flux ne le lit.",
+      "triggers": "Démarre des flux ({{n}})",
+      "triggersHelp": "Flux dont le déclencheur est « Quand le jeu de données {{name}} a une nouvelle version » (paramètres du flux).",
+      "noTriggers": "Aucun flux ne démarre à ses nouvelles versions.",
+      "latest": "dernière",
+      "pinnedTo": "v{{v}} (fixée)",
+      "sensorOn": "activé",
+      "sensorOff": "désactivé",
+      "workingCopy": "copie de travail",
+      "columns": {
+        "flow": "Flux",
+        "step": "Étape",
+        "version": "Lit",
+        "in": "Où",
+        "sensor": "Déclencheur"
+      }
+    }
+  },
+  "searchPage": {
+    "title": "Recherche",
+    "coming": "La recherche dans les métadonnées et le contenu des jeux de données arrive bientôt."
+  },
+  "quality": {
+    "title": "Contrôles",
+    "intro": "Tous les contrôles de qualité en usage et leur dernier résultat : les contrôles des jeux de données (onglet Qualité d’un jeu de données), les contrôles des étapes de flux (dernière version publiée de chaque flux) et les règles de fraîcheur.",
+    "summary_one": "{{count}} contrôle",
+    "summary_other": "{{count}} contrôles",
+    "search": "Rechercher un jeu de données, flux, étape ou règle…",
+    "empty": "Pas encore de contrôle : ajoutez-en dans l’onglet Qualité d’un jeu de données, ou dans l’onglet Contrôles d’une étape de flux.",
+    "columns": {
+      "target": "Contrôle de",
+      "rule": "Règle",
+      "severity": "Gravité",
+      "scope": "Porte sur",
+      "result": "Dernier résultat",
+      "detail": "Détail",
+      "when": "Quand",
+      "trigger": "Origine"
+    },
+    "scope": {
+      "run": "les données de chaque exécution",
+      "dataset": "tout le jeu de données",
+      "step": "les données de l’étape",
+      "freshness": "nouvelles données"
+    },
+    "state": {
+      "pass": "réussi",
+      "warn": "avertissement",
+      "fail": "échoué",
+      "error": "non vérifié",
+      "late": "en retard",
+      "none": "pas encore lancé"
+    },
+    "running": "en cours",
+    "twoLevel": "avec un niveau d’avertissement",
+    "freshnessRule_one": "Fraîcheur : nouvelles données toutes les {{count}} heure",
+    "freshnessRule_other": "Fraîcheur : nouvelles données toutes les {{count}} heures",
+    "lastWritten": "dernière écriture par",
+    "lateSince": "En retard depuis {{time}}",
+    "neverWritten": "Aucune exécution publiée ne l’a encore écrit.",
+    "onTime": "À l’heure",
+    "nextDue": "prochaine échéance {{time}}",
+    "notRunStep": "Aucune exécution publiée ne l’a encore vérifié.",
+    "notRunDataset": "Pas encore vérifié : il s’exécute quand une exécution publiée écrit le jeu de données, avec Vérifier maintenant, ou selon sa planification.",
+    "runTrigger": {
+      "schedule": "exécution planifiée",
+      "sensor": "lancée par une nouvelle version"
+    },
+    "checkNow": "Vérifier maintenant",
+    "checkNowTip": "Lancer maintenant les contrôles de ce jeu de données, sur tout le jeu de données",
+    "open": "Qualité",
+    "openFlow": "Flux",
+    "filters": {
+      "target": "Type"
+    },
+    "targets": {
+      "dataset": "Contrôle de jeu de données",
+      "step": "Contrôle d’étape",
+      "freshness": "Fraîcheur"
+    },
+    "help": "Un contrôle de gravité erreur qui échoue fait échouer l’exécution qui a écrit les données ; un avertissement est seulement signalé. Modifiez les contrôles d’étape dans l’éditeur de flux (étape → Contrôles), ceux des jeux de données dans leur onglet Qualité, et la fraîcheur dans leur onglet Vue d’ensemble."
+  }
+}

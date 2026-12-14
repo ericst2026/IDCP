@@ -1,0 +1,11 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: sample_records
+version: 1.0.0
+description: Take a repeatable random sample of rows (a count or a fraction).
+requirements: []
+changelog: Initial version (seed)
+operators:
+  - name: sample_records
+    entry: sample_records.ops:SampleRecords
+    description: Take a repeatable random sample of rows (a count or a fraction).
+official: true

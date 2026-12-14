@@ -1,0 +1,11 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: unzip_files
+version: 1.0.0
+description: "Unpack .zip archives: one item per file inside."
+requirements: []
+changelog: Initial version (seed)
+operators:
+  - name: unzip_files
+    entry: unzip_files.ops:UnzipFiles
+    description: "Unpack .zip archives: one item per file inside."
+official: true

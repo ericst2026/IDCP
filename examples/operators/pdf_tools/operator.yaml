@@ -1,0 +1,19 @@
+# Example operator package, written the way a flow designer would write one.
+# Upload: UI -> Operators -> "Upload package" (zip this folder's CONTENTS so operator.yaml is at the root),
+# or `python -m idfp.seed` uploads it for you.
+#
+# requirements: pypdf is preinstalled in the IDCP Ray worker image, so it is not listed here
+# (listing it would make Ray build a per-package environment with pip on first use).
+name: pdf_tools
+version: 0.1.0
+description: PDF text extraction, markdown chunking, OCR-quality scoring and rule-based correction
+changelog: First version.
+operators:
+  - name: pdf_text
+    entry: pdf_tools.ops:PdfText
+  - name: md_chunker
+    entry: pdf_tools.ops:MdChunker
+  - name: chunk_score
+    entry: pdf_tools.ops:ChunkScore
+  - name: fix_ocr
+    entry: pdf_tools.ops:FixOcr

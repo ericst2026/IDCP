@@ -1,0 +1,11 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: join_records
+version: 1.0.0
+description: "Join each row with the matching rows of another step's table (the step's lookup, match all): inner or left join."
+requirements: []
+changelog: Initial version (seed)
+operators:
+  - name: join_records
+    entry: join_records.ops:JoinRecords
+    description: "Join each row with the matching rows of another step's table (the step's lookup, match all): inner or left join."
+official: true

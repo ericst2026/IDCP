@@ -1,0 +1,128 @@
+name: example-curator-paragraphs
+description: "NeMo Curator, paragraph-level cleaning (recipe): Nemotron web text → curator_text_add_id (a stable id per document) → curator_text_split into paragraphs → curator_text_modify and curator_text_filter on each paragraph → curator_text_join back into documents (bad paragraphs left out) → curator_text_exact_dedup across all files (with the MD5 kept) → checks. Needs the curator_text operators: an admin imports them under Operators → Import NeMo Curator."
+sensor:
+  enabled: false
+  asset: ""
+schedule:
+  enabled: false
+  cron: ""
+param_presets: []
+spec:
+  params: {}
+  steps:
+    web_text:
+      operator: list_files
+      inputs: []
+      params:
+        backend: cold
+        prefix: nemotron
+        include:
+          - "Nemotron-Pretraining-Dataset-sample/Nemotron-CC-High-Quality/*.parquet"
+          - "Nemotron-Pretraining-Dataset-sample/Nemotron-CC-MATH/*.parquet"
+    ids:
+      operator: curator_text_add_id
+      inputs:
+        - web_text
+      params:
+        id_field: doc_id
+        prefix: "cc-"
+        format: parquet
+    paragraphs:
+      operator: curator_text_split
+      inputs:
+        - ids
+      params:
+        separator: "\n"
+        text_field: text
+        format: parquet
+    tidy:
+      operator: curator_text_modify
+      inputs:
+        - paragraphs
+      params:
+        modifiers:
+          - UnicodeReformatter
+          - UrlRemover
+          - MarkdownRemover
+        text_field: text
+        format: parquet
+    good_paragraphs:
+      operator: curator_text_filter
+      inputs:
+        - tidy
+      params:
+        mode: drop
+        add_scores: false
+        text_field: text
+        filters:
+          - name: WordCountFilter
+            args:
+              min_words: 3
+              max_words: 5000
+          - name: BoilerPlateStringFilter
+            args:
+              max_boilerplate_string_ratio: 0.4
+          - name: SymbolsToWordsFilter
+            args:
+              max_symbol_to_word_ratio: 0.1
+          - name: NonAlphaNumericFilter
+            args:
+              max_non_alpha_numeric_to_text_ratio: 0.4
+          - EllipsisFilter
+        format: parquet
+    documents:
+      operator: curator_text_join
+      inputs:
+        - good_paragraphs
+      params:
+        document_id_field: doc_id
+        separator: "\n"
+        text_field: text
+        format: parquet
+    dedupe:
+      operator: curator_text_exact_dedup
+      inputs:
+        - documents
+      params:
+        text_field: text
+        keep: first
+        add_hash: true
+        format: parquet
+      checks:
+        - check: min_rows
+          args:
+            min: 100
+        - check: not_null
+          args:
+            field: doc_id
+        - check: unique
+          args:
+            field: doc_id
+        - check: unique
+          args:
+            field: _hash
+  execution:
+    cluster: default
+    pool: shared
+layout:
+  web_text:
+    x: 250
+    y: 30
+  ids:
+    x: 250
+    y: 150
+  paragraphs:
+    x: 250
+    y: 270
+  tidy:
+    x: 250
+    y: 390
+  good_paragraphs:
+    x: 250
+    y: 510
+  documents:
+    x: 250
+    y: 630
+  dedupe:
+    x: 250
+    y: 750

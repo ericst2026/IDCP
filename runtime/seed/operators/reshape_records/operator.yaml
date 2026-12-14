@@ -1,0 +1,11 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: reshape_records
+version: 1.0.0
+description: Select, drop, rename and cast fields; fill defaults.
+requirements: []
+changelog: Initial version (seed)
+operators:
+  - name: reshape_records
+    entry: reshape_records.ops:ReshapeRecords
+    description: Select, drop, rename and cast fields; fill defaults.
+official: true

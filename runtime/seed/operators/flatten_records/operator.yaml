@@ -1,0 +1,11 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: flatten_records
+version: 1.0.0
+description: Flatten nested objects into a.b columns; explode list fields into rows.
+requirements: []
+changelog: Initial version (seed)
+operators:
+  - name: flatten_records
+    entry: flatten_records.ops:FlattenRecords
+    description: Flatten nested objects into a.b columns; explode list fields into rows.
+official: true

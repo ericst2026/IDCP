@@ -1,0 +1,174 @@
+{
+  "loading": "Chargement…",
+  "noMatch": "Aucune correspondance.",
+  "pageNotFound": "Page introuvable.",
+  "brand": {
+    "subtitle": "Integrated Data Curation Platform",
+    "short": "IDCP"
+  },
+  "sidebar": {
+    "open": "Ouvrir la barre latérale",
+    "close": "Fermer la barre latérale"
+  },
+  "menu": {
+    "show": "Afficher le menu"
+  },
+  "nav": {
+    "dashboard": "Tableau de bord",
+    "flows": "Flux",
+    "runs": "Exécutions",
+    "operators": "Opérateurs",
+    "assets": "Jeux de données exportés",
+    "storage": "Stockage",
+    "datasources": "Sources de données",
+    "docs": "Documentation",
+    "adminGroup": "Administration",
+    "users": "Utilisateurs",
+    "settings": "Paramètres",
+    "usage": "Utilisation",
+    "audit": "Journal d'audit",
+    "transfer": "Sauvegarde et transfert",
+    "catalogGroup": "Catalogue de données",
+    "pipelinesGroup": "Pipelines de données",
+    "connectionsGroup": "Connexions de données",
+    "datasets": "Jeux de données",
+    "lineage": "Lignage",
+    "checkRules": "Règles de contrôle",
+    "search": "Recherche",
+    "checks": "Contrôles",
+    "qualityGroup": "Qualité des données"
+  },
+  "adminOnly": {
+    "users": "Seuls les administrateurs gèrent les utilisateurs.",
+    "transfer": "Seuls les administrateurs exportent et importent.",
+    "settings": "Seuls les administrateurs modifient les paramètres.",
+    "audit": "Seuls les administrateurs consultent le journal d'audit.",
+    "usage": "Seuls les administrateurs voient l'utilisation."
+  },
+  "actions": {
+    "ok": "OK",
+    "cancel": "Annuler",
+    "confirm": "Confirmer",
+    "close": "Fermer",
+    "save": "Enregistrer",
+    "delete": "Supprimer",
+    "edit": "Modifier",
+    "refresh": "Actualiser",
+    "search": "Rechercher"
+  },
+  "dialog": {
+    "notice": "Information",
+    "pleaseConfirm": "Veuillez confirmer"
+  },
+  "multiPick": {
+    "placeholder": "Rechercher pour ajouter…",
+    "notRegistered": "{{value}} : non enregistré",
+    "remove": "Retirer {{value}}",
+    "typeMore": "Tapez davantage pour affiner…"
+  },
+  "status": {
+    "done": "terminé",
+    "reused": "réutilisé",
+    "skipped": "ignoré",
+    "running": "en cours",
+    "pending": "en attente",
+    "failed": "échoué",
+    "upstream_failed": "amont échoué",
+    "queued": "en file d’attente",
+    "succeeded": "réussi",
+    "cancelled": "annulé",
+    "cancelling": "annulation…",
+    "paused": "en pause",
+    "pausing": "mise en pause…",
+    "active": "active",
+    "yanked": "retirée",
+    "disabled": "désactivé",
+    "up": "disponible",
+    "down": "indisponible",
+    "unknown": "inconnu"
+  },
+  "trigger": {
+    "manual": "manuel",
+    "schedule": "planifié",
+    "sensor": "capteur"
+  },
+  "counts": {
+    "item": "{{n}} {{status}}",
+    "title": "{{status}} : {{n}}"
+  },
+  "badge": {
+    "official": "officiel",
+    "custom": "personnalisé"
+  },
+  "roles": {
+    "viewer": "lecteur",
+    "engineer": "ingénieur",
+    "admin": "administrateur"
+  },
+  "table": {
+    "search": "Rechercher",
+    "empty": "Rien ici.",
+    "filterAll": "{{label}} : tous",
+    "filterOption": "{{label}} : {{value}}",
+    "clear": "Effacer",
+    "selected_one": "{{count}} sélectionné",
+    "selected_other": "{{count}} sélectionnés",
+    "selectAll_one": "Sélectionner les {{count}}",
+    "selectAll_other": "Sélectionner les {{count}}",
+    "selectAllMatching_one": "Sélectionner {{count}} résultat correspondant",
+    "selectAllMatching_other": "Sélectionner les {{count}} résultats correspondants",
+    "clearSelection": "Effacer la sélection",
+    "selectPage": "Sélectionner cette page",
+    "noMatch": "Aucun résultat pour cette recherche ou ce filtre.",
+    "countTotal": "{{n}} au total",
+    "countMatching": "{{n}} correspondants",
+    "countOf": "{{shown}} sur {{total}}",
+    "showing": "affichage {{from}}–{{to}}",
+    "rowsPerPage": "Lignes par page",
+    "firstPage": "Première page",
+    "lastPage": "Dernière page",
+    "prev": "‹ Préc.",
+    "next": "Suiv. ›",
+    "page": "Page {{page}} sur {{pages}}"
+  },
+  "columns": {
+    "name": "Nom",
+    "version": "Version",
+    "owner": "Propriétaire",
+    "updated": "Mis à jour",
+    "created": "Créé",
+    "description": "Description",
+    "kind": "Type",
+    "status": "Statut",
+    "startedBy": "Lancé par",
+    "notPublished": "non publié"
+  },
+  "account": {
+    "label": "Compte",
+    "page": "Compte",
+    "logout": "Se déconnecter",
+    "passwordResetTip": "Votre mot de passe a été réinitialisé : choisissez-en un nouveau",
+    "passwordResetBanner": "Un administrateur a réinitialisé votre mot de passe : choisissez-en un nouveau."
+  },
+  "bell": {
+    "title": "Notifications",
+    "period": "{{days}} derniers jours",
+    "empty": "Rien pour le moment. Les exécutions échouées ou bloquées, les problèmes de stockage et les demandes de compte apparaissent ici.",
+    "all": "Toutes les notifications →"
+  },
+  "search": {
+    "placeholder": "Rechercher flux, opérateurs, documentation…  ( / )",
+    "label": "Tout rechercher",
+    "nothingFound": "Aucun résultat pour « {{q}} »."
+  },
+  "coEditors": {
+    "label": "Co-éditeurs",
+    "placeholder": "Ajouter une personne…",
+    "none": "aucun",
+    "help": "Ils peuvent modifier, enregistrer, publier et exécuter comme le propriétaire, mais pas supprimer, transférer ni changer cette liste."
+  },
+  "searchSelect": {
+    "placeholder": "Tapez pour rechercher…",
+    "more": "{{shown}} sur {{total}} affichés : tapez pour affiner"
+  }
+}

@@ -1,0 +1,106 @@
+name: example-curator-review
+description: "NeMo Curator, many functions of one operator (recipe): Nemotron web text → curator_text_modify with six modifiers chained (cleaned text next to the original) → curator_text_filter in annotate mode with 17 filters (a score per filter, kept, rejected_by: nothing dropped yet) → the kept rows and the rejected rows side by side, to tune the limits before you drop anything. Needs the curator_text operators: an admin imports them under Operators → Import NeMo Curator."
+sensor:
+  enabled: false
+  asset: ""
+schedule:
+  enabled: false
+  cron: ""
+param_presets: []
+spec:
+  params: {}
+  steps:
+    web_text:
+      operator: list_files
+      inputs: []
+      params:
+        backend: cold
+        prefix: nemotron
+        include:
+          - "Nemotron-Pretraining-Dataset-sample/Nemotron-CC-High-Quality/*.parquet"
+          - "Nemotron-Pretraining-Dataset-sample/Nemotron-CC-MATH/*.parquet"
+    clean:
+      operator: curator_text_modify
+      inputs:
+        - web_text
+      params:
+        # run in this order: each modifier gets the text the one before produced
+        modifiers:
+          - UnicodeReformatter
+          - MarkdownRemover
+          - UrlRemover
+          - name: LineRemover
+            args:
+              patterns:
+                - Advertisement
+                - Share this
+                - Read more
+          - BoilerPlateStringModifier
+          - NewlineNormalizer
+        text_field: text
+        output_field: clean_text
+        format: parquet
+    score:
+      operator: curator_text_filter
+      inputs:
+        - clean
+      params:
+        mode: annotate
+        text_field: clean_text
+        filters:
+          - name: WordCountFilter
+            args:
+              min_words: 50
+              max_words: 100000
+          - MeanWordLengthFilter
+          - LongWordFilter
+          - NonAlphaNumericFilter
+          - SymbolsToWordsFilter
+          - name: NumbersFilter
+            args:
+              max_number_to_text_ratio: 0.3
+          - UrlsFilter
+          - BulletsFilter
+          - WhiteSpaceFilter
+          - PunctuationFilter
+          - EllipsisFilter
+          - CommonEnglishWordsFilter
+          - BoilerPlateStringFilter
+          - RepeatedLinesFilter
+          - RepeatedParagraphsFilter
+          - RepeatingTopNGramsFilter
+          - RepeatingDuplicateNGramsFilter
+        format: jsonl
+    kept:
+      operator: filter_records
+      inputs:
+        - score
+      params:
+        where: kept == true
+        format: jsonl
+    rejected:
+      operator: filter_records
+      inputs:
+        - score
+      params:
+        where: kept == false
+        format: jsonl
+  execution:
+    cluster: default
+    pool: shared
+layout:
+  web_text:
+    x: 300
+    y: 30
+  clean:
+    x: 300
+    y: 160
+  score:
+    x: 300
+    y: 290
+  kept:
+    x: 120
+    y: 420
+  rejected:
+    x: 480
+    y: 420

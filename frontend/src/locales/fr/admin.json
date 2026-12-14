@@ -1,0 +1,737 @@
+{
+  "users": {
+    "title": "Utilisateurs",
+    "add": "Ajouter un utilisateur",
+    "roles": {
+      "viewer": {
+        "label": "Lecteur",
+        "what": "voit tout, ne modifie rien"
+      },
+      "engineer": {
+        "label": "Ingénieur",
+        "what": "crée des flux et des opérateurs ; ne modifie et n'exécute que ceux dont il est propriétaire ou co-éditeur"
+      },
+      "admin": {
+        "label": "Administrateur",
+        "what": "modifie et exécute tout, gère les utilisateurs, décide quels opérateurs sont officiels"
+      }
+    },
+    "roleItem": "<b>{{label}}</b> : {{what}}",
+    "rolesEnd": ". ",
+    "intro": "Un changement de rôle s'applique immédiatement. Les comptes désactivés ne peuvent plus se connecter ; ce qu'ils possèdent reste (transférez-le depuis sa page).",
+    "resetPassword": {
+      "title": "Réinitialiser le mot de passe",
+      "confirm": "Réinitialiser",
+      "message": "Donner à {{user}} le mot de passe 12345678 ? Son mot de passe actuel ne fonctionnera plus ; il lui sera demandé d'en choisir un nouveau après connexion.",
+      "doneTitle": "Mot de passe temporaire",
+      "doneMessage": "Mot de passe temporaire pour {{user}} :\n\n{{password}}\n\nAffiché uniquement maintenant : envoyez-le à la personne. Elle choisira un nouveau mot de passe sur sa page Compte."
+    },
+    "pending": {
+      "title": "En attente d'approbation ({{n}})",
+      "asked": "demandé le {{time}}",
+      "roleToGive": "Rôle à attribuer",
+      "approve": "Approuver",
+      "reject": "Refuser",
+      "rejectTitle": "Refuser la demande",
+      "rejectMessage": "Refuser la demande de compte de {{user}} ?"
+    },
+    "table": {
+      "search": "Rechercher un nom ou un e-mail…",
+      "empty": "Aucun utilisateur.",
+      "you": "(vous)",
+      "ownRole": "Un autre administrateur doit changer votre rôle"
+    },
+    "fields": {
+      "userId": "ID utilisateur",
+      "email": "E-mail",
+      "name": "Nom",
+      "role": "Rôle",
+      "status": "Statut",
+      "flows": "Flux",
+      "operators": "Opérateurs",
+      "added": "Ajouté"
+    },
+    "status": {
+      "active": "actif",
+      "disabled": "désactivé"
+    },
+    "filter": {
+      "active": "Actif",
+      "disabled": "Désactivé"
+    },
+    "actions": {
+      "edit": "Modifier",
+      "editTip": "Modifier le nom ou le rôle",
+      "resetPassword": "Réinitialiser le mot de passe",
+      "resetPasswordTip": "Réinitialiser le mot de passe à 12345678",
+      "enable": "Activer",
+      "enableTip": "Activer ce compte (la personne peut se reconnecter)",
+      "disable": "Désactiver",
+      "disableTip": "Désactiver ce compte (la personne ne peut plus se connecter)"
+    },
+    "form": {
+      "editTitle": "Modifier {{user}}",
+      "userIdPlaceholder": "vide : d'après l'e-mail",
+      "userIdHelp": "Pour se connecter (ou l'e-mail). 3 à 32 caractères : lettres, chiffres, . _ -",
+      "ownRole": "(un autre administrateur change votre propre rôle)",
+      "password": "Mot de passe",
+      "newPassword": "Nouveau mot de passe",
+      "passwordHelp": "Au moins {{n}} caractères.",
+      "newPasswordHelp": "Laissez vide pour conserver le mot de passe actuel.",
+      "passwordAgain": "Confirmer le mot de passe",
+      "passwordMismatch": "Différent du mot de passe ci-dessus.",
+      "passwordsDiffer": "Les deux mots de passe sont différents."
+    }
+  },
+  "audit": {
+    "title": "Journal d'audit",
+    "intro": "Chaque modification et action sensible, de la plus récente à la plus ancienne : qui, quoi, sur quel élément, avec les détails. La recherche porte sur la personne, l'action et l'élément.",
+    "search": "Rechercher une personne, une action ou un élément…",
+    "fields": {
+      "when": "Quand",
+      "person": "Personne",
+      "action": "Action",
+      "item": "Élément",
+      "details": "Détails"
+    },
+    "periods": {
+      "any": "n'importe quand",
+      "day": "dernières 24 heures",
+      "week": "7 derniers jours",
+      "month": "30 derniers jours",
+      "quarter": "90 derniers jours"
+    }
+  },
+  "usage": {
+    "title": "Utilisation",
+    "lastDays_one": "{{count}} dernier jour",
+    "lastDays_other": "{{count}} derniers jours",
+    "kpi": {
+      "runs": "exécutions",
+      "failed": "échouées ({{pct}})",
+      "runTime": "durée d'exécution",
+      "spaceUsed": "espace utilisé par ces exécutions"
+    },
+    "perFlow": "Par flux",
+    "perPerson": "Par personne",
+    "perDay": "Par jour",
+    "slowSteps": {
+      "title": "Étapes les plus longues",
+      "help": "Temps total et temps moyen par élément des étapes de chaque flux (les éléments traités en parallèle s'additionnent : le total est du travail, pas du temps d'attente)."
+    },
+    "fields": {
+      "flow": "Flux",
+      "startedBy": "Lancé par",
+      "day": "Jour",
+      "step": "Étape",
+      "items": "Éléments",
+      "total": "Total",
+      "perItem": "Par élément",
+      "runs": "Exécutions",
+      "failed": "Échouées",
+      "failureRate": "Taux d'échec",
+      "runTime": "Durée d'exécution",
+      "spaceUsed": "Espace utilisé"
+    },
+    "units": {
+      "hours": "{{n}} h",
+      "minutes": "{{n}} min",
+      "seconds": "{{n}} s"
+    }
+  },
+  "settings": {
+    "title": "Paramètres",
+    "tabs": {
+      "general": "Général",
+      "runs": "Exécutions et stockage",
+      "notify": "Notifications",
+      "accounts": "Comptes",
+      "backup": "Sauvegardes",
+      "cleanup": "Nettoyage",
+      "signin": "Image de marque et connexion"
+    },
+    "save": "Enregistrer les paramètres",
+    "saved": "Enregistré à {{time}}.",
+    "on": "activé",
+    "lastChanged": "Dernière modification par {{by}}, {{time}}.",
+    "general": {
+      "timezone": {
+        "label": "Fuseau horaire (décalage UTC)",
+        "useHere": "Utiliser celui de cet ordinateur ({{zone}})",
+        "help": "Chaque planification s'exécute à ce décalage par rapport à UTC : planifications des flux, sauvegarde et nettoyage automatiques. Le décalage est fixe : l'heure d'été ne le change pas, ajustez-le vous-même si vos horloges changent."
+      },
+      "language": {
+        "label": "Langue par défaut",
+        "help": "Pour les personnes qui n'ont pas choisi de langue (Compte → Préférences, ou la page de connexion)."
+      },
+      "registration": {
+        "label": "Inscription",
+        "check": "les personnes peuvent demander un compte sur la page de connexion (un administrateur l'approuve)"
+      },
+      "workStorage": {
+        "label": "Stockage de travail par défaut",
+        "help": "Où les exécutions écrivent les sorties de leurs étapes, sauf si un flux en choisit un autre (Paramètres du flux)."
+      },
+      "passwordLength": {
+        "label": "Longueur du mot de passe",
+        "text": "<value/> <muted>caractères au minimum (mots de passe nouveaux et modifiés)</muted>"
+      },
+      "runsPerPerson": {
+        "label": "Exécutions par personne",
+        "text": "<value/> <muted>en cours ou en file d'attente à la fois (0 : pas de limite ; les planifications et les capteurs ne sont pas limités)</muted>"
+      },
+      "stuckAfter": {
+        "label": "Bloquée après",
+        "text": "<value/> <muted>minutes sans élément terminé : l'exécution est marquée bloquée (page Exécutions ; une notification)</muted>"
+      },
+      "tableSearches": {
+        "label": "Recherches des tableaux",
+        "text": "<value/> <muted>minutes mémorisées par défaut (chacun peut le changer sur sa page Compte)</muted>"
+      },
+      "storageChecks": {
+        "label": "Vérifications du stockage",
+        "text": "toutes les <check/> minutes ; utilisation mesurée toutes les <measure/> heures"
+      },
+      "secrets": {
+        "label": "Secrets enregistrés",
+        "on": "chiffrés",
+        "off": "non chiffrés",
+        "keyId": "id de la clé maîtresse {{id}}",
+        "helpOn": "Les mots de passe et clés des sources de données et du stockage sont enregistrés chiffrés avec la clé maîtresse IDFP_SECRET_KEY (dans l'environnement du serveur, jamais dans la base). Gardez la clé en lieu sûr et séparée des sauvegardes : sans elle, les secrets enregistrés sont illisibles. Afficher montre toujours le texte d'origine.",
+        "helpOff": "IDFP_SECRET_KEY n'est pas définie : les mots de passe et clés des sources de données et du stockage sont enregistrés en clair dans la base. Définissez-la (32 octets aléatoires, p. ex. `openssl rand -base64 32`) dans l'environnement du serveur et redémarrez : les secrets existants sont chiffrés aussitôt."
+      },
+      "upload": {
+        "label": "Limite de téléversement",
+        "help": "Taille maximale d'un fichier téléversé dans Stockage → Parcourir. Jusqu'à 5 Go par fichier sur un stockage S3."
+      },
+      "dateFormat": {
+        "label": "Format de date et d’heure",
+        "help": "Pour toutes les personnes qui n’ont pas choisi le leur dans Compte → Préférences. Heures sur 24 h, à l’heure de l’ordinateur de chacun."
+      }
+    },
+    "cron": {
+      "label": "Planification (cron)",
+      "examplesPick": "exemples…",
+      "examples": {
+        "daily": "tous les jours à 02:00",
+        "sundays": "le dimanche à 03:00",
+        "sixHours": "toutes les 6 heures",
+        "monthly": "le 1er du mois à 01:30"
+      },
+      "help": "minute heure jour-du-mois mois jour-de-la-semaine, dans le fuseau {{timezone}} (Général → Fuseau horaire)",
+      "next": "prochaine : {{time}}",
+      "saveToSee": "enregistrez pour voir la prochaine exécution"
+    },
+    "backup": {
+      "schedule": "Planification",
+      "automatic": "Sauvegarde automatique",
+      "what": "un export de tous les flux, opérateurs, sources de données, backends de stockage et pages de documentation",
+      "where": "Où",
+      "dateTime": "date-heure",
+      "keep": {
+        "label": "Conserver",
+        "text": "<value/><muted>sauvegardes les plus récentes ; les plus anciennes sont supprimées</muted>"
+      },
+      "secrets": {
+        "label": "Secrets",
+        "check": "inclure les mots de passe et les clés",
+        "help": "La restauration ne demande alors aucune saisie de secrets, mais le stockage des sauvegardes doit être protégé comme les systèmes eux-mêmes."
+      }
+    },
+    "cleanup": {
+      "rules": "Règles",
+      "automatic": "Nettoyage automatique",
+      "deleteFiles": {
+        "label": "Supprimer les fichiers d'exécution",
+        "text": "<s>plus anciens que</s><days/><s>jours,</s><s>sauf les</s><keep/><s>exécutions les plus récentes de chaque flux</s>",
+        "help": "Uniquement les exécutions terminées. Les exécutions qui contiennent la dernière version d'un jeu de données exporté sont toujours conservées. L'historique d'une exécution (éléments, lignage, journaux) reste ; seuls ses fichiers sont supprimés."
+      }
+    },
+    "notify": {
+      "bell": {
+        "title": "Intégré : la cloche",
+        "text": "Toujours actif, rien à configurer. Chaque événement apparaît sous la <b>cloche</b> en haut d’IDCP : tous pour les admins, et chacun voit aussi quand <i>ses propres</i> exécutions échouent ou réussissent. <b>Toutes les notifications</b>, en bas de la cloche, ouvre l’historique complet."
+      },
+      "chat": {
+        "title": "Facultatif : les envoyer aussi ailleurs",
+        "text": "Ajoutez autant de destinations que vous voulez, chacune avec ses événements. Puis Enregistrer."
+      },
+      "webhook": {
+        "name": "Nom",
+        "namePlaceholder": "p. ex. canal de l'équipe",
+        "url": "URL du webhook",
+        "test": "Tester",
+        "remove": "Retirer",
+        "removeTip": "Retirer ce webhook",
+        "sent": "envoyé (HTTP {{status}})",
+        "failed": "échec : {{error}}",
+        "events": "Événements",
+        "eventsPlaceholder": "Rechercher des événements à ajouter… (* = tous)",
+        "allEvents": "tous les événements",
+        "add": "Ajouter un webhook"
+      },
+      "keep": "Conserver les notifications",
+      "days": "jours",
+      "keepHelp": "Les plus anciennes sont supprimées automatiquement (7 à 3650 jours).",
+      "sound": {
+        "title": "Son d’alerte",
+        "none": "Aucun son envoyé : les navigateurs restent silencieux.",
+        "upload": "Envoyer un MP3…",
+        "replace": "Remplacer…",
+        "uploading": "Envoi…",
+        "play": "Écouter",
+        "remove": "Supprimer le son",
+        "when": "Le jouer pour",
+        "all": "chaque nouvelle notification",
+        "problems": "les problèmes seulement (échecs, stockage injoignable, …)",
+        "off": "jamais",
+        "help": "Un MP3 de 2 Mo au plus, joué dans chaque page IDCP ouverte quand une notification arrive (vérifié toutes les 30 s). Effet immédiat ; chacun peut le couper dans Compte → Préférences.",
+        "tooBig": "Le fichier dépasse 2 Mo."
+      },
+      "targets": {
+        "webhook": {
+          "title": "Canal de discussion (webhook)",
+          "what": "un message par événement dans un canal que toute l’équipe voit",
+          "setup": "<b>Mattermost :</b> <i>Menu principal → Intégrations → Webhooks entrants → Ajouter</i>, choisissez un canal, copiez l’URL (un admin système doit d’abord activer les webhooks entrants). <b>Slack :</b> <i>Apps → Incoming Webhooks → Add to Slack</i>. <b>Teams :</b> un flux <i>« Publier dans un canal à la réception d’une requête webhook »</i>. Collez l’URL, choisissez les événements, <b>Tester</b>.",
+          "url": "URL du webhook"
+        },
+        "mattermost": {
+          "title": "Messages directs Mattermost",
+          "what": "chacun reçoit ses notifications d’un bot, retrouvé par son e-mail",
+          "setup": "Dans Mattermost : <i>Console système → Intégrations → Comptes bot</i>, activez les comptes bot ; puis <i>Intégrations → Comptes bot → Ajouter</i> (par ex. idcp) et copiez son jeton. Les personnes sans compte Mattermost (même e-mail) sont ignorées.",
+          "url": "Adresse de Mattermost",
+          "token": "Jeton du bot"
+        },
+        "pmis": {
+          "title": "Cloche PMIS",
+          "what": "les notifications de chacun apparaissent aussi dans sa cloche PMIS",
+          "setup": "Dans PMIS, connectez-vous avec une personne autorisée à gérer les intégrations, ouvrez <i>Compte → Jetons d’API</i>, créez-en un et collez-le ici (il commence par pmis_). Un clic sur la notification dans PMIS ouvre IDCP.",
+          "url": "Adresse de PMIS",
+          "token": "Jeton d’API"
+        },
+        "add": "+ Ajouter : {{what}}"
+      }
+    },
+    "backups": {
+      "title": "Sauvegardes stockées",
+      "last": "dernière : {{time}}",
+      "noneYet": "aucune pour le moment",
+      "lastError": "dernière erreur : {{error}}",
+      "backingUp": "Sauvegarde…",
+      "now": "Sauvegarder maintenant",
+      "empty": "Aucune sauvegarde ici pour le moment. <b>Sauvegarder maintenant</b> crée la première ; avec la planification activée, une est faite à chaque échéance de la planification des sauvegardes (cron).",
+      "emptyTable": "Aucune sauvegarde à cet endroit pour le moment.",
+      "fields": {
+        "made": "Créée",
+        "size": "Taille",
+        "file": "Fichier"
+      },
+      "download": "Télécharger",
+      "downloadTip": "Télécharger cette sauvegarde",
+      "restore": "Restaurer…",
+      "restoring": "Restauration de <file>{{file}}</file> : choisissez ce qu'il advient de ce qui existe déjà, cliquez sur <b>Aperçu</b>, puis sur <b>Importer</b>. Rien n'est supprimé.",
+      "closeRestore": "fermer"
+    },
+    "cleanupRun": {
+      "title": "Ce que les règles enregistrées suppriment maintenant",
+      "now": "Nettoyer maintenant",
+      "confirm": "Supprimer les fichiers",
+      "message_one": "Supprimer les fichiers de {{count}} exécution ({{size}}) ? Son historique reste. Utilise les règles telles qu'enregistrées.",
+      "message_other": "Supprimer les fichiers de {{count}} exécutions ({{size}}) ? Leur historique reste. Utilise les règles telles qu'enregistrées.",
+      "last_one": "dernier nettoyage {{time}} : {{count}} exécution, {{size}}",
+      "last_other": "dernier nettoyage {{time}} : {{count}} exécutions, {{size}}",
+      "never": "jamais exécuté",
+      "cleaning": "Nettoyage…",
+      "done_one": "Fichiers de {{count}} exécution supprimés, {{size}} libérés.",
+      "done_other": "Fichiers de {{count}} exécutions supprimés, {{size}} libérés.",
+      "doneSkipped_one": "Fichiers de {{count}} exécution supprimés, {{size}} libérés ; {{skipped}} ignorée(s) ({{reason}}).",
+      "doneSkipped_other": "Fichiers de {{count}} exécutions supprimés, {{size}} libérés ; {{skipped}} ignorée(s) ({{reason}}).",
+      "preview_one": "{{count}} exécution, {{size}}",
+      "preview_other": "{{count}} exécutions, {{size}}",
+      "previewNote": "(enregistrez d'abord les règles modifiées pour voir leur effet ici)",
+      "empty": "Rien à nettoyer avec ces règles.",
+      "fields": {
+        "run": "Exécution",
+        "flow": "Flux",
+        "started": "Démarrée",
+        "files": "Fichiers"
+      }
+    },
+    "signin": {
+      "intro": "Les textes à gauche de la page de connexion, dans la langue choisie ci-dessus. Laissez un champ vide pour utiliser le texte anglais que vous avez saisi, sinon le texte intégré (affiché en gris dans le champ).",
+      "headline": "Titre",
+      "highlight": "Fin du titre mise en valeur",
+      "tagline": "Accroche",
+      "tile": "Vignette {{n}}",
+      "tileTitle": "Titre",
+      "tileText": "Description",
+      "open": "Ouvrir la page de connexion",
+      "footerLeft": "Pied de page, gauche",
+      "footerLeftHelp": "En bas à gauche de la page de connexion, par ex. votre organisation. Vide : la version.",
+      "footerRight": "Pied de page, droite",
+      "footerRightHelp": "En bas à droite de la page de connexion, par ex. un copyright ou qui contacter en cas de besoin. Vide : © année et le nom de la plateforme.",
+      "tileIcon": "Icône (cliquez pour choisir)",
+      "tileColor": "Couleur",
+      "tileIconReset": "Icône intégrée",
+      "tileIconHelp": "Icône et couleur : identiques dans toutes les langues.",
+      "footerImage": "Image du pied de page",
+      "footerImageRemove": "Retirer l'image",
+      "footerImageHelp": "Le logo de votre entreprise, en bas à gauche de la page de connexion, avant le texte de gauche. PNG, JPEG, SVG ou WebP, jusqu'à 256 Ko ; un logo large convient. Identique dans toutes les langues."
+    },
+    "branding": {
+      "title": "Logo et nom",
+      "logo": "Logo",
+      "logoHelp": "PNG, JPEG, SVG ou WebP, jusqu'à 256 Ko ; une image carrée rend le mieux. Affiché sur la page de connexion, dans la barre du haut et comme icône de l'onglet du navigateur.",
+      "upload": "Téléverser une image…",
+      "builtIn": "Utiliser le logo intégré",
+      "tooBig": "L'image dépasse 256 Ko : choisissez-en une plus petite.",
+      "badType": "Choisissez une image PNG, JPEG, SVG ou WebP.",
+      "name": "Nom de la plateforme",
+      "nameHelp": "Affiché dans la barre du haut et sur la page de connexion. Vide : le nom anglais que vous avez saisi, sinon le nom intégré.",
+      "tabTitle": "Titre de l'onglet du navigateur",
+      "tabTitleHelp": "Le titre de l'onglet du navigateur et des favoris. Vide : le nom de la plateforme.",
+      "signinTexts": "Textes de la page de connexion",
+      "afterSave": "Les changements s'affichent après Enregistrer les paramètres.",
+      "textLanguage": "Langue des textes",
+      "textLanguageHelp": "Chaque langue a ses propres textes ; un champ vide utilise le texte anglais, sinon le texte intégré."
+    },
+    "tokenKept": "enregistré (tapez pour le remplacer)",
+    "lastError": "Dernier envoi en échec {{time}} : {{error}}",
+    "accounts": {
+      "title": "Se connecter avec les comptes d’autres systèmes",
+      "intro": "Quand IDCP ne reconnaît pas un mot de passe, il demande à chaque système ci-dessous tour à tour ; le premier qui l’accepte connecte la personne. Le même <b>e-mail</b> désigne la même personne partout. Ajoutez-en autant que nécessaire, puis <b>Enregistrer</b>.",
+      "removeTip": "Retirer cette source de comptes",
+      "moveUp": "Interroger cette source plus tôt",
+      "moveDown": "Interroger cette source plus tard",
+      "signIn": "Connexion",
+      "loginHelp": "La première fois, IDCP crée un compte avec le rôle Lecteur : changez-le dans Admin → Utilisateurs. Un compte IDCP désactivé le reste.",
+      "import": "Personnes",
+      "importNow": "Importer les personnes",
+      "imported": "{{created}} comptes créés, {{existing}} déjà présents.",
+      "importHelp": "Crée un compte IDCP (Lecteur) pour chaque personne listée, pour attribuer les rôles avant leur première connexion. Nécessite le jeton d’API ; enregistrez d’abord.",
+      "pmis": {
+        "setup": "On se connecte à IDCP avec son identifiant ou e-mail PMIS et son mot de passe PMIS.",
+        "tokenHelp": "Facultatif : seulement pour Importer les personnes. Dans PMIS : Compte → Jetons d’API (commence par pmis_). Stocké chiffré.",
+        "token": "Jeton d’API"
+      },
+      "add": "+ Ajouter {{system}}",
+      "url": "Adresse",
+      "login": "Autoriser la connexion avec un compte {{system}}",
+      "more": "D’autres types (par ex. LDAP / Active Directory, authentification unique OpenID Connect) pourront être ajoutés de la même façon.",
+      "mattermost": {
+        "setup": "On se connecte à IDCP avec son nom d’utilisateur ou e-mail Mattermost et son mot de passe Mattermost.",
+        "token": "Jeton du bot",
+        "tokenHelp": "Facultatif : seulement pour Importer les personnes. Le jeton d’un bot (Intégrations → Comptes bot), par ex. celui des messages directs Mattermost. Stocké chiffré."
+      }
+    },
+    "groups": {
+      "display": "Langue et heure",
+      "security": "Sécurité",
+      "runs": "Exécutions",
+      "storage": "Stockage",
+      "local": "Comptes IDCP"
+    }
+  },
+  "transfer": {
+    "title": "Sauvegarde et transfert",
+    "intro": "Exportez flux, opérateurs, sources de données, backends de stockage et documentation dans un seul fichier, et importez un tel fichier ici ou sur un autre serveur IDCP. L'import ne supprime jamais rien ; vous voyez ce qui va se passer avant que quoi que ce soit ne soit écrit.",
+    "kinds": {
+      "flows": {
+        "title": "Flux",
+        "search": "Rechercher des flux…"
+      },
+      "operators": {
+        "title": "Opérateurs",
+        "search": "Rechercher des opérateurs…"
+      },
+      "datasources": {
+        "title": "Sources de données",
+        "search": "Rechercher des sources de données…"
+      },
+      "storage": {
+        "title": "Stockage",
+        "search": "Rechercher un stockage…"
+      },
+      "docs": {
+        "title": "Documentation",
+        "search": "Rechercher dans la documentation…"
+      },
+      "datasets": {
+        "title": "Jeux de données",
+        "search": "Rechercher des jeux de données…"
+      },
+      "check_rules": {
+        "title": "Règles de contrôle",
+        "search": "Rechercher des règles de contrôle…"
+      }
+    },
+    "itemKinds": {
+      "flow": "flux",
+      "operator": "opérateur",
+      "operator_working_copy": "copie de travail d’opérateur",
+      "datasource": "source de données",
+      "storage": "backend de stockage",
+      "doc": "page de documentation",
+      "dataset": "réglages de jeu de données",
+      "check_rule": "règle de contrôle"
+    },
+    "fields": {
+      "flow": "Flux",
+      "published": "Publié",
+      "workingCopy": "Copie de travail",
+      "operator": "Opérateur",
+      "shape": "Forme",
+      "version": "Version",
+      "package": "Paquet",
+      "kind": "Type",
+      "dataSource": "Source de données",
+      "connector": "Connecteur",
+      "backend": "Backend",
+      "tier": "Niveau",
+      "page": "Page",
+      "address": "Adresse",
+      "draft": "Brouillon",
+      "name": "Nom",
+      "result": "Résultat",
+      "willBe": "Sera",
+      "note": "Remarque"
+    },
+    "notYet": "pas encore",
+    "yes": "oui",
+    "draft": "brouillon",
+    "export": {
+      "title": "Exporter",
+      "versions": {
+        "label": "Versions",
+        "all": "toutes les versions (l'historique complet des flux et des opérateurs)",
+        "latest": "uniquement la dernière version"
+      },
+      "workingCopies": {
+        "label": "Copies de travail",
+        "check": "inclure les copies de travail non publiées des flux et des opérateurs"
+      },
+      "dependencies": {
+        "label": "Inclure ce qu'utilisent les flux",
+        "check": "les opérateurs, sources de données et backends de stockage qu'utilisent les flux choisis"
+      },
+      "secrets": {
+        "label": "Inclure les secrets",
+        "check": "mots de passe et clés des sources de données et du stockage",
+        "warning": "Le fichier contiendra les mots de passe et les clés en clair : conservez-le aussi précieusement que les systèmes eux-mêmes."
+      },
+      "exporting": "Export…",
+      "button_one": "Exporter {{count}} élément",
+      "button_other": "Exporter {{count}} éléments"
+    },
+    "import": {
+      "title": "Importer",
+      "file": "Fichier d'export",
+      "exists": {
+        "flows": "Un flux qui existe ici",
+        "working_copies": "Une copie de travail qui existe ici",
+        "datasources": "Une source de données qui existe ici",
+        "storage": "Un backend de stockage qui existe ici",
+        "docs": "Une page de documentation qui existe ici",
+        "datasets": "Un jeu de données qui existe ici"
+      },
+      "datasetPolicy": {
+        "keep": "garde ses réglages ; seul ce qui lui manque est complété",
+        "replace": "reçoit les réglages importés"
+      },
+      "flowPolicy": {
+        "version": "reçoit les versions qui lui manquent (ou, si son historique diffère, la dernière du fichier comme sa prochaine version)",
+        "skip": "reste tel quel (seules les versions manquantes sont ajoutées)"
+      },
+      "policy": {
+        "keep": "est conservé tel quel",
+        "replace": "est remplacé par celui importé"
+      },
+      "operators": {
+        "label": "Opérateurs",
+        "help": "Une version qui existe ici n'est jamais modifiée : un code identique est ignoré, un code différent est signalé."
+      },
+      "reading": "Lecture…",
+      "preview": "Aperçu",
+      "importing": "Import…",
+      "import": "Importer",
+      "manifest": "Fichier exporté le {{at}} par {{by}}.",
+      "manifestSecrets": "Fichier exporté le {{at}} par {{by}} · contient des secrets.",
+      "search": "Rechercher des éléments…",
+      "outcome": {
+        "done": "fait",
+        "kept": "conservé",
+        "failed": "échoué"
+      }
+    }
+  },
+  "account": {
+    "title": "Compte",
+    "resetBanner": "Un administrateur a réinitialisé votre mot de passe. Choisissez-en un nouveau ci-dessous.",
+    "tabs": {
+      "profile": "Profil",
+      "password": "Mot de passe",
+      "prefs": "Préférences"
+    },
+    "profile": {
+      "userId": "ID utilisateur",
+      "email": "E-mail",
+      "role": "Rôle",
+      "roleNote": "(les administrateurs changent les rôles)",
+      "memberSince": "Membre depuis",
+      "name": "Nom",
+      "namePlaceholder": "Votre nom",
+      "saved": "Enregistré."
+    },
+    "password": {
+      "current": "Mot de passe actuel",
+      "new": "Nouveau mot de passe",
+      "newPlaceholder": "au moins {{n}} caractères",
+      "again": "Confirmer le nouveau mot de passe",
+      "change": "Changer le mot de passe",
+      "differ": "Les deux nouveaux mots de passe sont différents.",
+      "changed": "Mot de passe changé."
+    },
+    "mine": {
+      "flows": {
+        "tab": "Mes flux",
+        "search": "Rechercher dans mes flux…",
+        "empty": "Vous ne possédez encore aucun flux.",
+        "notYet": "pas encore",
+        "never": "jamais"
+      },
+      "operators": {
+        "tab": "Mes opérateurs",
+        "search": "Rechercher dans mes opérateurs…",
+        "empty": "Vous ne possédez encore aucun opérateur."
+      },
+      "runs": {
+        "tab": "Mes exécutions",
+        "search": "Rechercher un ID d'exécution ou un nom de flux…",
+        "empty": "Vous n'avez encore lancé aucune exécution.",
+        "workingCopy": "copie de travail"
+      }
+    },
+    "fields": {
+      "flow": "Flux",
+      "description": "Description",
+      "published": "Publié",
+      "lastRun": "Dernière exécution",
+      "operator": "Opérateur",
+      "kind": "Type",
+      "shape": "Forme",
+      "latest": "Dernière",
+      "run": "Exécution",
+      "status": "Statut",
+      "started": "Démarrée"
+    },
+    "prefs": {
+      "language": "Langue",
+      "rememberSearches": "Mémoriser les recherches des tableaux pendant",
+      "rememberHelp": "Les tableaux gardent leur recherche, leurs filtres et leur page pendant cette durée après votre dernière utilisation ; le tri et le nombre de lignes par page sont toujours conservés. Enregistré dans ce navigateur.",
+      "memory": {
+        "never": "Pas du tout",
+        "m15": "15 minutes",
+        "h1": "1 heure",
+        "h4": "4 heures",
+        "d1": "1 jour",
+        "w1": "1 semaine"
+      },
+      "sound": {
+        "label": "Son d’alerte",
+        "check": "Jouer le son d’alerte dans ce navigateur",
+        "help": "Quand une notification arrive (si un admin a envoyé un son). Les navigateurs ne jouent un son qu’après un clic sur la page."
+      },
+      "theme": {
+        "label": "Thème",
+        "system": "Comme mon navigateur",
+        "light": "Clair",
+        "dark": "Sombre",
+        "help": "Enregistré avec votre compte : il vous suit dans les autres navigateurs. Indigo : barre du haut et barre latérale indigo autour d’une zone de travail claire. « Comme mon navigateur » utilise Clair ou Sombre selon le réglage d’apparence du navigateur (qui suit l’ordinateur par défaut).",
+        "indigo": "Indigo"
+      },
+      "dateFormat": {
+        "label": "Format de date et d’heure",
+        "default": "Par défaut de la plateforme ({{sample}})",
+        "help": "Comment les dates et heures s’affichent partout dans IDCP. Enregistré avec votre compte."
+      }
+    }
+  },
+  "login": {
+    "language": "Langue",
+    "requested": "<b>Demande envoyée.</b> Un administrateur approuvera votre compte et choisira son rôle. Vous pourrez vous connecter une fois qu'il sera approuvé.",
+    "backToSignIn": "Retour à la connexion",
+    "createAccount": "Créer un compte",
+    "userId": "ID utilisateur",
+    "userIdHelp": "Pour se connecter. 3 à 32 caractères : lettres, chiffres, . _ -",
+    "name": "Nom",
+    "email": "E-mail",
+    "userIdOrEmail": "ID utilisateur ou e-mail",
+    "password": "Mot de passe",
+    "passwordAgain": "Confirmer le mot de passe",
+    "passwordsDiffer": "Les deux mots de passe sont différents.",
+    "requestAccount": "Demander un compte",
+    "signIn": "Se connecter",
+    "haveAccount": "Vous avez déjà un compte ? <action>Se connecter</action>",
+    "welcome": "Bon retour !",
+    "welcomeSub": "Connectez-vous pour accéder à {{name}}",
+    "registerSub": "Demandez un compte : un administrateur l'approuve et choisit votre rôle.",
+    "requestSent": "Demande envoyée",
+    "showPassword": "Afficher le mot de passe",
+    "hidePassword": "Masquer le mot de passe",
+    "remember": "Se souvenir de moi",
+    "forgot": "Mot de passe oublié ?",
+    "forgotText": "Les mots de passe ne sont pas réinitialisés par e-mail. Demandez à un administrateur d'en définir un nouveau (Admin → Utilisateurs) ; vous pourrez ensuite le changer dans Compte.",
+    "newPasswordMin": "Mot de passe (au moins {{n}} caractères)",
+    "askAdmin": "Pas de compte ? Demandez à l'administrateur de la plateforme.",
+    "hero": {
+      "headline": "Des données brutes aux",
+      "highlight": "jeux de données fiables",
+      "tagline": "Connectez vos sources de données, créez des flux qui nettoient, filtrent et dédupliquent les données à grande échelle sur Ray, vérifiez leur qualité et publiez des jeux de données versionnés que vos équipes peuvent trouver et réutiliser."
+    },
+    "features": {
+      "catalog": {
+        "title": "Catalogue de données",
+        "text": "Trouvez les jeux de données avec leur schéma, leurs responsables et leur lignage."
+      },
+      "pipelines": {
+        "title": "Pipelines de données",
+        "text": "Construisez des flux étape par étape et exécutez-les sur Ray à toute échelle."
+      },
+      "quality": {
+        "title": "Qualité des données",
+        "text": "Des contrôles sur chaque jeu de données : les mauvaises données ne partent jamais."
+      },
+      "connections": {
+        "title": "Connexions de données",
+        "text": "Lisez et écrivez des bases de données, des stockages objet et des serveurs de fichiers."
+      }
+    },
+    "noAccount": "Pas de compte ? <action>S'inscrire</action>",
+    "footer": "© {{year}} {{name}}",
+    "version": "Version {{version}}"
+  },
+  "notifications": {
+    "title": "Notifications",
+    "intro": "Tout ce qui est arrivé dans votre cloche ces {{days}} derniers jours. La cloche n’affiche que les 30 plus récentes.",
+    "search": "Rechercher dans les messages…",
+    "event": "Événement",
+    "message": "Message",
+    "new": "nouveau",
+    "events": {
+      "run.failed": "Exécution échouée",
+      "run.succeeded": "Exécution réussie",
+      "run.stuck": "Exécution bloquée",
+      "storage.down": "Stockage injoignable",
+      "storage.up": "Stockage rétabli",
+      "user.registered": "Demande de compte",
+      "backup.done": "Sauvegarde faite",
+      "backup.failed": "Sauvegarde échouée",
+      "cleanup.done": "Nettoyage fait",
+      "scheduler.takeover": "Planificateur déplacé",
+      "check.failed": "Contrôle échoué",
+      "dataset.late": "Jeu de données en retard",
+      "impact.notice": "Avis de changement",
+      "schema.changed": "Schéma modifié"
+    }
+  }
+}

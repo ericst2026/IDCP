@@ -1,0 +1,1447 @@
+# Standard operators
+<!-- section: pipelines -->
+
+The operators that ship with IDCP, installed **official** at the first start. Each is an ordinary package you can open, test and publish new versions of (admins). **Parallel** aggregates run in slices on many workers ([Running on Ray](/docs/running-on-ray)). Open an operator's page for its parameters and code. Two example packages are installed as well, as **custom** operators: `pdf_tools` and `chunk_threshold` (see *Example operators* at the end).
+
+How to read this page:
+
+- **Reading and writing data** and the two **worked examples** show the operators in real flows.
+- **At a glance** lists every operator by shape, with its parameters.
+- **Every standard operator: parameters** gives each operator's parameters with their exact defaults, an example and what to watch out for.
+- **NeMo Curator text operators** covers the six `curator_text_*` operators.
+
+Things most operators share:
+
+- **Table operators** (`*_records`, `curator_text_*`, …) read any table file: JSON Lines, JSON (a list of objects), CSV or Parquet, and also database pages from `datasource_read`. They stream the rows, so files larger than memory are fine. They write a table again in their `format` parameter (`jsonl` unless said otherwise) and set the item field `rows`.
+- **Field names** may point into nested objects with dots: `customer.id` reads `{"customer": {"id": …}}` (a literal key `customer.id` wins). Where an operator only takes top-level fields, its section says so.
+- **Every output format keeps every field of every row**, also when rows have different fields (MongoDB documents, `_errors` added to some rows). In CSV and Parquet a row without a field gets an empty value (`null` in Parquet); a Parquet column whose values mix types is stored as text.
+- **CSV values are text.** A CSV `amount` of `20` is the text `"20"`. Conditions compare it as a number when the other side is a number; `allowed` lists and `mask_fields` do not. Cast first with `reshape_records` when it matters.
+- Any parameter can be a run parameter: `${params.name}`.
+
+
+## Reading and writing data: sources and sinks
+
+Every flow starts with a **source** (it makes the items) and usually ends with a **sink** or an export (it puts the results somewhere). These are the operators you will use most.
+
+| You want to… | Use | Reads / writes |
+|---|---|---|
+| process **files** in IDCP storage (cold, warm, hot) | `list_files` | one item per file |
+| process **files** in an outside file system (S3, SFTP, SMB, WebDAV, Hugging Face, …) | `datasource_files` | one item per file |
+| process **rows** of a database, warehouse, search index, queue, API, lakehouse table or files-as-tables | `datasource_read` | one item per page of rows |
+| process what **another flow** published | `asset_items` | the items of one version of an exported dataset |
+| write **rows** into a database, index, queue, vector store, table files, … | `datasource_write` | rows of each item |
+| put **files** into an outside file system | `datasource_upload` | each item's file |
+| put **files** into IDCP storage (usually hot) | `publish_files` | each item's file, one folder per run |
+| let **other flows** use a step's results | *no operator*: the step's **Output** tab, *Export as dataset* | versions of the step's items |
+
+The `datasource_*` operators work with every data source registered under **Data sources**, through its **connector** (one per system: PostgreSQL, MongoDB, Kafka, …). One operator covers them all; the parameters below say which apply to which kind of system. Parameters that do not apply to the chosen data source are ignored.
+
+**Example flows** (under **Flows**, ready to open and run; each one's description says what it shows):
+
+| Flow | Shows |
+|---|---|
+| `example-db-to-db` | `datasource_read` (MongoDB `orders`) → `filter_records` → `datasource_write` (upsert into `big_orders` by `order_id`) |
+| `example-incremental-read` | `datasource_read` with `watermark_field: updated_at`: later runs read only new or changed rows → `datasource_write` |
+| `example-files-to-hot` | `list_files` (PDFs in cold:/scans) → `file_info` → `publish_files` (hot:/examples/pdf-info) |
+| `example-asset-to-hot` | `asset_items` (the `scans-md` exported dataset) → `publish_files` (hot:/examples/scans-md) |
+| `example-join-databases` | (explained in detail below) two databases joined: `datasource_read` (orders) → inline join that looks up each order's customer in another database (`ctx.datasource`, declared in the step's `uses`) → inline update of fields → `datasource_write` into a third database **and** `combine_records` (`format: parquet`) → `publish_files`: one Parquet file |
+| `example-lookup-join` | the same join without code: `datasource_read` (orders) and `datasource_read` (customers, another database) → `join_records` with a **lookup, match all** on the customers step (each worker loads the customers once) → `combine_records` (`format: csv`) |
+| `example-training-dataset` | (explained in detail below) a training-data recipe: `list_files` → `curator_text_modify` → `curator_text_filter` → `curator_text_exact_dedup` → Parquet text rows, and chat messages from conversations → quality checks → exported datasets `training-pretrain` and `training-sft` (with versions) → `publish_files` |
+| `example-curator-review` | (explained below, *NeMo Curator text operators*) one `curator_text_modify` with six modifiers, one `curator_text_filter` with 17 filters in **annotate** mode, then the kept and the rejected rows side by side |
+| `example-curator-paragraphs` | (explained below) `curator_text_add_id` → `curator_text_split` → `curator_text_modify` → `curator_text_filter` on each paragraph → `curator_text_join` → `curator_text_exact_dedup` |
+
+### datasource_read: rows from a data source
+
+Lists the data source's rows in **pages** (`page_size` rows each) and makes **one item per page**; each item holds its rows (JSON Lines), so later steps read them as a table (`input_kind = "records"`, `curator_text_*`, `filter_records`, …); file and text operators (`clean_text`, `publish_files`, …) read a page as a `.jsonl` file. Pages are listed and read **in parallel**.
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `datasource` | | the registered data source (**always**) |
+| `target` | | what to read: table, collection, index, topic, endpoint, folder, … (see below) |
+| `query` | | your own query instead of a plain `target` read (see below) |
+| `filter` | | a condition added to the `target` read |
+| `columns` | all | only these columns / fields |
+| `page_size` | 1000 | rows per item |
+| `watermark_field` | | read only rows **newer than last run** (a column such as `updated_at`) |
+| `incremental` | false | continue where the last run stopped, without a column (queue offsets, mail UIDs) |
+| `partition_by` | primary key | numeric column used to split a big table into parallel ranges (SQL) |
+| `format`, `include` | auto, all | file sources read as tables: file format and which files |
+| `max_items` | 0 = all | queues: stop after this many messages |
+| `max_pages` | 0 = all | APIs: stop after this many pages |
+| `options` | `{}` | connector-specific extras, as JSON (rarely needed) |
+
+**What `target`, `query` and `filter` mean for each kind of system:**
+
+| Kind of data source | `target` | `query` | `filter` | Also used |
+|---|---|---|---|---|
+| **SQL databases** (PostgreSQL, MySQL, MariaDB, SQL Server, Oracle, SQLite, DuckDB, Redshift, CockroachDB, Trino, Snowflake, BigQuery, Databricks) | table, e.g. `orders` | a full `SELECT …` (instead of target) | a WHERE condition, e.g. `status = 'paid'` | `columns`, `watermark_field`, `partition_by` |
+| **MongoDB** | collection | filter JSON, e.g. `{"status": "paid"}` | the same (extra filter) | `columns` (projection), `watermark_field` |
+| **Cassandra / ScyllaDB** | table | CQL WHERE condition | | `columns` |
+| **DynamoDB** | table | filter expression | | |
+| **Redis** | key pattern, e.g. `orders:*`; one list key (no `*`) is drained like a queue (each message read once) | | | `max_items` (draining a list) |
+| **Neo4j** | node label | a Cypher query returning rows | | |
+| **Elasticsearch / OpenSearch** | index or pattern | Query DSL JSON, e.g. `{"match": {"status": "paid"}}` | | `columns`, `watermark_field` |
+| **Solr** | collection | Solr `q`, e.g. `status:paid` | | |
+| **Kafka, RabbitMQ, SQS, MQTT** (queues) | topic / queue | | | `incremental` (continue from the last offset), `max_items` |
+| **Files as tables** (S3, GCS, Azure Blob, HDFS, SFTP, FTP, SMB, WebDAV, HTTP, Hugging Face) | folder or file | | | `format`, `include`, `columns` |
+| **Lakehouse tables** (Delta, Iceberg) | table path / `namespace.table` | | row filter, e.g. `year = 2024` | `columns`, `watermark_field` |
+| **Vector databases** (Qdrant, Milvus, Weaviate, Pinecone, Chroma) | collection / index | | filter (the store's syntax) | `columns` |
+| **REST / GraphQL APIs, Sheets, Salesforce, mail** | endpoint path / worksheet / object / mailbox | query parameters JSON / GraphQL query / SOQL / IMAP search | | `max_pages`, `watermark_field`, `incremental` (mail) |
+
+**Data sources → Explore** shows a data source's tables, collections or folders and previews rows: use it to find the right `target`.
+
+**Examples**
+
+| Goal | Parameters |
+|---|---|
+| a whole MySQL table | `datasource: shop-mysql`, `target: orders` |
+| only paid orders | … `filter: status = 'paid'` |
+| your own SQL | `datasource: shop-mysql`, `query: SELECT o.id, c.name FROM orders o JOIN customers c ON …` |
+| every night, only new or changed rows | `target: orders`, `watermark_field: updated_at` (plus a schedule) |
+| MongoDB documents of one type | `datasource: events-mongo`, `target: events`, `query: {"type": "click"}` |
+| new Kafka messages since the last run | `datasource: kafka`, `target: clicks`, `incremental: true` |
+| Parquet files in a bucket, as rows | `datasource: lake-s3`, `target: exports/2026`, `include: ["**/*.parquet"]` |
+
+**Reading only what is new.** With `watermark_field`, each successful run of a **published version** (not a run on a sample) remembers the highest value it read (per step); the next run reads only rows above it. Rows that change must update that column. Queues and mail have no such column: `incremental: true` continues from the last offset or message instead. A run with **Recompute from** this step is a full refresh: it ignores the watermark and reads everything again from the start.
+
+### datasource_write: rows into a data source
+
+Writes the rows of each input item (any table file: JSONL, CSV, Parquet, JSON) into the data source, in batches.
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `datasource` | | the registered data source (**always**) |
+| `target` | | table, collection, index, topic, queue, folder; a template like `{file}` gives one target per input item |
+| `mode` | upsert when `key` is set, else insert | `insert` adds rows; `upsert` inserts or replaces the row with the same key. Redis: `set`, `hset`, `rpush`, `xadd` |
+| `key` | `[]` | the fields that identify a row: the upsert key, the document id, the message key |
+| `row_number_field` | | adds each row's position in its input item under this name (e.g. `_row`), from 0 in every item |
+| `item_field` | | adds the input item's key under this name (e.g. `_item`): with `row_number_field`, `key: [_item, _row]` identifies rows that have no id |
+| `batch` | 1000 | rows per request |
+| `create_if_missing` | true | databases: create the table from the first rows (column types guessed: whole numbers, decimals, true/false, and text of any length; key columns hold up to 255 characters) |
+| `vector_field` | `vector` | vector databases: the field holding the embedding |
+| `format` | jsonl | file data sources: write the rows as jsonl, csv or parquet files |
+| `options` | `{}` | connector-specific extras, as JSON |
+
+**By kind of system**
+
+| Kind | `target` | Upsert by `key` uses |
+|---|---|---|
+| SQL databases | table (created if missing) | `ON CONFLICT` (PostgreSQL, SQLite), `ON DUPLICATE KEY` (MySQL, MariaDB), others: delete-then-insert of the batch's keys in one transaction |
+| MongoDB | collection | replace by those fields |
+| Elasticsearch / OpenSearch / Solr | index / collection | the document id |
+| Kafka, RabbitMQ, SQS, MQTT | topic / queue | the message key |
+| Redis | key prefix | `mode` decides: `set`, `hset`, `rpush`, `xadd` |
+| Vector databases | collection | the point id; `vector_field` is the embedding |
+| Lakehouse tables | table | merge by key |
+| File data sources | folder | (none: one file per input item, in `format`) |
+
+**Examples:** upsert customers into PostgreSQL: `datasource: crm-pg`, `target: customers`, `key: ["id"]`. Append events to MongoDB: `target: events` (no key). Send each row to Kafka: `target: orders-out`, `key: ["order_id"]`.
+
+Writing is safe to repeat with a `key` (upsert): a retried or re-run item writes the same rows again without duplicates. Without a key (insert), a re-run adds the rows again.
+
+Some systems cannot be written to (read-only APIs, catalogs): the step then fails with *"… cannot be written to"*. Files go to file systems with `datasource_upload`, not `datasource_write`.
+
+### Files: list_files, datasource_files, datasource_upload, publish_files, stage
+
+| Operator | Parameters | Notes |
+|---|---|---|
+| `list_files` (source) | `backend` (default cold), `prefix` (folder), `include` (default `**/*`), `exclude`, `strip_ext` | one item per file in **IDCP storage**; the item key is the path without extension (`2023/contracts/nda`), which every later step keeps. Unchanged files are recognised and reused |
+| `datasource_files` (source) | `datasource`, `path`, `include`, `exclude`, `strip_ext` | the same for an **outside file system**; files are read lazily by the workers |
+| `datasource_upload` (sink) | `datasource`, `path`, `run_folder` (default true), `ext` | copies each item's file to `<path>/<run id>/<key><ext>`; with `run_folder: false` to `<path>/<key><ext>` (the latest run overwrites) |
+| `publish_files` (sink) | `backend` (default hot), `path`, `ext` | copies each item's file to IDCP storage: `<backend>/<path>/<run id>/<key><ext>` |
+| `stage` (map) | | copies files from cold storage into the run's warm work area (same relative paths), so later steps read fast local copies |
+
+Include patterns: `**/*.pdf` (every PDF at any depth), `2024/*.csv` (CSV files directly in 2024/), `["**/*.json", "**/*.jsonl"]` (several). Patterns match the path **relative to** `prefix` / `path`.
+
+Item keys: with `strip_ext: true` (the default), `scans/a.pdf` and `scans/a.png` both become the key `scans/a`, and the second one clashes with the first. Set `strip_ext: false` when one folder holds files of the same name with different extensions.
+
+`publish_files` is cached like any step: on a re-run whose input did not change, the item is **reused** and still points to the file the earlier run published (in that run's folder); nothing is copied into the new run's folder. Use **Recompute from** on the step to copy again. `datasource_upload` is never cached: every run uploads again.
+
+### asset_items: read an exported dataset
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `asset` | | the exported dataset's name (**always**) |
+| `version` | `latest` | a version number to pin one, or `latest` |
+| `page_size` | 2000 | items listed per page |
+
+Each item keeps the producer's key, file and fields. The operator and its parameters keep their old names (`asset`), from when exported datasets were called *data assets*. See [Datasets](/docs/datasets), *Exported datasets*.
+
+## Worked example: join two databases, update, write to a third, save as Parquet (incrementally)
+
+The flow **`example-join-databases`** (under **Flows**) shows a complete, realistic data pipeline with sources and sinks. This section explains it step by step, so you can build your own from it.
+
+### The goal
+
+- **Orders** live in one database, **customers** in another.
+- Every order should get its customer's details (name, industry, segment, discount), some fields should be calculated (net amount, size band), and the result should go to **a third database** (a warehouse) and also be **saved as a Parquet file**.
+- When the flow runs again later, it should handle **only new or changed orders**, not everything again.
+
+### The data
+
+| Data source | Database | Table (collection) | Holds |
+|---|---|---|---|
+| `demo-mongo` | `idfp_demo` | `orders` | `order_id`, `customer`, `amount`, `updated_at` |
+| `crm-mongo` | `idfp_crm` | `customers` | `customer`, `name`, `industry`, `segment`, `discount` |
+| `warehouse-mongo` | `idfp_warehouse` | `orders_by_customer` | the joined, updated orders (written by the flow) |
+
+The three data sources are registered under **Data sources**. In the example they are three databases on the same MongoDB server; with real systems (PostgreSQL for the CRM, a warehouse database, …) only the data sources change, not the flow.
+
+### The flow
+
+```
+orders        datasource_read   demo-mongo → orders, 25 rows per item, watermark updated_at
+   │
+join          inline map        adds each order's customer (looked up in crm-mongo → customers)
+   │
+update        inline map        net_amount, band, updated_by; drops _id
+   ├─────────────────────────────┐
+to_warehouse                   table          combine_records: all rows into one table, format parquet
+datasource_write                  │
+warehouse-mongo → orders_by_customer, upsert by order_id
+                               parquet        publish_files → hot:/examples/joined-orders/<run id>/all.parquet
+```
+
+As YAML (the editor's **YAML** view shows the same):
+
+```yaml
+steps:
+  orders:
+    operator: datasource_read
+    params: {datasource: demo-mongo, target: orders, page_size: 25, watermark_field: updated_at}
+  join:
+    inputs: [orders]
+    uses: [crm-mongo]                  # the data source the code opens
+    code: {source: "…JoinCustomers…"}  # inline logic, see below
+  update:
+    inputs: [join]
+    code: {source: "…UpdateFields…"}
+  to_warehouse:
+    operator: datasource_write
+    inputs: [update]
+    params: {datasource: warehouse-mongo, target: orders_by_customer, key: [order_id]}
+  table:
+    operator: combine_records
+    inputs: [update]
+    params: {sort_by: [order_id], format: parquet}
+  parquet:
+    operator: publish_files
+    inputs: [table]
+    params: {backend: hot, path: examples/joined-orders}
+```
+
+### Step by step
+
+**1. `orders`: read the orders (`datasource_read`).** Reads the `orders` table of `demo-mongo` in pages of 25 rows; each page becomes one item (3 items for 60 orders), and the pages are handled in parallel by the next steps. `watermark_field: updated_at` makes the reading incremental (see *Running it again* below).
+
+**2. `join`: add the customer to each order (inline logic).** The step's code, in short:
+
+```python
+class JoinCustomers(Operator):
+    input_kind = "records"                       # gets the rows of one page as a list of dicts
+    params = {"crm": param("crm-mongo"), "table": param("customers"), "key": param("customer")}
+
+    def setup(self, ctx):                        # once per worker, before any page
+        crm = ctx.datasource(self.p["crm"])      # allowed because the step lists crm-mongo in `uses`
+        self.customers = {}
+        for part in crm.partitions({"target": self.p["table"]}):
+            for row in crm.read(part):
+                self.customers[row[self.p["key"]]] = row      # index: customer → customer row
+
+    def process(self, orders, ctx):              # once per page of orders
+        joined = []
+        for o in orders:
+            c = self.customers.get(o.get(self.p["key"]), {})  # the customer with the same key
+            joined.append({**o, "customer_name": c.get("name"), "industry": c.get("industry"),
+                           "segment": c.get("segment"), "discount": c.get("discount", 0.0)})
+        return joined
+```
+
+- The customers table is read **once per worker** (in `setup`) and kept in memory as a dictionary; each order is then joined by a dictionary lookup. This is a **broadcast join**: right when one side is small (customers) and the other large (orders). Up to a few hundred thousand customers is fine.
+- **The join field** is the `key` parameter (Params tab): the field both tables share. For a `customer_id` in both tables, set `key: customer_id`.
+- **Unmatched orders are kept**, with empty customer fields (a *left join*). For an *inner join*, skip them: `if not c: continue`.
+- **Duplicate keys**: if two customers share a key, the last one read wins.
+- **Different field names** (orders `customer_id`, customers `id`): give the code two parameters (`order_key`, `customer_key`) and use one for the index and the other for the lookup.
+- The step must list `crm-mongo` in **Inputs → Data sources this step's code opens**: a step's code may only open the data sources it declares.
+
+**3. `update`: update fields (inline logic).** For every joined row:
+
+```python
+r["net_amount"] = round(amount * (1 - discount), 2)                         # price after the customer's discount
+r["band"] = "large" if amount >= 500 else "medium" if amount >= 100 else "small"
+r["updated_by"] = ctx.run_id                                                # which run wrote it
+# and MongoDB's internal _id is removed: the warehouse makes its own
+```
+
+Put any business rule here; it runs per page, in parallel.
+
+**4. `to_warehouse`: write into the third database (`datasource_write`).** Writes the rows into `orders_by_customer` of `warehouse-mongo`. `key: [order_id]` makes it an **upsert**: a new order is inserted, an order that is already there is **replaced** with the new values. So running again never creates duplicates.
+
+**5. `table` + `parquet`: one Parquet file (`combine_records` + `publish_files`).** `combine_records` is an aggregate: it waits for all pages and puts their rows into **one** table, sorted by `order_id`, written as **Parquet**. `publish_files` copies that file to IDCP storage: `hot:/examples/joined-orders/<run id>/all.parquet`. Each run gets its own folder.
+
+The two branches after `update` run independently: the warehouse is written page by page while the Parquet waits for the last page.
+
+### Running it again: only new or changed orders
+
+`watermark_field: updated_at` on the `orders` step:
+
+1. A successful run remembers the highest `updated_at` it read (for this flow and step).
+2. The next run reads only orders whose `updated_at` is **newer**.
+
+What the test showed (two runs of the example):
+
+| | First run | Second run |
+|---|---|---|
+| orders read | all 60 (3 pages) | **4**: 3 new orders (`o-0060` … `o-0062`) and 1 edited (`o-0000`, amount 854.12 → 999.99) |
+| remembered watermark | `2026-11-18T05:00` | `2026-12-09T09:15` |
+| warehouse | 60 rows | **63 rows**: 3 added, `o-0000` updated in place (net amount 879.99), the other 59 untouched |
+| Parquet of the run | 60 rows | **4 rows**: only that run's orders |
+
+Things to know:
+
+- **The column must change with every change of a row.** An order edited without a new `updated_at` is not read again. If only *new* orders matter, use a creation time (`created_at`) or an increasing id.
+- **Each run's Parquet holds that run's rows**, not the whole table. For one complete file, read the warehouse table (always complete) in a small second flow and write its Parquet there.
+- **Customer changes do not re-join older orders.** Only orders read in a run get the customer data as it is then. For a full refresh, run with **Recompute from** `orders` (reads everything again from the start).
+- **Run it automatically**: Flow settings → Triggers → Schedule, e.g. `0 * * * *` (every hour, UTC). Scheduled runs use the latest **published** version, so publish the flow first.
+- A run that **fails** does not move the watermark: the next run reads the same orders again, and the upsert keeps the warehouse free of duplicates.
+
+### Variations
+
+| You want | Change |
+|---|---|
+| a SQL database instead of MongoDB | register it as a data source; `target` becomes the table name (and `filter` a SQL `WHERE`) |
+| only some orders | `filter` on the `orders` step, e.g. `{"status": "paid"}` for MongoDB, `status = 'paid'` for SQL |
+| the warehouse to keep every version of an order | `datasource_write` without `key` (insert): each run appends |
+| Parquet on an outside system (S3, SFTP, …) | replace `publish_files` with `datasource_upload` to a file data source |
+| CSV or JSON Lines instead of Parquet | `combine_records`: `format: csv` or `jsonl` |
+| the join without code | `join_records` with a lookup (match all) on a `customers` step that reads the CRM table: see the bundled flow `example-lookup-join` |
+| two very large tables (both too big for memory) | not this pattern: the broadcast join needs one side to fit in memory |
+
+## Worked example: publish a training dataset (recipe)
+
+The flow **`example-training-dataset`** (under **Flows**) turns raw text into the two kinds of data a language model is trained on, checks their quality and publishes them as **versioned** data. It uses the samples of NVIDIA's Nemotron datasets in `cold:/nemotron` and the `curator_text_*` operators (see *NeMo Curator text operators* below).
+
+### The two formats
+
+| Kind | Used for | One row | Written as | Exported dataset | Files |
+|---|---|---|---|---|---|
+| **pre-training** | teaching the model language from plain text | `{"id": …, "text": "…"}` | Parquet | `training-pretrain` | `warm:/training/pretrain/<run id>/all.parquet` |
+| **fine-tuning** (SFT) | teaching it to answer like an assistant | `{"id": …, "messages": [{"role": "user", "content": "…"}, {"role": "assistant", "content": "…"}]}` | JSON Lines | `training-sft` | `warm:/training/sft/<run id>/…/*.jsonl` |
+
+### The flow
+
+```
+web_text   list_files              CC-High-Quality + CC-MATH Parquet files (one item per file)
+   │
+clean      curator_text_modify     Unicode and whitespace repair
+   │
+filter     curator_text_filter     drop rows: fewer than 50 words, many repeated lines, too many URLs
+   │
+dedupe     curator_text_exact_dedup  drop exact copies, across all files (aggregate)
+   │
+pretrain   reshape_records         keep id + text, Parquet          ◀ checks · export training-pretrain
+   │
+publish_pretrain  publish_files    warm:/training/pretrain/<run id>/
+
+sft_text   list_files              SFT-General + SFT-MATH Parquet files
+   │
+to_chat    inline map (ToChat)     text → messages                 ◀ checks · export training-sft
+   │
+publish_sft  publish_files         warm:/training/sft/<run id>/
+```
+
+The two branches have no link between them and run side by side.
+
+### Step by step
+
+**1. `web_text` / `sft_text`: find the files (`list_files`).** Each matching file in cold storage becomes one item, so the files are handled in parallel by the next steps.
+
+**2. `clean`: repair the text (`curator_text_modify`).** Fixes broken Unicode and odd spacing, so that the same text written in two ways becomes the same text (which helps the dedupe).
+
+**3. `filter`: drop poor rows (`curator_text_filter`).** Three of Curator's filters, all applied to each row: `WordCountFilter` (at least 50 words), `RepeatedLinesFilter` (not mostly repeated lines) and `UrlsFilter` (not mostly links). The item's **Fields** show how many rows each filter dropped.
+
+**4. `dedupe`: drop exact copies (`curator_text_exact_dedup`).** An aggregate: it waits for every file, so a row is also removed when its copy is in **another** file.
+
+**5. `pretrain`: the final rows (`reshape_records`).** Keeps only `id` and `text` and writes Parquet. Its **Checks** tab says what a good result is (see below), and its **Output** tab exports it as the dataset `training-pretrain`.
+
+**6. `to_chat`: text into chat messages (inline logic).** The samples write conversations in two ways, and the step reads both:
+
+```
+<extra_id_1>User                        input: What is 2 + 2?  output: 4
+What is 2 + 2?
+<extra_id_1>Assistant
+4
+```
+
+Each becomes `messages: [{"role": "user", …}, {"role": "assistant", …}]`. A row without both a user and an assistant message is left out (its count is in the item's `dropped` field). Exported as `training-sft`.
+
+**7. `publish_pretrain` / `publish_sft`: copy the files (`publish_files`).** For people and tools that want plain files in warm storage.
+
+### The quality checks
+
+| Step | Check | Severity | Why |
+|---|---|---|---|
+| `pretrain` | `min_rows` 500 | error | an almost empty result means something upstream broke |
+| `pretrain` | `not_null` text, `unique` text | error | empty rows and copies harm training |
+| `pretrain` | `text_length` 200 – 200 000 characters | error | very short rows teach little; very long ones are usually junk |
+| `pretrain` | `max_pii` 8 % | warn | emails, phone and card numbers in the text |
+| `pretrain` | `max_drop_ratio` 30 % | warn | far fewer rows than the last published run |
+| `to_chat` | `min_rows` 100, `chat_format` messages | error | every row must be a valid conversation |
+| `to_chat` | `max_pii` 8 % | warn | personal data in the messages |
+
+A failed **error** check fails the run: **no new version** of the exported dataset is made, and trainers keep using the last good one. A failed **warn** check does not stop the run: it shows on the run page and sends a notification (and to the dataset's owners). See *Quality checks* in [Building flows](/docs/building-flows).
+
+### Versions
+
+Every successful run adds **one version** to each exported dataset (`training-pretrain` v1, v2, …). A version lists exactly the files of that run, with their checksums, and never changes afterwards. So:
+
+- a model can always be traced to the exact data it was trained on (write the version number down with the model);
+- a new run never changes what an earlier training used;
+- unchanged parts are not computed again: on a second run the cached steps are **reused**, and a version can point to files written by an earlier run. Always take the file list from the version, not from a folder.
+
+What the test showed (two runs): 1 739 web rows → 1 540 after the filters (66 too short, 132 with many repeated lines, 1 mostly links) and no exact copies left for the dedupe, all checks passed (3.2 % of rows with personal data: a warning level, not a failure); 2 000 conversations, none dropped. The second run reused every step and made v2 of both exported datasets.
+
+### How a trainer finds the latest version
+
+| From | How |
+|---|---|
+| another flow | the `asset_items` operator with `asset: training-sft` (`version: latest` is the default, or a fixed number) |
+| a script | `GET /api/v1/assets/training-sft/versions/latest/items?limit=1000` (with a sign-in token): the version number and each file's `output_uri` and checksum |
+| a person | **Data catalog → Datasets** → `training-sft` (kind *Exported*), **Versions** tab: the versions, the run each came from and its files |
+| plain files | `warm:/training/sft/<run id>/` of the run the version came from |
+
+To start training automatically, tick **When this dataset gets a new version** in the training flow's settings (Flow settings → Triggers) with `training-sft`: it runs each time a new version appears.
+
+### Variations
+
+| You want | Change |
+|---|---|
+| your own text | point `web_text` (`list_files`) at your files, or read rows with `datasource_read` |
+| stricter filtering | more filters on `filter` (see `curator_text_filter` below), or higher `min_words` |
+| near-copies removed too | not built in: only exact copies are found |
+| the files outside IDCP | replace `publish_files` with `datasource_upload` to a file data source |
+| a new version only when the data changed | compare the version's checksums with the previous version's before training |
+
+## At a glance: sources
+
+| Operator | What it does | Parameters |
+|---|---|---|
+| [`asset_items`](/operators/asset_items) | Read an exported dataset - the items of one of its versions (latest by default), exported by another flow. | `asset`, `version`, `page_size` |
+| [`datasource_files`](/operators/datasource_files) | List files in a file data source at any depth (one item per file, read lazily by the workers). | `datasource`, `path`, `include`, `exclude`, `strip_ext` |
+| [`datasource_read`](/operators/datasource_read) | Read rows from any data source (database, warehouse, search index, topic, API, files as tables). One item per partition. | `datasource`, `target`, `query`, `filter`, `columns`, `page_size`, `watermark_field`, `incremental`, `partition_by`, `format`, `include`, `max_items`, `max_pages`, `options`, `_since` (set by the platform) |
+| [`list_files`](/operators/list_files) | List files under a storage prefix at any depth (one item per file; key = relative path). | `backend`, `prefix`, `include`, `exclude`, `strip_ext` |
+
+## At a glance: map (one item in, one out)
+
+| Operator | What it does | Parameters |
+|---|---|---|
+| [`chunk_score`](/operators/chunk_score) | *Example (custom).* Score the OCR quality of each chunk (0..1) from word shapes. | — |
+| [`clean_text`](/operators/clean_text) | Normalise text: Unicode form, whitespace, control characters, case. | `unicode_form`, `collapse_spaces`, `max_blank_lines`, `strip_control`, `lowercase`, `ext` |
+| [`convert_records`](/operators/convert_records) | Convert a table between CSV, JSON, JSON Lines and Parquet. | `format` |
+| [`curator_text_add_id`](/operators/curator_text_add_id) | A stable ID for every row of a table. | `id_field`, `prefix`, `overwrite`, `format` |
+| [`curator_text_filter`](/operators/curator_text_filter) | Keep or drop rows with NeMo Curator's text filters (33 filters). | `filters`, `text_field`, `mode`, `add_scores`, `format` |
+| [`curator_text_join`](/operators/curator_text_join) | Join the parts made by `curator_text_split` back into one row per document. | `document_id_field`, `separator`, `text_field`, `segment_id_field`, `format` |
+| [`curator_text_modify`](/operators/curator_text_modify) | Rewrite each row's text with NeMo Curator's modifiers. | `modifiers`, `text_field`, `output_field`, `format` |
+| [`curator_text_split`](/operators/curator_text_split) | Cut each row's text into parts (rows), e.g. paragraphs. | `separator`, `text_field`, `segment_id_field`, `format` |
+| [`derive_fields`](/operators/derive_fields) | Add fields from templates, e.g. {full_name: '{first} {last}'}. | `fields`, `types`, `format` |
+| [`file_info`](/operators/file_info) | Describe each file: size, SHA-256, type, lines of text, table details (Parquet), and optionally every record. | `records`, `summarize_fields`, `preview_chars`, `record_link` |
+| [`filter_records`](/operators/filter_records) | Keep the rows matching a condition, e.g. amount > 100 and status == 'paid'. | `where`, `keep`, `format` |
+| [`fix_ocr`](/operators/fix_ocr) | *Example (custom).* Correct common OCR errors in a chunk's text. | `dictionary` |
+| [`flatten_records`](/operators/flatten_records) | Flatten nested objects into a.b columns; explode list fields into rows. | `explode`, `separator`, `format` |
+| [`http_request`](/operators/http_request) | Call an HTTP API once per item (URL and body from the item's JSON fields). | `url`, `method`, `headers`, `body`, `body_field`, `timeout_s`, `fail_on_status` |
+| [`join_records`](/operators/join_records) | Join each row with the matching rows of another step's table (the step's lookup, match all): inner or left join. | `on`, `left_on`, `right_on`, `how`, `columns`, `suffix`, `format` |
+| [`mask_fields`](/operators/mask_fields) | Hide personal data: hash, redact or keep the last 4 characters. | `fields`, `method`, `salt`, `format` |
+| [`pdf_text`](/operators/pdf_text) | *Example (custom).* Extract the text layer of a PDF as Markdown, one section per page. | `page_marker` |
+| [`records_to_files`](/operators/records_to_files) | Write every record of a table as its own file (e.g. Markdown), in a folder named after the table file. | `name_template`, `body_field`, `ext`, `front_matter` |
+| [`reshape_records`](/operators/reshape_records) | Select, drop, rename and cast fields; fill defaults. | `select`, `drop`, `rename`, `cast`, `defaults`, `format` |
+| [`sample_records`](/operators/sample_records) | Take a repeatable random sample of rows (a count or a fraction). | `rows`, `fraction`, `seed`, `format` |
+| [`sort_records`](/operators/sort_records) | Sort rows by one or more fields. | `by`, `descending`, `limit`, `format` |
+| [`stage`](/operators/stage) | Copy files from cold storage into the run's warm work area (same relative path). | — |
+| [`validate_records`](/operators/validate_records) | Check rows against rules (required, types, ranges, allowed values, patterns). | `required`, `types`, `ranges`, `allowed`, `patterns`, `on_invalid`, `format` |
+
+## At a glance: split (one item into many)
+
+| Operator | What it does | Parameters |
+|---|---|---|
+| [`expand_list`](/operators/expand_list) | Turn a list file (JSON, JSONL or CSV of paths) into one item per entry. | `backend`, `strip_ext` |
+| [`md_chunker`](/operators/md_chunker) | *Example (custom).* Split Markdown into chunks of about `max_chars` characters, on paragraph boundaries. | `max_chars` |
+| [`rows_to_items`](/operators/rows_to_items) | Make one item per row (as JSON), e.g. one request per customer. | `key_field` |
+| [`split_records`](/operators/split_records) | Split a table into items: chunks of N rows, or one item per value of a field. | `rows_per_item`, `by`, `format` |
+| [`unzip_files`](/operators/unzip_files) | Unpack .zip archives: one item per file inside. | `include`, `max_mb`, `strip_ext` |
+
+## At a glance: merge (children back into one)
+
+| Operator | What it does | Parameters |
+|---|---|---|
+| [`merge_json`](/operators/merge_json) | Collect the children of one parent into one JSON list, in order. | — |
+| [`merge_text`](/operators/merge_text) | Join the children of one parent into one text file, in order (e.g. chunks -> document). | `field`, `separator`, `ext` |
+
+## At a glance: aggregate (all items, or one group, into one)
+
+| Operator | What it does | Parameters | Parallel |
+|---|---|---|---|
+| [`aggregate_records`](/operators/aggregate_records) | Group rows by fields and compute totals (count, sum, avg, min, max, distinct). Any size: runs in parallel slices. | `by`, `metrics`, `format` | yes |
+| [`chunk_threshold`](/operators/chunk_threshold) | *Example (custom).* A quality threshold: the average of the top N chunk scores, per document or for all. | `field`, `top_n`, `factor` |  |
+| [`combine_records`](/operators/combine_records) | Union the rows of all items into one table (optionally sorted). Any size: runs in parallel slices. | `sort_by`, `descending`, `source_field`, `format` | yes |
+| [`concat_text`](/operators/concat_text) | Join the text of all items into one file, in key order. Any size: runs in parallel slices. | `separator`, `header`, `field`, `ext` | yes |
+| [`curator_text_exact_dedup`](/operators/curator_text_exact_dedup) | Remove rows whose text is exactly the same as another row's, across all items. | `text_field`, `keep`, `add_hash`, `format` | yes |
+| [`dedupe_records`](/operators/dedupe_records) | Remove duplicate rows across all items (by key fields or whole rows). Any size: runs in parallel slices. | `by`, `keep`, `format` | yes |
+| [`summarize_items`](/operators/summarize_items) | One summary of the items: count, total size, and the totals of their numeric fields. Runs in parallel slices. | `fields` | yes |
+| [`zip_files`](/operators/zip_files) | Bundle all items into one .zip (paths = item keys). Streamed: files of any size. | `max_mb` |  |
+
+## At a glance: sinks (write outside the run)
+
+| Operator | What it does | Parameters |
+|---|---|---|
+| [`datasource_upload`](/operators/datasource_upload) | Upload each input file to a file data source (S3, SFTP, SMB, WebDAV, Hugging Face, ...). | `datasource`, `path`, `run_folder`, `ext` |
+| [`datasource_write`](/operators/datasource_write) | Write rows to any data source: insert or upsert by key (databases, indexes, vector stores), publish (topics, queues), files. | `datasource`, `target`, `mode`, `key`, `row_number_field`, `batch`, `create_if_missing`, `vector_field`, `format`, `options` |
+| [`publish_files`](/operators/publish_files) | Publish each input file to <backend>/<path>/<run id>/<key><ext> (a versioned result folder). | `backend`, `path`, `ext` |
+
+## Every standard operator: parameters
+
+All parameters of every standard operator, with their defaults, grouped by shape (the `curator_text_*` operators have their own section below, the example operators theirs at the end). Set them on the step's **Params** tab; anything can also be a run parameter (`${params.name}`). Each entry says what the operator reads and writes, then gives an example and what to watch out for.
+
+### Source operators
+
+#### asset_items
+
+Read an exported dataset - the items of one of its versions (latest by default), exported by another flow. *(source: makes the items)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `asset` |  | Exported dataset name. |
+| `version` | `latest` | Version number or 'latest'. |
+| `page_size` | `2000` | Items per listing page. |
+
+Each item keeps the producer's key, file, meta and checksum; the checksum is the fingerprint, so unchanged items are reused on the next run. The pages are listed in parallel.
+
+- **Example:** `asset: training-sft` (always the newest version), or `asset: scans-md`, `version: 3` (fixed).
+- **Watch out:** `latest` follows the producer: a new version changes what your flow reads. Pin a number when results must be repeatable. The run is recorded as a reader of that version (see [Lineage](/docs/lineage)).
+
+#### datasource_files
+
+List files in a file data source at any depth (one item per file, read lazily by the workers). *(source)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `datasource` |  | Registered data source name. |
+| `path` |  | Folder inside the data source. |
+| `include` | `['**/*']` | Glob patterns to include (** = any depth). |
+| `exclude` | `[]` | Glob patterns to exclude. |
+| `strip_ext` | `true` | Drop the file extension from item keys. |
+
+The key is the path relative to `path`; each item's meta holds `size`, `ext` and `name`. Nothing is downloaded while listing: each worker reads its file when it needs it.
+
+- **Example:** `datasource: lake-s3`, `path: exports/2026`, `include: ["**/*.pdf"]`.
+- **Watch out:** the data source must hold files (S3, GCS, Azure Blob, SFTP, SMB, WebDAV, HDFS, Hugging Face, …). For rows of a table, use `datasource_read`.
+
+#### datasource_read
+
+Read rows from any data source (database, warehouse, search index, topic, API, files as tables). One item per partition. *(source)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `datasource` |  | Registered data source name. |
+| `target` |  | Table / collection / index / topic / endpoint / folder (depends on the connector). |
+| `query` |  | Optional query: SQL, filter JSON, Cypher, SOQL, ... (depends on the connector). |
+| `filter` |  | Optional extra condition (SQL WHERE text, filter JSON, ...). |
+| `columns` | `[]` | Only these columns/fields (empty: all). |
+| `page_size` | `1000` | Rows per item. |
+| `watermark_field` |  | Column such as updated_at: the next run reads only newer rows. |
+| `incremental` | `false` | Continue from the last run without a watermark column (Kafka offsets, mail UIDs). |
+| `partition_by` |  | Numeric column to split ranges on (databases; default: the integer primary key). |
+| `format` | `auto` | Files as tables: auto, parquet, csv, tsv, jsonl, json, xlsx. |
+| `include` | `[]` | Files as tables: glob patterns of files to read. |
+| `max_items` | `0` | Queues: stop after this many messages (0 = until empty). |
+| `max_pages` | `0` | APIs: stop after this many pages (0 = all). |
+| `options` | `{}` | Connector-specific extras (JSON). |
+| `_since` | `null` | Set by the platform: the last run's watermark. Do not set it yourself. |
+
+What each parameter means per kind of system, with examples: *datasource_read: rows from a data source* above. Item keys: `part-000000`, … for database pages; `<file>/rg-0000` for each row group of a Parquet file; `p000/<offset>` for topic partitions; `page-000000` for APIs.
+
+- **Watch out:** a data source that offers neither rows nor pages fails with *… cannot be read as rows; use datasource_files for files*. Empty parameters are not sent to the connector, so `filter: ""` means no filter.
+
+#### list_files
+
+List files under a storage prefix at any depth (one item per file; key = relative path). *(source)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `backend` | `cold` | Storage backend name. |
+| `prefix` |  | Folder inside the backend, e.g. scans/. |
+| `include` | `['**/*']` | Glob patterns to include (** = any depth). |
+| `exclude` | `[]` | Glob patterns to exclude. |
+| `strip_ext` | `true` | Drop the file extension from item keys. |
+
+Each top-level sub-folder is listed in parallel. Each item's meta holds `size`, `ext` and `name`; the fingerprint lets later runs reuse unchanged files.
+
+- **Example:** `backend: cold`, `prefix: scans/`, `include: ["**/*.pdf"]`, `exclude: ["**/draft/**"]`.
+- **Watch out:** patterns match the path **below** `prefix` (`2024/a.pdf`, not `scans/2024/a.pdf`). See the note on `strip_ext` under *Files* above.
+
+### Map operators
+
+#### clean_text
+
+Normalise text: Unicode form, whitespace, control characters, case. *(reads `text`, writes `.txt` or `ext`)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `unicode_form` | `NFKC` | Unicode normalisation (empty: none). One of: `NFKC`, `NFC`, ``. |
+| `collapse_spaces` | `true` | Runs of spaces and tabs become one space. |
+| `max_blank_lines` | `1` | Keep at most this many blank lines in a row (-1: keep all). |
+| `strip_control` | `true` | Remove control characters. |
+| `lowercase` | `false` | Lower-case everything. |
+| `ext` | `.txt` | Output extension. |
+
+In this order: Unicode normalisation; line endings become `\n`; control characters are removed (tabs and newlines stay); runs of spaces, tabs and non-breaking spaces become one space and each line is trimmed; blank lines are limited; lower case. The result is trimmed and ends with one newline.
+
+- **Example:** `max_blank_lines: 0` removes every blank line; `ext: .md` keeps Markdown files `.md`.
+- **Watch out:** one input file is one text (UTF-8). For a text column in a table, use `curator_text_modify`. `NFKC` also rewrites some characters (`²` → `2`, `ﬁ` → `fi`); choose `NFC` to keep them.
+
+#### convert_records
+
+Convert a table between CSV, JSON, JSON Lines and Parquet. *(reads any table, writes `format`)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `format` | `parquet` | Output format. One of: `jsonl`, `json`, `csv`, `parquet`. |
+
+- **Example:** CSV files to Parquet: `list_files` (`include: ["**/*.csv"]`) → `convert_records` (default `parquet`).
+- **Watch out:** the default is **Parquet**, not JSON Lines. CSV values are text, so a CSV turned into Parquet has text columns; add `reshape_records` with `cast` first for numbers.
+
+#### derive_fields
+
+Add fields from templates, e.g. {full_name: '{first} {last}'}. *(reads any table, writes `format`)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `fields` | `{}` | {new_field: template}; {name} inserts a field, plain text is a constant. |
+| `types` | `{}` | Optional {new_field: type} to cast the result. |
+| `format` | `jsonl` | Output format. One of: `jsonl`, `json`, `csv`, `parquet`. |
+
+A template is text with field names in braces. A missing field gives empty text. A nested field `customer.name` is written `{customer_name}` (dots become underscores). A value that is not text (a number, `true`) is stored as it is, the same in every row. The result is text unless `types` casts it (`int`, `float`, `str`, `bool`, `date`, `datetime`, `json`).
+
+- **Example:** `fields: {"label": "{category}-{id}", "source": "crm"}` gives `label: books-1` and `source: crm` on every row.
+- **Watch out:** `{customer.name}` fails the item (its error says how to write it): write `{customer_name}`. For literal braces write `{{` and `}}`. Templates only join text: no arithmetic (use an inline step for that).
+
+#### file_info
+
+Describe each file: size, SHA-256, type, lines of text, table details (Parquet), and optionally every record. *(reads `file`, writes `.json`)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `records` | `false` | Tables: also list every record with its fields. |
+| `summarize_fields` | `['text']` | Long fields stored as {chars, preview} in the record list. |
+| `preview_chars` | `200` | Characters kept of a summarised field. |
+| `record_link` |  | Optional path per record, e.g. {run_root}/to_md/{key}/{id}.md ({index}, {key}, {run_root}, any field). |
+
+The output holds `key`, `name`, `uri`, `size`, `sha256`, `mime`, `ext`, `is_text`, `lines` (text files) and, for Parquet, `table` (rows, row groups, columns, compression, schema: read from the footer only). The type comes from the first bytes (PDF, PNG, JPEG, GIF, ZIP, Parquet, gzip, TIFF, WebP), else from the extension. The file is read once, streamed. Fields: `size`, `mime`, `is_text`, `lines`, … (with `records: true`: `size` and `records`).
+
+- **Example:** a catalogue of a Parquet table with a link to each record's Markdown file: `records: true`, `record_link: "{run_root}/to_md/{key}/{id}.md"`.
+- **Watch out:** `records: true` writes every record into one JSON file: fine for thousands of rows, heavy for millions.
+
+#### filter_records
+
+Keep the rows matching a condition, e.g. amount > 100 and status == 'paid'. *(reads any table, writes `format`)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `where` |  | Condition: field < value, joined with and / or; also in [..], contains. |
+| `keep` | `true` | Keep matching rows (off: drop them). |
+| `format` | `jsonl` | Output format. One of: `jsonl`, `json`, `csv`, `parquet`. |
+
+How to write `where`:
+
+| Part | Written | Example |
+|---|---|---|
+| comparison | `<` `<=` `>` `>=` `==` `!=` | `amount >= 100` |
+| list | `in [...]`, `not in [...]` | `status in ['paid', 'sent']` |
+| text | `contains` | `title contains 'report'` |
+| combine | `and`, `or` (`and` binds first; no brackets) | `a > 1 and b == 2 or c == 3` = (a and b) or c |
+| values | numbers, `'text'`, `true`/`false`, `null`, `params.name` (a run parameter) | `amount > params.min` |
+| fields | a name, or `a.b` for nested | `customer.tier == 'gold'` |
+
+A missing or null field makes a comparison false (except `==` / `!=`: `email == null`). Text from CSV is compared as a number when the value is a number. Item fields: `rows` (kept) and `dropped`.
+
+- **Example:** `where: amount >= 100 and status == 'paid'`; with `keep: false` the same condition removes those rows.
+- **Watch out:** an empty `where` fails the item (*set `where`*). A run parameter read with `params.min` works too: run parameters are part of the cache key, so changing it recomputes the step. `where: amount >= ${params.min}` does the same and shows the value in the step.
+
+#### flatten_records
+
+Flatten nested objects into a.b columns; explode list fields into rows. *(reads any table, writes `format`)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `explode` | `[]` | List fields to explode: one row per element. |
+| `separator` | `.` | Joins nested names. |
+| `format` | `jsonl` | Output format. One of: `jsonl`, `json`, `csv`, `parquet`. |
+
+First the `explode` fields, in order, then the flattening. An empty list or a value that is not a list leaves the row as it is.
+
+- **Example:** `{"id": 1, "customer": {"user": "jsmith"}, "lines": [{"sku": "a"}, {"sku": "b"}]}` with `explode: ["lines"]` gives two rows: `{"id": 1, "customer.user": "jsmith", "lines.sku": "a"}` and the same with `"b"`.
+- **Watch out:** exploding two list fields gives every combination (3 × 4 elements = 12 rows). Lists you do not explode stay lists. Use `separator: "_"` when a later tool dislikes dots in column names.
+
+#### http_request
+
+Call an HTTP API once per item (URL and body from the item's JSON fields). *(reads `json`, writes `.json`; never cached)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `url` |  | URL; {field} inserts a value from the item, e.g. https://api/x/{id}. |
+| `method` | `GET` | HTTP method. One of: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`. |
+| `headers` | `{}` | Extra headers; {secret:NAME} inserts a platform secret. |
+| `body` | `item` | Body for POST/PUT/PATCH: the whole item, one field of it, or none. One of: `item`, `field`, `none`. |
+| `body_field` |  | Field used as the body when body = field. |
+| `timeout_s` | `30` | Seconds before giving up. |
+| `fail_on_status` | `true` | Fail the item on HTTP 4xx/5xx. |
+
+Each item is one request; make one item per row first with `rows_to_items`. Values put into the URL are URL-encoded. The body is sent as JSON (`Content-Type: application/json` unless you set another), or as it is when it is text. GET and DELETE never send a body. The output is `{"status": 200, "url": "…", "response": …}` (the response parsed when it is JSON); `status` becomes a field.
+
+- **Example:** `url: https://api.example.com/v1/customers/{id}`, `headers: {"Authorization": "Bearer {secret:CRM_TOKEN}"}`.
+- **Watch out:** `{field}` reads **top-level** fields only; a missing field leaves the place empty. With `fail_on_status: false`, a 404 is a finished item with `status: 404`: filter later with `when: status < 400`. The step is never cached: every run calls the API again. There is no built-in rate limit: lower the step's **max in flight** for a fragile API.
+
+#### join_records
+
+Join each row with the matching rows of another step's table (the step's lookup, match all): inner or left join. *(reads any table, writes the input's format, or `format`)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `on` |  | The field both tables share (or set `left_on` and `right_on`). |
+| `left_on` |  | The field of this step's rows (empty: `on`). |
+| `right_on` |  | The field of the lookup table's rows (empty: `on`). |
+| `how` | `inner` | `inner`: only rows with a match; `left`: every row, empty right fields when none. One of: `inner`, `left`. |
+| `columns` | `[]` | The lookup table's fields to add (empty: all but its key). |
+| `suffix` | `_right` | Added to a lookup field whose name the row already has. |
+| `format` | `same` | Output format (`same`: the input's; database rows: `jsonl`). One of: `same`, `jsonl`, `json`, `csv`, `parquet`. |
+
+The step's **input** is the left table (one item at a time, streamed); the **right** table is the step's lookup: on the **Inputs** tab choose the step that holds it as **Lookup**, with **Match: all**. Every worker reads the right table once and keeps it in memory, indexed by the join field, then joins every item with it (a *broadcast join*). Keys are compared as text, so `17` and `"17"` match. Item fields: `rows` (written), `matched` and `unmatched` (left rows with and without a match).
+
+- **Example** (the bundled flow `example-lookup-join`): orders → `join_records` with `lookup: {step: customers, match: all}`, `on: customer`, `how: left`, `columns: [name, segment, discount, industry]`: every order row gets its customer's name, segment, discount and industry.
+
+  ```yaml
+  join:
+    operator: join_records
+    inputs: [orders]
+    lookup: {step: customers, match: all}
+    params: {on: customer, how: left, columns: [name, segment, discount, industry]}
+  ```
+- **Watch out:** a key with several right rows gives one output row per match (as in SQL). The right table must fit in memory: at most 500,000 rows and 200 MB, else the step fails with *too large for match all*. Any change in the right table computes every item again (it is part of every item's cache key). Without a match-all lookup the item fails with *needs the table to join with*.
+
+#### mask_fields
+
+Hide personal data: hash, redact or keep the last 4 characters. *(reads any table, writes `format`)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `fields` | `[]` | Fields to mask. |
+| `method` | `hash` | hash (sha256, same input = same output), redact, or last4. One of: `hash`, `redact`, `last4`. |
+| `salt` |  | Added before hashing. |
+| `format` | `jsonl` | Output format. One of: `jsonl`, `json`, `csv`, `parquet`. |
+
+| `method` | `ACC-0020931774` becomes |
+|---|---|
+| `hash` | 64 hexadecimal characters (SHA-256 of salt + value) |
+| `redact` | `***` |
+| `last4` | `**********1774` (stars, then the last 4 characters) |
+
+Empty and null values stay as they are. Values become text.
+
+- **Example:** `fields: ["email", "phone"]`, `method: hash`, `salt: "${params.salt}"`. The same value always gives the same hash, so tables can still be joined on it.
+- **Watch out:** only **top-level** fields, by exact name. Hashing without a salt can be undone by trying likely values (phone numbers, short IDs); the salt is visible to everyone who can open the flow. `last4` keeps the length visible.
+
+#### records_to_files
+
+Write every record of a table as its own file (e.g. Markdown), in a folder named after the table file. *(reads `file`, writes `.json`: an index of the files)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `name_template` | `{id}` | File name from record fields, e.g. {id} or {category}-{index}. |
+| `body_field` | `text` | Field holding the file's content. |
+| `ext` | `.md` | Extension of the files. |
+| `front_matter` | `true` | Put the record's other fields at the top (--- key: value ---). |
+
+The files go to `<run root>/<step>/<table key>/<name><ext>`. In the name, `{index}` is the record's position; characters other than letters, digits, `.`, `-` and `_` become `_`; an empty name becomes `record-000017`. A record whose `body_field` is not text (e.g. chat `messages`) is written as a JSON block. The step's output lists the files: `{"folder", "files", "bytes", "list"}`.
+
+- **Example:** a Parquet file `docs/part-0001` with columns `id`, `title`, `text` gives `…/docs/part-0001/<id>.md`, each starting with `title: "…"` between `---` lines.
+- **Watch out:** two records with the same name overwrite each other: make the name unique (`{id}`, or add `{index}`). Nested fields cannot be used in names. The files are written by the operator, so later steps do not see them as items; `file_info` with `record_link` can point to them.
+
+#### reshape_records
+
+Select, drop, rename and cast fields; fill defaults. *(reads any table, writes `format`)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `select` | `[]` | Fields to keep, in order (empty: all). |
+| `drop` | `[]` | Fields to remove. |
+| `rename` | `{}` | {old: new}. |
+| `cast` | `{}` | {field: int / float / str / bool / date / datetime / json}. |
+| `defaults` | `{}` | {field: value} for missing or empty fields. |
+| `format` | `jsonl` | Output format. One of: `jsonl`, `json`, `csv`, `parquet`. |
+
+The steps run in this order: **select → drop → defaults → cast → rename**. So `drop`, `defaults` and `cast` use the **old** names.
+
+| Cast | Gives |
+|---|---|
+| `int` | a whole number (`"3.7"` → 3: cut, not rounded) |
+| `float` | a number |
+| `str` | text (lists and objects as JSON text) |
+| `bool` | `true` for `1`, `true`, `yes`, `y`, `t` (any case), else `false` |
+| `date`, `datetime` | ISO text: `2026-01-31`, `2026-01-31T08:00:00+00:00` |
+| `json` | an object or list parsed from JSON text |
+
+Empty values stay empty (null). A value that cannot be cast fails the item (*field 'amount': cannot cast 'abc' to float*).
+
+- **Example:** `select: [id, amount, email]`, `rename: {email: mail}`, `cast: {id: int, amount: float}`, `defaults: {email: unknown}`.
+- **Watch out:** `select: ["customer.id"]` takes the nested value into a column named `customer.id`. To keep only some rows, use `filter_records`.
+
+#### sample_records
+
+Take a repeatable random sample of rows (a count or a fraction). *(reads any table, writes `format`)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `rows` | `100` | How many rows (used when fraction is 0). |
+| `fraction` | `0.0` | Share of rows, e.g. 0.1. |
+| `seed` | `42` | Same seed = same sample. |
+| `format` | `jsonl` | Output format. One of: `jsonl`, `json`, `csv`, `parquet`. |
+
+The table is read twice (count, then pick), streamed. The rows keep their order. The same seed and the same item give the same sample; each item (file) gets its own sample.
+
+- **Example:** `fraction: 0.1` keeps about 10 % of each file; `rows: 500` keeps 500 rows (all of them when the file has fewer).
+- **Watch out:** the sample is **per item**: `rows: 100` on 50 files gives up to 5 000 rows. For one sample of everything, put `combine_records` first.
+
+#### sort_records
+
+Sort rows by one or more fields. *(reads any table, writes `format`)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `by` | `[]` | Fields to sort by. |
+| `descending` | `false` | Largest first. |
+| `limit` | `0` | Keep only the first N rows (0: all). |
+| `format` | `jsonl` | Output format. One of: `jsonl`, `json`, `csv`, `parquet`. |
+
+Numbers, and text that looks like a number, sort as numbers, before other text. Empty values always go last, also with `descending` (since `sort_records` 1.0.1). With `limit`, only N rows are kept in memory; without it, large tables are sorted on the worker's disk.
+
+- **Example:** the ten largest orders: `by: [amount]`, `descending: true`, `limit: 10`.
+- **Watch out:** it sorts **within each item** (file). For one sorted table of all items, use `combine_records` with `sort_by`. `descending` applies to every field in `by`.
+
+#### stage
+
+Copy files from cold storage into the run's warm work area (same relative path). *(reads `file`, writes `same`)*
+
+No parameters.
+
+Each file is copied, streamed, to `<run root>/<step>/<key><ext>`. Use it when later steps read the same files several times and the source storage is slow.
+
+- **Watch out:** it uses as much warm space as the files take.
+
+#### validate_records
+
+Check rows against rules (required, types, ranges, allowed values, patterns). *(reads any table, writes `format`)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `required` | `[]` | Fields that must be present and not empty. |
+| `types` | `{}` | {field: int / float / str / bool / date / datetime}. |
+| `ranges` | `{}` | {field: [min, max]} (null for an open end). |
+| `allowed` | `{}` | {field: [allowed values]}. |
+| `patterns` | `{}` | {field: regular expression}. |
+| `on_invalid` | `fail` | fail the item, drop bad rows, or mark them (_errors field). One of: `fail`, `drop`, `mark`. |
+| `format` | `jsonl` | Output format. One of: `jsonl`, `json`, `csv`, `parquet`. |
+
+Empty values are only checked by `required`. `types` accepts what `reshape_records` can cast; `ranges` compare numbers; `allowed` compares exactly; `patterns` must match the **whole** value. With `fail`, the item fails with the count and the first bad row, e.g. *2 of 4 rows are invalid; first: row 3: amount: not float*. With `mark`, each bad row gets `_errors`, a list of messages, e.g. *amount: -2 is below the minimum 0*. Fields: `valid`, `invalid`.
+
+- **Example:** `required: [id, email]`, `types: {amount: float}`, `ranges: {amount: [0, null]}`, `allowed: {status: [paid, open]}`, `patterns: {id: "[0-9]+"}`, `on_invalid: mark`.
+- **Watch out:** CSV values are text: `allowed: {level: [1, 2]}` rejects the text `"1"`; write `["1", "2"]`. `bool` never fails (any text becomes true or false), and `int` accepts `3.7`.
+
+### Split operators
+
+#### expand_list
+
+Turn a list file (JSON, JSONL or CSV of paths) into one item per entry. *(reads `text`, makes one child item per entry)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `backend` |  | Backend for relative paths in the list (empty: entries are full idfp:// URIs). |
+| `strip_ext` | `true` | Drop the extension from derived keys. |
+
+The list may be a JSON array (of paths, or of objects), JSON Lines of objects, or a CSV whose **first column** holds the paths. An object gives `uri` or `path`, optionally its own `key`; its other fields become the item's meta. Without a key, the key is the path without its extension. The files are not copied: each child points to its file.
+
+- **Example:** a file `todo.json` holding `["scans/a.pdf", {"path": "scans/b.pdf", "key": "b", "lang": "en"}]` with `backend: cold`.
+- **Watch out:** relative paths need `backend`. A CSV header row (`path`) would become an entry too: write the list without a header, or as JSON.
+
+#### rows_to_items
+
+Make one item per row (as JSON), e.g. one request per customer. *(reads any table, makes one child item per row, each a `.json` file)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `key_field` |  | Field used as the item key (empty: row number). |
+
+Child keys are `<table key>/<value of key_field>` (`/` in the value becomes `_`), or `<table key>/000017` without `key_field`. Each child is the row as a JSON object, so the next step reads it with `input_kind = "json"` (e.g. `http_request`).
+
+- **Example:** a customer table → `rows_to_items` (`key_field: id`) → `http_request` (`url: …/customers/{id}`).
+- **Watch out:** the values of `key_field` must be unique within a table: two rows with the same value get the same key. One item per row is right for thousands of rows; for millions, work on tables (`split_records`, the `*_records` operators).
+
+#### split_records
+
+Split a table into items: chunks of N rows, or one item per value of a field. *(reads any table, makes child items in `format`)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `rows_per_item` | `1000` | Rows per chunk (when `by` is empty). |
+| `by` |  | Field: one item per distinct value. |
+| `format` | `jsonl` | Output format. One of: `jsonl`, `json`, `csv`, `parquet`. |
+
+Chunks get the keys `<table key>/0000`, `/0001`, …; with `by`, `<table key>/<value>` (an empty value: `(empty)`). Each child's meta holds `rows`, `parent_key` and, with `by`, the value under the field's name. Streamed: one chunk is written at a time.
+
+- **Example:** a 2-million-row file with `rows_per_item: 100000` gives 20 items that the next steps handle in parallel. `by: category` gives one file per category.
+- **Watch out:** `by` splits **within each item**: the same category in two input files gives two items. To group across all items, use an aggregate step with **Group by** instead.
+
+#### unzip_files
+
+Unpack .zip archives: one item per file inside. *(reads `file`, makes one child item per member)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `include` | `['**/*']` | Glob patterns of members to keep. |
+| `max_mb` | `4096` | Fail when the unpacked files add up to more than this. |
+| `strip_ext` | `true` | Drop the extension from item keys. |
+
+The members are written to the run's work area; child keys are `<archive key>/<path inside>`. Folders, absolute paths, paths with `..` and `__MACOSX/` entries are skipped.
+
+- **Example:** `include: ["**/*.csv"]` keeps only the CSV files of each archive.
+- **Watch out:** `max_mb` counts the **unpacked** size, to stop archives that expand hugely. The archive is downloaded to the worker first (zip needs a seekable file).
+
+### Merge operators
+
+Set the merge step's **Merge the children of** to the split step. The children arrive in their key order; children dropped on the way are simply missing.
+
+#### merge_json
+
+Collect the children of one parent into one JSON list, in order. *(reads `file`, writes `.json`)*
+
+No parameters.
+
+Each child's output is parsed as JSON; a child that is not JSON is added as text.
+
+- **Example:** `md_chunker` → `chunk_score` → `merge_json`: one list of scored chunks per document.
+
+#### merge_text
+
+Join the children of one parent into one text file, in order (e.g. chunks -> document). *(reads `file`, writes `.md` or `ext`)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `field` | `text` | Field to take from JSON members. |
+| `separator` | `\n\n` | Text placed between members. |
+| `ext` | `.md` | Output extension. |
+
+A child that is a JSON object gives its `field` (empty when missing); any other child is taken as text.
+
+- **Example:** chunks corrected by `fix_ocr` → `merge_text`: the corrected document as one Markdown file.
+
+### Aggregate operators
+
+An aggregate waits until its input step is complete. With **Group by** set on the step, it runs once per value of that field and makes one output per group; otherwise one output for everything (key `all`).
+
+#### aggregate_records
+
+Group rows by fields and compute totals (count, sum, avg, min, max, distinct). Any size: runs in parallel slices. *(reads tables, writes `format`)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `by` | `[]` | Fields to group rows by (empty: one row of totals). |
+| `metrics` | `{'rows': 'count'}` | {output: 'count' / 'sum:f' / 'avg:f' / 'min:f' / 'max:f' / 'distinct:f' / 'first:f' / 'last:f' / 'list:f'}. |
+| `format` | `jsonl` | Output format. One of: `jsonl`, `json`, `csv`, `parquet`. |
+
+`metrics` maps an output column to a metric and a field (`metric:field`):
+
+| Metric | Gives |
+|---|---|
+| `count` | the number of rows; `count:f` counts rows where `f` is not empty |
+| `sum:f`, `avg:f` | total and average of the numbers in `f` (numeric text counts; other values are skipped) |
+| `min:f`, `max:f` | smallest and largest value (numbers, else compared as text) |
+| `distinct:f` | how many different values |
+| `first:f`, `last:f` | the first and last non-empty value, in item and row order |
+| `list:f` | every non-empty value, as a list |
+
+The output has one row per group: the `by` fields, then the metrics. Field: `groups`.
+
+- **Example:** `by: [category]`, `metrics: {"orders": "count", "revenue": "sum:amount", "average": "avg:amount", "customers": "distinct:customer"}`.
+- **Watch out:** `list:f` keeps every value in memory: only for small groups. This operator groups **rows**; the step's **Group by** groups **items** (one output per item group). You can use both.
+
+#### combine_records
+
+Union the rows of all items into one table (optionally sorted). Any size: runs in parallel slices. *(reads tables, writes `format`)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `sort_by` | `[]` | Fields to sort by (empty: item order). |
+| `descending` | `false` | Largest first. |
+| `source_field` |  | Add a field holding each row's item key (empty: no). |
+| `format` | `jsonl` | Output format. One of: `jsonl`, `json`, `csv`, `parquet`. |
+
+Sorting follows the rules of `sort_records`; each slice is sorted on its worker, then the slices are merged. Fields: `rows`, `items`.
+
+- **Example:** `sort_by: [order_id]`, `source_field: source_file`, `format: parquet` gives one Parquet file `all.parquet` of every page read.
+- **Good to know:** items with different columns give one table with all the columns; a row without a column gets an empty value. Empty values go last also with `descending` (since `combine_records` 1.0.1).
+
+#### concat_text
+
+Join the text of all items into one file, in key order. Any size: runs in parallel slices. *(reads `file`, writes `.txt` or `ext`)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `separator` | `\n\n` | Text placed between items. |
+| `header` |  | Text before each item; {key} inserts the item key. |
+| `field` | `text` | Field to take when an item is JSON. |
+| `ext` | `.txt` | Output extension. |
+
+An item that is a JSON object gives its `field`; any other item is taken as text (UTF-8). Streamed: the result may be larger than memory. Field: `items`.
+
+- **Example:** all chapters into one book: `header: "## {key}\n\n"`, `ext: .md`.
+- **Watch out:** the order is the item **key** order (text order: `ch10` comes before `ch2`; name files `ch02`, `ch10`).
+
+#### dedupe_records
+
+Remove duplicate rows across all items (by key fields or whole rows). Any size: runs in parallel slices. *(reads tables, writes `format`)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `by` | `[]` | Fields that identify a row (empty: the whole row). |
+| `keep` | `first` | Which duplicate to keep (items in key order). One of: `first`, `last`. |
+| `keep_empty` | `true` | Keep every row whose `by` fields are all empty (false: they count as one value, only one is kept). |
+| `format` | `jsonl` | Output format. One of: `jsonl`, `json`, `csv`, `parquet`. |
+
+The kept rows stay in their original order. Field: `duplicates` (rows removed). Rows with **no key at all** (every `by` field empty or missing) are not duplicates of each other, like empty values in SQL: they are all kept. Rows with some key fields filled compare as usual (an empty field matches an empty field).
+
+- **Example:** one row per customer, the latest file winning: `by: [customer_id]`, `keep: last` (with files named so that the newest sorts last).
+- **Watch out:** whole-row comparison is exact: `"5"` and `5` differ, and so do rows that differ in any field such as a timestamp. For texts that are the same, see `curator_text_exact_dedup`.
+
+#### summarize_items
+
+One summary of the items: count, total size, and the totals of their numeric fields. Runs in parallel slices. *(reads `file`, writes `.json`)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `fields` | `[]` | Numeric item fields to total (empty: all). |
+
+It adds up the numbers in each item's meta and fields (not the file contents). Output: `{"group": "all", "items": 120, "total_size": 48213, "total_rows": 9000, …}`: `group` is the group's value when the step has **Group by**; `total_size` appears when the items carry a `size` (e.g. from `list_files`).
+
+- **Example:** after `file_info`, `fields: [size, lines]` gives the total bytes and lines of all files.
+- **Watch out:** `true`/`false` values are not counted. Without `fields`, every numeric field is totalled, even ones where a total means little (a year, an ID).
+
+#### zip_files
+
+Bundle all items into one .zip (paths = item keys). Streamed: files of any size. *(reads `file`, writes `.zip`)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `max_mb` | `2048` | Fail when the members add up to more than this. |
+
+Each item becomes `<key><ext>` in the archive. Fields: `files`, `bytes`.
+
+- **Example:** `list_files` → `zip_files` → `publish_files`: one downloadable archive per run. With **Group by** on the step, one archive per group.
+- **Watch out:** `max_mb` counts the files before compression.
+
+### Sink operators
+
+#### datasource_upload
+
+Upload each input file to a file data source (S3, SFTP, SMB, WebDAV, Hugging Face, ...). *(reads `file`, writes `same`; never cached)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `datasource` |  | Registered data source name. |
+| `path` | `published` | Folder inside the data source. |
+| `run_folder` | `true` | Put each run's files in a folder named after the run. |
+| `ext` |  | Extension to use (empty: keep the input's). |
+
+Files go to `<path>/<run id>/<key><ext>`, or `<path>/<key><ext>` with `run_folder: false`. Field: `uploaded`.
+
+- **Example:** the Parquet of a run to a bucket: `datasource: lake-s3`, `path: exports/orders`.
+- **Watch out:** each file is read into memory once before it is sent: very large files need a worker with that much memory. With `run_folder: false`, every run overwrites the files of the one before.
+
+#### datasource_write
+
+Write rows to any data source: insert or upsert by key (databases, indexes, vector stores), publish (topics, queues), files. *(reads tables, writes `.json`: a receipt; never cached)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `datasource` |  | Registered data source name. |
+| `target` |  | Table / collection / index / topic / queue / folder; a template like {file} gives one per input. |
+| `mode` |  | upsert or insert (default: upsert when key is set); Redis: set, hset, rpush, xadd. |
+| `key` | `[]` | Fields identifying a row (upsert, document ids, message keys). |
+| `row_number_field` |  | Add each row's position in its input item (from 0 in every item) under this name (e.g. _row). |
+| `item_field` |  | Add the input item's key under this name (e.g. _item): with row_number_field, a key unique across items. |
+| `batch` | `1000` | Rows written per request. |
+| `create_if_missing` | `true` | Databases: create the table from the first rows. |
+| `vector_field` | `vector` | Vector databases: the embedding field. |
+| `format` | `jsonl` | File data sources: jsonl, csv or parquet. |
+| `options` | `{}` | Connector-specific extras (JSON). |
+
+`target` templates: `{file}` (the item key with `/` as `__`), `{name}` (the key's last part), `{key}` (the key itself), or any text or number in the item's meta. The receipt is `{"target": …, "written": n}`. More: *datasource_write: rows into a data source* above.
+
+- **Watch out:** `row_number_field` starts again at 0 in every input item: as a key alone it makes the rows of one item overwrite another's; use `key: [_item, _row]` with `item_field: _item`. It makes a stable key only while the input files keep their rows in the same order. A database error names the table and the database's reason, never the rows' values.
+
+#### publish_files
+
+Publish each input file to <backend>/<path>/<run id>/<key><ext> (a versioned result folder). *(reads `file`, writes `same`)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `backend` | `hot` | Target storage backend. |
+| `path` | `published` | Folder inside the target backend. |
+| `ext` |  | Extension to use (empty: keep the input's). |
+
+The copy is streamed (any size). Field: `published`.
+
+- **Example:** `backend: hot`, `path: examples/joined-orders`.
+- **Watch out:** cached like any step: see the note under *Files* above.
+
+## NeMo Curator text operators
+
+Six operators named `curator_text_*` bring the text-cleaning tools of **NVIDIA NeMo Curator** (the library used to prepare training data for Nemotron) to IDCP. Filters and modifiers are Curator's own code (Apache 2.0), **imported from a Curator release** by an admin (see *Updating them* below): the operator's version is the Curator release it came from, e.g. `curator_text_filter` 1.5.0. ID, split, join and exact dedup are written for IDCP with Curator's behaviour.
+
+They all work on **tables**: each item is a file of rows (JSONL, JSON, CSV or Parquet) with a text column, usually `text`. Rows are streamed, so files larger than memory are fine. Each writes a table again (`format`: jsonl by default).
+
+A typical cleaning flow:
+
+```
+list_files ─▶ curator_text_add_id ─▶ curator_text_modify ─▶ curator_text_filter ─▶ curator_text_exact_dedup
+(JSONL files)  (an id per row)        (fix the text)         (drop bad rows)        (drop identical rows)
+```
+
+Clean first (modify), then judge (filter): a broken character or a stray URL should not make a good document fail.
+
+### curator_text_filter: keep or drop rows
+
+Runs one or more of Curator's filters on each row's text. Every filter gives a **score** (e.g. the number of words) and a **decision** (keep or drop). Filters run in the order given; a row is dropped by the first one that rejects it.
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `filters` | `["WordCountFilter"]` | the filters, in order: a name, or `{"name": ..., "args": {...}}` to change its limits |
+| `text_field` | `text` | the column with the text |
+| `mode` | `drop` | `drop`: remove rejected rows. `annotate`: keep every row and add each score (`<Filter>_score`), `kept` (true/false) and `rejected_by` (the first filter that rejected it). Use annotate to see what a filter would do before dropping anything |
+| `add_scores` | false | in drop mode, also add the scores of the kept rows |
+| `format` | `jsonl` | output table format: `jsonl`, `json`, `csv` or `parquet` |
+
+Example `filters`:
+
+```json
+[
+  {"name": "WordCountFilter", "args": {"min_words": 50, "max_words": 100000}},
+  "RepeatingTopNGramsFilter",
+  {"name": "UrlsFilter", "args": {"max_url_to_text_ratio": 0.1}}
+]
+```
+
+Item fields: `rows`, `dropped`, and `dropped_<Filter>` for each filter (how many rows it removed), so the run page shows which filter removes most.
+
+**Heuristic filters** (plain text rules; most from the Gopher and C4 papers). The arguments are the limits, with their defaults:
+
+| Filter | Arguments | Drops a document when |
+|---|---|---|
+| WordCountFilter | `min_words=50`, `max_words=100000`, `lang='en'` | it has fewer or more words than the range |
+| MeanWordLengthFilter | `min_mean_word_length=3`, `max_mean_word_length=10`, `lang` | its average word length is outside the range |
+| LongWordFilter | `max_word_length=1000`, `lang` | it has a "word" longer than that (catches minified code) |
+| NonAlphaNumericFilter | `max_non_alpha_numeric_to_text_ratio=0.25` | more than 25% of characters are not letters or digits |
+| SymbolsToWordsFilter | `max_symbol_to_word_ratio=0.1`, `lang` | too many `#` or `…` per word |
+| NumbersFilter | `max_number_to_text_ratio=0.15` | more than 15% is digits |
+| UrlsFilter | `max_url_to_text_ratio=0.2` | more than 20% of the text is URLs |
+| PornographicUrlsFilter | | a URL in it points to pornography |
+| BulletsFilter | `max_bullet_lines_ratio=0.9` | more than 90% of lines start with a bullet |
+| WhiteSpaceFilter | `max_white_space_ratio=0.25` | more than 25% is white space |
+| ParenthesesFilter | `max_parentheses_ratio=0.1` | more than 10% is in parentheses |
+| PunctuationFilter | `max_num_sentences_without_endmark_ratio=0.85` | 85% of sentences have no end mark (. ! ?) |
+| EllipsisFilter | `max_num_lines_ending_with_ellipsis_ratio=0.3` | 30% of lines end with "…" |
+| CommonEnglishWordsFilter | `min_num_common_words=2` | it has fewer than 2 common English words (the, and, …) |
+| WordsWithoutAlphabetsFilter | `min_words_with_alphabets=0.8`, `lang` | fewer than 80% of words contain a letter |
+| BoilerPlateStringFilter | `max_boilerplate_string_ratio=0.4` (it also accepts `remove_if_at_top_or_bottom`, which has no effect here) | 40% of paragraphs are boilerplate ("terms of use", "privacy policy"), or it contains "lorem ipsum" |
+| SubstringFilter | `substring`, `position` (`prefix`, `suffix` or `any`) | it does **not** contain the substring there (a keep rule) |
+| RepeatedLinesFilter | `max_repeated_line_fraction=0.7` | removing duplicate lines would remove over 30% of lines |
+| RepeatedParagraphsFilter | `max_repeated_paragraphs_ratio=0.7` | the same for paragraphs |
+| RepeatedLinesByCharFilter | `max_repeated_lines_char_ratio=0.8` | duplicate lines make up over 20% of the characters |
+| RepeatedParagraphsByCharFilter | `max_repeated_paragraphs_char_ratio=0.8` | duplicate paragraphs make up over 20% of the characters |
+| RepeatingTopNGramsFilter | `n=2`, `max_repeating_ngram_ratio=0.2`, `lang` | the most frequent n-word phrase covers over 20% of the text |
+| RepeatingDuplicateNGramsFilter | `n=2`, `max_repeating_duplicate_ngram_ratio=0.2`, `lang` | repeated n-word phrases cover over 20% of the text |
+
+`lang` changes how words are split: `en` (default) and most languages split on spaces; `zh` and `ja` need extra libraries (jieba, MeCab) that are not installed.
+
+**fastText filters** (a small, fast model; CPU). They need a model file: put it on a storage backend and give its address, e.g. `"model_path": "idfp://cold/models/lid.176.bin"`; each worker copies it once.
+
+| Filter | Arguments | Does |
+|---|---|---|
+| FastTextLangId | `model_path`, `min_langid_score=0.3`, `lang` | detects the language (fastText's `lid.176.bin`, 176 languages); drops rows whose best guess is below the score, or (with `lang: "en"`) not that language. The score column holds the confidence and the language |
+| FastTextQualityFilter | `model_path`, `label='__label__hq'`, `alpha=3` | scores quality with a fastText classifier you trained (high-quality vs. low-quality text) |
+
+**Code filters** (for source-code files as rows; from StarCoder's data preparation):
+
+| Filter | Arguments | Drops a file when |
+|---|---|---|
+| PythonCommentToCodeFilter | `min_comment_to_code_ratio=0.01`, `max_comment_to_code_ratio=0.85` | Python with almost no comments, or almost only comments |
+| GeneralCommentToCodeFilter | `language` (a MIME type, e.g. `text/x-java-source`), same ratios | the same for other languages |
+| NumberOfLinesOfCodeFilter | `min_lines=10`, `max_lines=20000` | too short or too long |
+| AlphaFilter | `min_alpha_ratio=0.25` | under 25% letters (data tables or tensors stored as code) |
+| XMLHeaderFilter | `char_prefix_search_length=100` | it starts with an XML header (a wrong file extension) |
+| HTMLBoilerplateFilter | `min_lang_content_ratio=0.2`, `min_lang_content_num_chars=100` | HTML that is mostly markup, little text |
+| TokenizerFertilityFilter | `path_to_tokenizer`, `min_char_to_token_ratio=2.5` | the tokenizer needs too many tokens per character (needs a SentencePiece model file) |
+| PerExtensionFilter | `lang`, `extension`, `metadata_file` | it breaks the per-extension rules of a metadata CSV |
+
+### curator_text_modify: rewrite the text
+
+Runs one or more of Curator's modifiers on each row's text, in order; each gets the result of the one before.
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `modifiers` | `["UnicodeReformatter", "NewlineNormalizer"]` | the modifiers, in order: a name, or `{"name": ..., "args": {...}}` |
+| `text_field` | `text` | the column with the text |
+| `output_field` | empty | write the result to another column (empty: replace the text) |
+| `format` | `jsonl` | output table format: `jsonl`, `json`, `csv` or `parquet` |
+
+Item fields: `rows` and `changed` (how many rows have a different text after the modifiers).
+
+| Modifier | Arguments | Does |
+|---|---|---|
+| UnicodeReformatter | ftfy options, e.g. `uncurl_quotes`, `normalization: "NFC"` | fixes broken Unicode ("cafÃ©" → "café"), HTML entities, control characters |
+| NewlineNormalizer | | 3 or more newlines in a row become 2 |
+| UrlRemover | | removes every URL |
+| QuotationRemover | | removes quotation marks wrapping the whole text |
+| MarkdownRemover | | removes Markdown formatting: bold, italic, underline, links (keeps the link text) |
+| LineRemover | `patterns` (a list of strings) | removes lines that are exactly one of the patterns (e.g. `["Advertisement", "Share this"]`) |
+| BoilerPlateStringModifier | `remove_if_at_top_or_bottom=True` | removes boilerplate paragraphs ("privacy policy", "cookies") at the top or bottom |
+| Slicer | `left=0`, `right=None` (the end), `include_left=True`, `include_right=True`, `strip=True` | keeps only part of the text: between two positions (numbers), or from the first `left` marker to the last `right` marker (text). A marker that is not found makes the text **empty** |
+
+Example: `["UnicodeReformatter", "UrlRemover", {"name": "LineRemover", "args": {"patterns": ["Advertisement"]}}, "NewlineNormalizer"]`.
+
+### curator_text_add_id: an ID for every row
+
+Writes `<prefix><item key>-<row number>` into `id_field` (default `id`), e.g. `web-2024/part_0001-17`. The same row of the same file always gets the same ID, so IDs survive re-runs and you can trace a row through later steps. `overwrite` (default off) keeps IDs rows already have.
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `id_field` | `id` | the column to write the ID to |
+| `prefix` | empty | text before every ID, e.g. the dataset name and a dash (`web-`) |
+| `overwrite` | false | off: a row that already has a non-empty ID keeps it; on: every row gets a new one |
+| `format` | `jsonl` | output table format |
+
+Row numbers count from 0 within each item. If rows are added to or removed from the **middle** of a source file, the rows after it get other IDs: add the IDs once, as early as possible.
+
+### curator_text_split and curator_text_join: work on parts of documents
+
+`curator_text_split` cuts each row's text at `separator` (default a blank line, i.e. paragraphs) into one row per part, with all other columns copied and a `segment_id` (0, 1, 2…). Use it to filter or modify paragraphs instead of whole documents. Add IDs first, so the parts can be put back together.
+
+`curator_text_join` does the reverse: rows with the same `document_id_field` (default `id`) are joined in `segment_id` order, with `separator` between them, into one row per document. Parts dropped in between are simply missing from the result.
+
+| `curator_text_split` parameter | Default | Meaning |
+|---|---|---|
+| `separator` | `\n\n` (a blank line) | cut the text where this appears |
+| `text_field` | `text` | the column with the text |
+| `segment_id_field` | `segment_id` | the column numbering the parts (0, 1, 2…) |
+| `format` | `jsonl` | output table format |
+
+Item fields: `documents` (rows read) and `segments` (rows written). Every part becomes a row, also an empty one (two separators in a row): drop those with a filter, e.g. `WordCountFilter` with a small `min_words`.
+
+| `curator_text_join` parameter | Default | Meaning |
+|---|---|---|
+| `document_id_field` | `id` | the column saying which document a part belongs to |
+| `separator` | `\n\n` (a blank line) | what to put between the parts |
+| `text_field` | `text` | the column with the text |
+| `segment_id_field` | `segment_id` | the part order; the column is removed after joining |
+| `format` | `jsonl` | output table format |
+
+Item field: `documents`. The other columns are taken from the document's first part. Rows **without** a document ID pass through unchanged, each as its own row. The parts of one item are held in memory while joining.
+
+```
+add_id ─▶ split (paragraphs) ─▶ filter (drop bad paragraphs) ─▶ join ─▶ documents without their bad paragraphs
+```
+
+Split and join work within one item (one file): keep a document's parts in the same file, which split does.
+
+### curator_text_exact_dedup: remove identical documents
+
+An **aggregate**: it looks at the rows of **all** items together and keeps only the first row of each identical text (by MD5 of `text_field`; `keep: last` keeps the last). It runs in parallel slices and spills to disk, so it works for any size. Item field: `duplicates` (how many rows were removed). `add_hash` keeps the MD5 as a `_hash` column.
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `text_field` | `text` | the column with the text |
+| `keep` | `first` | `first` or `last` copy (items in key order) |
+| `add_hash` | false | keep the MD5 of the text as a `_hash` column |
+| `format` | `jsonl` | output table format |
+
+The kept rows stay in their order. With **Group by** set on the step, copies are only looked for within each group.
+
+It removes **exact** copies only. Near-copies (the same article with a different date) need fuzzy deduplication, which needs GPU workers and is not available yet. A space or a case difference makes two texts different: run `curator_text_modify` first.
+
+### Example flows: several functions in one step
+
+One `curator_text_filter` step can hold many filters, and one `curator_text_modify` step can hold many modifiers. You
+do **not** need one step per function: list them in the step's **Parameters**, in the order they should run. Each
+entry is either a name (`UrlsFilter`), which uses the default limits, or a name with arguments:
+
+```yaml
+filters:
+  - name: WordCountFilter      # a name with its own limits
+    args: {min_words: 50, max_words: 100000}
+  - UrlsFilter                 # a name alone: the default limits
+  - RepeatedLinesFilter
+```
+
+The order matters. Modifiers pass the text along: each one gets the text the one before it produced. Filters stop at
+the first that rejects a row, and that filter is the one counted in `dropped_<Filter>` and named in `rejected_by`.
+Put the filters that reject most first: they save the work of the rest.
+
+Two flows under **Flows** show this on the Nemotron samples in `cold:/nemotron`. They run in about a minute.
+
+#### example-curator-review: try the limits before dropping anything
+
+```
+web_text  list_files            2 Parquet files, one item each
+   │
+clean     curator_text_modify   6 modifiers → clean_text (text kept)
+   │
+score     curator_text_filter   17 filters, annotate: none dropped
+   ├──────────────┐
+kept      filter_records       rejected   filter_records
+          kept == true                    kept == false
+```
+
+- **`clean`** chains six modifiers:
+  1. `UnicodeReformatter`: repairs broken characters.
+  2. `MarkdownRemover`
+  3. `UrlRemover`
+  4. `LineRemover`: removes the lines "Advertisement", "Share this" and "Read more".
+  5. `BoilerPlateStringModifier`: removes cookie and privacy paragraphs at the top or bottom.
+  6. `NewlineNormalizer`
+
+  With `output_field: clean_text`, the result goes to a **new column**, so every row shows the text before and after. The item's `changed` field counts the rows whose text differs after the modifiers.
+- **`score`** runs 17 filters in `mode: annotate`. Every row is **kept**, and each row gets:
+  - `<Filter>_score` for every filter;
+  - `kept`: true or false;
+  - `rejected_by`: the first filter that would drop it.
+
+  The item's `dropped_<Filter>` fields count what each filter *would* remove.
+- **`kept` / `rejected`** are two `filter_records` steps reading the same `score` output. Open **rejected** on the run page, then preview a file: you read the actual texts each filter would throw away, next to their scores.
+
+What the test run showed:
+
+| File | Rows | Would be dropped | By |
+|---|---|---|---|
+| CC-High-Quality | 785 | 283 | mostly `PunctuationFilter` (98), `RepeatingDuplicateNGramsFilter` (97) and `WordCountFilter` (66) |
+| CC-MATH | 954 | 791 | mostly `NonAlphaNumericFilter` (596): formulas are full of symbols |
+
+That second line is the point of annotating first. The default limits suit web prose but throw away most of a maths dataset. Before you drop anything:
+
+1. Loosen the limit that rejects too much, for example `max_non_alpha_numeric_to_text_ratio: 0.5` for maths.
+2. Run again and check the `rejected` rows.
+3. When they look right, switch `mode` to `drop`, or copy the filter list into your own flow.
+
+#### example-curator-paragraphs: clean inside documents
+
+Some documents are good except for a few lines: a menu, a cookie notice, a line of symbols. Dropping the whole
+document wastes it. This flow judges **paragraphs** and keeps each document without its bad parts:
+
+```
+web_text         list_files
+ids              curator_text_add_id       doc_id = cc-<file>-<row>   (join needs it)
+paragraphs       curator_text_split        one row per line, numbered segment_id
+tidy             curator_text_modify       UnicodeReformatter, UrlRemover, MarkdownRemover
+good_paragraphs  curator_text_filter       5 filters, mode: drop, on each paragraph
+documents        curator_text_join         paragraphs of the same doc_id back into one text
+dedupe           curator_text_exact_dedup  identical documents across all files; add_hash keeps the MD5 in _hash
+                                           ◀ checks: min_rows, not_null doc_id, unique doc_id, unique _hash
+```
+
+- **The split uses `separator: "\n"`**, because the Nemotron samples put each paragraph on its own line. For text with a blank line between paragraphs, keep the default.
+- **Filters on paragraphs need paragraph-sized limits.** `WordCountFilter` with `min_words: 3` drops lone headings and menu entries. The usual 50 would drop almost every paragraph.
+- **`curator_text_join`** groups by `doc_id` and orders by `segment_id`. A document whose paragraphs were all dropped disappears.
+
+What the test run showed:
+
+- CC-High-Quality: 785 documents → 21 795 lines. 11 923 lines were dropped, almost all as too short. 770 documents remained.
+- CC-MATH: 954 documents → 82 158 lines, 54 864 dropped. Every document kept at least one line.
+- After cleaning, 8 documents had become identical, and the dedupe removed them.
+- All checks passed.
+
+### Updating them: Import NeMo Curator
+
+The six operators are one package, `curator_text`, versioned and updated together. NVIDIA publishes new Curator releases regularly; an **admin** brings one in without writing code:
+
+1. Download the release's source code zip from NVIDIA's Curator project on GitHub (*Releases* → *Source code (zip)*, e.g. `Curator-1.4.0.zip`).
+2. **Operators → Import NeMo Curator**, choose the zip, click **Check**. Nothing is published yet: IDCP shows what the import would do.
+3. Read the report, then click **Import as …**. The six operators get a new version, published as official.
+
+**What the check shows**
+
+| Line | Meaning |
+|---|---|
+| NeMo Curator release | The version in the zip (`nemo_curator/package_info.py`), and the one imported now |
+| New version | The package version it will publish. It follows Curator's: Curator 1.4.0 → 1.4.0. Importing the same release again (after an IDCP upgrade) takes the next free number, 1.4.1 |
+| Found | How many filters and modifiers it found |
+| New / Removed | Filters and modifiers that appeared or disappeared since the current version. **Removed** ones make flows that use them fail: change those flows first |
+| Arguments changed | An argument added (`+name`), removed (`-name`) or a default changed (`min_words 50 → 40`) |
+| Code changed | Filters and modifiers whose own code changed: their results may differ, so cached results are not reused |
+| Cannot run on the workers | Classes that need a library the Ray workers do not have (e.g. `TokenCountFilter` needs `transformers`). They are imported but a step that uses one fails with *cannot run on this worker … It needs: …* |
+| Left out | Curator files the import does not take, and why |
+
+**What the import does with Curator's code** (all done by reading the code, never by running it on the server):
+
+- It takes `nemo_curator/stages/text/filters`, `modifiers` and `utils`. It leaves out Curator's own pipeline wrappers (`score_filter.py`, `modifier.py`: `curator_text_filter` and `curator_text_modify` do their job in IDCP), modules that need other parts of Curator (its GPU and pipeline engine), and modules no filter or modifier uses.
+- It rewrites Curator's imports so the code runs inside the operator package, and replaces Curator's logging library (loguru) with Python's standard one.
+- It checks that filters still work the way the operators expect (`score_document`, `keep_document`, `modify_document`). If NVIDIA changed that, the import is refused with a message: IDCP itself then needs an update.
+- It writes the list of filters and modifiers into the operators' descriptions, and a changelog of what changed since the previous import.
+
+**Refused imports:** a zip that is not a Curator source zip; a release **older** than the one imported now (tick **Allow an older release** to add it anyway: it does not become the latest); the same release with the same code as now (*nothing to import*).
+
+**After an import**, flows that use the operators without a pinned version use the new version at their next run, and the steps recompute (the operator version is part of the cache key). To stay on a version, pin it in the step (`curator_text_filter@1.4.0`). To go back, pin the older version or **Yank** the new one on the operator's page.
+
+Only the text filters and modifiers are imported. Curator's other stages (classifiers, fuzzy and semantic deduplication, image, video and audio) need GPU workers and Curator's own pipeline engine, which IDCP does not have yet. The libraries the imported code needs (regex, ftfy, fastText, BeautifulSoup, comment_parser, sentencepiece) are installed in the Ray image.
+
+## Example operators: pdf_tools and chunk_threshold
+
+Two example packages are installed with IDCP as **custom** operators (owned by the admin, not official). They show the shapes at work on scanned PDFs and are used by the example flows `pdf-ocr` and `example-chunk-threshold`. Copy and adapt them, or replace them with real engines.
+
+```
+list_files ─▶ pdf_text ─▶ md_chunker ─▶ chunk_score ─┬─▶ chunk_threshold (group_by: doc)
+ (PDFs)        (map)        (split)        (map)       └─▶ fix_ocr (when: score < lookup.threshold) ─▶ merge_text ─▶ publish_files
+```
+
+### pdf_tools: pdf_text, md_chunker, chunk_score, fix_ocr
+
+One package, version 1.0.1, four operators:
+
+| Operator | Shape | Reads → writes | Parameter | Default | Does |
+|---|---|---|---|---|---|
+| `pdf_text` | map | `file` → `.md` | `page_marker` | `true` | the PDF's text layer as Markdown, pages separated by a blank line; with `page_marker`, each page starts with `<!-- page N -->`. Reserves 1 CPU |
+| `md_chunker` | split | `text` → child items | `max_chars` | `600` | cuts the text at blank lines into chunks of about `max_chars` characters; each chunk is a child item `{"text": …}` |
+| `chunk_score` | map | `json` → `.json` | | | adds `score` (0 to 1) to each chunk; written with `process_batch` |
+| `fix_ocr` | map | `json` → `.json` | `dictionary` | empty (extra words added to the 12 built-in ones) | corrects typical OCR errors in the chunk's text; adds `corrected: true` and `changes` (words changed) |
+
+What they check and fix:
+
+- **`chunk_score`** counts suspicious words: letters mixed with digits (`c0ntract`), more than 3 letters without a vowel, and `rn` that should be `m` (`payrnent`); also words broken by a hyphen at a line end. Each costs 0.25 plus its share of the chunk: one error already gives less than 0.75; a clean chunk scores 1.
+- **`fix_ocr`** joins words broken by a hyphen at a line end, collapses double spaces, turns `0`, `1`, `5` inside words that also hold letters into `o`, `l`, `s`, and `rn` into `m` when that gives a built-in word (`payment`, `amount`, `summary`, `terms`, `time`, `name`, `number`, `statement`, `assessment`, `company`, `documents`, `comment`) or one of the extra words in `dictionary`.
+
+Watch out:
+
+- `pdf_text` reads only the text layer (with pypdf, part of the worker image). A scanned page that is only an image gives empty text: replace `process` with an OCR engine and give the step a GPU and the `ray_actors` strategy (see [Running on Ray](/docs/running-on-ray)).
+- `md_chunker` never cuts inside a paragraph: a paragraph longer than `max_chars` becomes one long chunk.
+- Each chunk carries its document's key as the field `doc` (and its position as `idx`), which is what `group_by: doc` and `merge_text` use.
+- `fix_ocr` is a simple stand-in for an LLM corrector: `0` → `o` also changes codes such as `A10B`. Since version 1.0.1, `dictionary` lists extra words added to the built-in list (empty by default).
+
+### chunk_threshold
+
+A quality threshold from the chunk scores: the average of the top N scores. *(aggregate, reads `json`, writes `.json`)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `field` | `score` | the field holding each chunk's score |
+| `top_n` | `2` | how many of the best scores to average (0: all of them) |
+| `factor` | `1.0` | multiply the average by this (e.g. 0.9: a little below the best chunks) |
+
+With the step's **Group by** set to `doc`, it gives one threshold per document; without, one for all chunks. The output is `{"group": …, "threshold": 0.91, "top": [0.95, 0.87], "chunks": 14}` (`threshold` is `null` when no chunk has a score). The score is read from the item's fields, so no file is opened when the score is a field.
+
+- **Example:** in `pdf-ocr`, the step `correct` (`fix_ocr`) runs only for chunks with `when: score < lookup.threshold`, where `lookup` points to this step: each chunk is compared with its own document's threshold.
+- **Watch out:** it is a plain `process` aggregate (no slices): fine for thousands of chunks per group.

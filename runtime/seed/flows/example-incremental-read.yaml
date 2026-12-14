@@ -1,0 +1,40 @@
+name: example-incremental-read
+description: "Reading only what is new: datasource_read with watermark_field updated_at. The first run reads every order; later runs read only orders whose updated_at is newer than the last run saw. Results go to orders_copy (upsert by order_id)."
+sensor:
+  enabled: false
+  asset: ""
+schedule:
+  enabled: false
+  cron: ""
+param_presets: []
+spec:
+  params: {}
+  steps:
+    changed:
+      operator: datasource_read
+      inputs: []
+      params:
+        datasource: demo-mongo
+        target: orders
+        watermark_field: updated_at
+        page_size: 25
+    copy:
+      operator: datasource_write
+      inputs:
+        - changed
+      params:
+        datasource: demo-mongo
+        target: orders_copy
+        key:
+          - order_id
+  exports: []
+  execution:
+    cluster: default
+    pool: shared
+layout:
+  changed:
+    x: 300
+    y: 40
+  copy:
+    x: 300
+    y: 180

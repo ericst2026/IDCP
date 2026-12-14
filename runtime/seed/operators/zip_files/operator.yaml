@@ -1,0 +1,11 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: zip_files
+version: 1.0.0
+description: "Bundle all items into one .zip (paths = item keys). Streamed: files of any size."
+requirements: []
+changelog: Initial version (seed)
+operators:
+  - name: zip_files
+    entry: zip_files.ops:ZipFiles
+    description: "Bundle all items into one .zip (paths = item keys). Streamed: files of any size."
+official: true

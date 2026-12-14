@@ -1,0 +1,19 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: pdf_tools
+version: 1.0.1
+description: PDF text extraction, markdown chunking, OCR-quality scoring and rule-based correction
+changelog: "1.0.1: fix_ocr: `dictionary` lists extra words added to the built-in list (default empty), so the parameter is known to the editor and to flow checks. 1.0.0: Initial version (seed)"
+operators:
+  - name: pdf_text
+    entry: pdf_tools.ops:PdfText
+    description: Extract the text of a PDF as markdown (one section per page).
+  - name: md_chunker
+    entry: pdf_tools.ops:MdChunker
+    description: Split markdown into chunks of about max_chars characters, on paragraph boundaries.
+  - name: chunk_score
+    entry: pdf_tools.ops:ChunkScore
+    description: Score OCR quality of each chunk (0..1) from word shape heuristics.
+  - name: fix_ocr
+    entry: pdf_tools.ops:FixOcr
+    description: Correct common OCR errors (digits inside words, rn->m, broken hyphenation). Stand-in for an LLM corrector.
+official: false

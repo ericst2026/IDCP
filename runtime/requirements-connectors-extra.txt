@@ -1,0 +1,9 @@
+# Heavier client libraries (cloud warehouses and vector databases). Installed when the images are built with
+# --build-arg EXTRA_CONNECTORS=1 (the default in docker-compose.yml).
+snowflake-sqlalchemy>=1.6
+sqlalchemy-bigquery>=1.11
+databricks-sqlalchemy>=2.0
+pymilvus>=2.4
+weaviate-client>=4.7
+pinecone>=5.0
+chromadb-client>=0.5

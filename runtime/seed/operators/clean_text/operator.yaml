@@ -1,0 +1,11 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: clean_text
+version: 1.0.0
+description: "Normalise text: Unicode form, whitespace, control characters, case."
+requirements: []
+changelog: Initial version (seed)
+operators:
+  - name: clean_text
+    entry: clean_text.ops:CleanText
+    description: "Normalise text: Unicode form, whitespace, control characters, case."
+official: true

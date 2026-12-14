@@ -1,0 +1,167 @@
+name: inline-pdf-report
+description: "Built only with inline logic (no operators): PDFs in cold:/scans → pages → words per page → per document → one report → saved to hot storage."
+sensor:
+  enabled: false
+  asset: ""
+schedule:
+  enabled: false
+  cron: ""
+param_presets: []
+spec:
+  params: {}
+  steps:
+    pdfs:
+      code:
+        source: |
+          import os
+
+          from flowsdk import NewItem, SourceOperator, param
+
+
+          class PdfFiles(SourceOperator):
+              """Every PDF under a folder of cold storage: one item per file (key = its path without .pdf)."""
+              params = {"prefix": param("scans", description="Folder in cold storage")}
+
+              def partitions(self, ctx):
+                  return [None]
+
+              def list(self, partition, ctx):
+                  for f in ctx.storage.find(f"idfp://cold/{self.p['prefix'].strip('/')}"):
+                      if f["rel"].lower().endswith(".pdf"):
+                          yield NewItem(key=os.path.splitext(f["rel"])[0], uri=f["uri"], fingerprint=f["fingerprint"], meta={"size": f["size"]})
+      inputs: []
+      params:
+        prefix: scans
+    pages:
+      code:
+        source: |
+          import io
+
+          from flowsdk import Operator
+
+
+          class Pages(Operator):
+              """One child item per PDF page, with the page's text."""
+              shape = "split"
+              input_kind = "file"
+
+              def setup(self, ctx):
+                  from pypdf import PdfReader  # loaded once per worker
+                  self.Reader = PdfReader
+
+              def process(self, pdf, ctx):
+                  reader = self.Reader(io.BytesIO(pdf.read_bytes()))
+                  for i, page in enumerate(reader.pages, start=1):
+                      yield {"page": i, "text": page.extract_text() or ""}
+      inputs:
+        - pdfs
+      params: {}
+    words:
+      code:
+        source: |
+          from flowsdk import Operator
+
+
+          class PageStats(Operator):
+              """Words and characters of one page (small numbers: they become the item's fields)."""
+              input_kind = "json"
+              output_ext = ".json"
+
+              def process(self, page, ctx):
+                  text = page.get("text") or ""
+                  return {"page": page.get("page"), "words": len(text.split()), "chars": len(text)}
+      inputs:
+        - pages
+      params: {}
+    document:
+      code:
+        source: |
+          import json
+
+          from flowsdk import Operator
+
+
+          class DocStats(Operator):
+              """All pages of one PDF back into one result: pages, words, characters."""
+              shape = "merge"
+              input_kind = "file"
+              output_ext = ".json"
+
+              def process(self, group, ctx):
+                  pages = [json.loads(ctx.storage.read_text(u)) for u in group.meta.get("members") or [] if u]
+                  return {"pages": len(pages), "words": sum(p["words"] for p in pages), "chars": sum(p["chars"] for p in pages)}
+      inputs:
+        - words
+      group_of: pages
+      params: {}
+    report:
+      code:
+        source: |
+          import json
+
+          from flowsdk import Operator
+
+
+          class Report(Operator):
+              """One report for all documents: totals and the longest document."""
+              shape = "aggregate"
+              input_kind = "json"
+              output_ext = ".json"
+
+              def process(self, group, ctx):
+                  docs = {it.key: json.loads(ctx.storage.read_text(it.uri)) for it in group.items() if it.uri}
+                  longest = max(docs, key=lambda k: docs[k]["words"]) if docs else None
+                  return {
+                      "documents": len(docs),
+                      "pages": sum(d["pages"] for d in docs.values()),
+                      "words": sum(d["words"] for d in docs.values()),
+                      "longest": longest,
+                      "per_document": docs,
+                  }
+      inputs:
+        - document
+      params: {}
+    save:
+      code:
+        source: |
+          import json
+
+          from flowsdk import Operator, param
+
+
+          class SaveReport(Operator):
+              """Writes the report outside the run: hot storage, one file per run."""
+              shape = "sink"
+              input_kind = "json"
+              params = {"folder": param("reports/inline-pdf-report", description="Folder in hot storage")}
+
+              def process(self, report, ctx):
+                  uri = f"idfp://hot/{self.p['folder'].strip('/')}/{ctx.run_id}.json"
+                  ctx.storage.write_atomic(uri, json.dumps(report, indent=2).encode("utf-8"))
+                  return {"written": uri}
+      inputs:
+        - report
+      params: {}
+  exports: []
+  execution:
+    cluster: default
+    pool: shared
+layout:
+  pdfs:
+    x: 300
+    y: 40
+  pages:
+    x: 300
+    y: 180
+  words:
+    x: 300
+    y: 320
+  document:
+    x: 300
+    y: 460
+  report:
+    x: 300
+    y: 600
+  save:
+    x: 300
+    y: 740

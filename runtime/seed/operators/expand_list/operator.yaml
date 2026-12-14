@@ -1,0 +1,11 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: expand_list
+version: 1.0.0
+description: Turn a list file (JSON, JSONL or CSV of paths) into one item per entry.
+requirements: []
+changelog: Initial version (seed)
+operators:
+  - name: expand_list
+    entry: expand_list.ops:ExpandList
+    description: Turn a list file (JSON, JSONL or CSV of paths) into one item per entry.
+official: true

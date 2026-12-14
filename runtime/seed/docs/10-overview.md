@@ -1,0 +1,173 @@
+# Overview
+<!-- section: start -->
+
+**IDCP (Integrated Data Curation Platform)** is one place to **process** data and to **look after** it:
+
+- **Data catalog.** Every table, folder and exported dataset the flows touch is listed as a **dataset**, with its owners, schema, quality checks, freshness and lineage. You can then find data, trust it and see what a change would break.
+- **Data pipelines.** Build flows: chains of steps that read data, transform it and write results, from a few files to millions of items. Each step works on one item at a time. The platform spreads the work over a **Ray** cluster, remembers every item's progress, and can pause, resume, retry and re-use earlier results.
+- **Data quality.** Checks on the data flows make and on datasets, with one page that shows every check and its latest result.
+- **Data connections.** Flows reach outside systems (databases, object stores, file servers, queues, APIs) and IDCP's own storage by name, with the passwords kept in IDCP.
+
+## The parts
+
+| Area | Part | What it is |
+|---|---|---|
+| Data catalog | **Search** | Coming: search over dataset descriptions, schemas and contents. For now the page is a placeholder; the search box at the top already finds datasets by name, description or tag. |
+| | **Datasets** | Every place data lives that flows read or write: database tables and collections, storage folders, file folders, and **exported** datasets (a flow step's result that other flows read, with versions). Each has owners, tags, a schema and a history. |
+| | **Freshness** | A rule saying how often a dataset must be written. Late data is marked and its owners are told. |
+| | **Lineage** | Where data comes from and where it goes: datasets and flows drawn as boxes and arrows. |
+| Data pipelines | **Flows** | A graph of steps, built by drag and drop or in YAML. Saved as a *working copy*; **published versions** are what triggers run. A step can be **exported as a dataset** so other flows can read it. |
+| | **Runs** | One execution of a flow. Every item of every step is tracked in the *ledger*: status, output, where it came from. |
+| | **Operators** | Reusable step logic (Python classes), versioned. **Official** ones are vetted by admins; **custom** ones are made by engineers. The standard library includes NeMo Curator's text tools, which an admin updates by importing a new Curator release. |
+| | **Triggers** | What starts a run without anyone pressing **Run**: a **schedule** (cron) or a new version of an exported dataset (*When this dataset gets a new version*). |
+| Data quality | **Checks** | Every quality check in use and its latest result: passed, warning, failed, not run yet, or late data. |
+| | **Check rules** | Rules on the data a step or dataset gets, such as "at least 1,000 rows" or "`order_id` is unique", including your team's own rules. A failed *error* check fails the run, so bad data is not published. **Check now** or a schedule checks a dataset without a run. |
+| Data connections | **Storage** | Where files live: backends labelled cold (raw archive), warm (run work areas) and hot (published results). |
+| | **Data sources** | Outside systems flows read and write by name: databases, warehouses, search indexes, queues, APIs, file servers. |
+| Platform | **Notifications** | The bell: your runs, failed checks and late data of your datasets, and for admins every platform event. They can also go to chat tools and webhooks. |
+| | **Administration** | Users and roles, settings, usage, the audit log, backups, and moving flows and operators between installations. |
+
+## How a run works
+
+```
+your flow ──▶ IDCP server (decides WHAT: items, order, cache, retries)
+                 │
+                 ▼
+           driver (decides WHO: batches items, asks Ray)
+                 │
+                 ▼
+           Ray cluster (decides WHERE: CPUs / GPUs on worker machines)
+                 │
+                 ▼
+           your operator's process() runs on each item, results go to storage
+```
+
+The server keeps the truth in MongoDB; workers only do the work. If a worker dies, its items go back to the queue and are tried again (up to 3 attempts by default); if a run is paused, it continues later exactly where it stopped. See [Running on Ray](/docs/running-on-ray) for the details.
+
+## Finding your way around
+
+The screen has three parts: the **top bar** (logo, search, the bell, your account), the **left sidebar** (the pages) and the work area in the middle.
+
+## The left sidebar
+
+The pages are in groups:
+
+| Group | Page | What you do there |
+|---|---|---|
+| *(no group, at the top)* | **Dashboard** | the state of the platform at a glance: how many flows, operators and datasets there are, active and failed runs (click a figure to open its list), the recent runs, storage use, the **Ray workers** (the machines that do the work, with a link to the Ray dashboard) and whether the scheduler is running |
+| **Data catalog** | **Search** | coming soon: search over dataset metadata and contents (a placeholder for now) |
+| | **Datasets** | every table, folder and file flows read and write, and the exported datasets flows make for each other (with their versions): owners, schema, quality, freshness (see [Datasets](/docs/datasets)) |
+| | **Lineage** | what feeds what: which flows and runs made a dataset, and what uses it (see [Lineage](/docs/lineage)) |
+| **Data pipelines** | **Flows** | list, open, create and delete flows; the flow editor |
+| | **Runs** | every run of every flow; filter by flow, status or trigger; open one to watch it |
+| | **Operators** | the step logic you can use: standard ones and your own; write new ones |
+| **Data quality** | **Checks** | every quality check in use with its latest result; filter by result, severity or kind (see [Data quality](/docs/data-quality), *The Checks page*) |
+| | **Check rules** | your team's own check rules: presets and expressions (see [Data quality](/docs/data-quality)) |
+| **Data connections** | **Storage** | where files live (cold, warm, hot backends); browse folders, upload files; see what uses the space |
+| | **Data sources** | external systems (databases, object stores, APIs) flows read and write by name |
+| **Admin** (only admins see it) | **Users** | accounts and roles |
+| | **Settings** | platform-wide settings: General, Runs & storage, Notifications, Accounts, Backups, Cleanup, Branding & sign-in |
+| | **Usage** | runs, failures, run time and space used, per flow, per person and per day; the steps that take the most time |
+| | **Audit log** | who changed what, and when |
+| | **Backup & transfer** | back up the platform, move flows and operators between installations (see [Administration](/docs/administration)) |
+| *(no group, at the bottom)* | **Docs** | these pages |
+
+The icon at the top of the sidebar **minimizes** it to icons only (hover an icon for its name); click again to expand. The choice is remembered in this browser. On a narrow screen the sidebar is hidden: the menu button at the left of the top bar slides it in.
+
+The logo and platform name at the left of the top bar take you back to the Dashboard.
+
+## Search everything
+
+The search box at the top finds flows, operators, exported datasets, data sources, storage backends, docs pages, runs (by run id, e.g. `r00042`) and datasets. Press **/** anywhere (outside a text field) to jump into it. Every word you type must appear, in any order, upper or lower case (`json csv` finds things mentioning both). A few results per kind are shown; use the arrow keys and Enter, or click.
+
+## Your account
+
+The round initial and your name at the top right open your menu: your name, User ID and role, then **Account** and **Log out**. If an admin reset your password, the initial is highlighted until you choose a new one.
+
+The **Account** page has two groups of tabs:
+
+| Tab | What you do there |
+|---|---|
+| **Profile** | see your User ID, email, role and since when you are a member; change your name |
+| **Password** | change your password (at least the length your admin set) |
+| **Preferences** | your **language**, your **theme**, your **date and time format**, how long tables remember your searches, and the **alarm sound** in this browser (each explained below) |
+| **My flows / My operators / My runs** | everything that is yours, in one place |
+
+### Preferences
+
+Every preference applies at once, no Save button. Some are saved with your account (they follow you to any computer or browser), others only in this browser.
+
+| Preference | Choices | Default | Saved |
+|---|---|---|---|
+| **Language** | English, 中文 (Chinese), Français (French) | the admin's default language | with your account |
+| **Theme** | **Match my browser**, **Light**, **Indigo**, **Dark** | Match my browser | with your account |
+| **Date and time format** | *Platform default*, `2026.12.31.`, `2026-12-31`, `2026/12/31`, `31/12/2026`, `12/31/2026` | Platform default | with your account |
+| **Remember table searches for** | Not at all, 15 minutes, 1 hour, 4 hours, 1 day, 1 week | the admin's choice (1 hour unless changed) | in this browser |
+| **Alarm sound**: Play the alarm sound in this browser | on / off | on | in this browser |
+
+- **Theme**: **Light**; **Indigo** (an indigo top bar and sidebar around a light work area); **Dark**; **Match my browser** (Light or Dark as the browser's appearance setting says, which by default follows the computer).
+- **Date and time format**: how dates are written everywhere in IDCP. Times always use the 24-hour clock in your computer's own time, e.g. `2026.12.31 14:05:09`. *Platform default* uses what the admin chose in Admin → Settings → General (the list shows an example of it).
+- **Remember table searches for**: how long a table keeps its search, filters and page after you last used it (so you can open a run and come back to the same filtered list). Sorting and rows per page are always kept.
+- **Alarm sound**: played when a new notification arrives, if an admin uploaded a sound. Browsers play sound only after you have clicked somewhere on the page.
+
+### Language
+
+IDCP speaks **English**, **中文** (Chinese) and **Français** (French). Each person chooses their own:
+
+- **Account → Preferences → Language**: the whole app switches at once. Your choice is saved with your account, so it follows you to any computer or browser.
+- **On the sign-in page**: the language list at the top right of the page, before you sign in.
+
+Until you choose, IDCP uses the language your admin set as the default (or your browser's language, if it is one of the three). The way dates are written does not depend on the language: it follows your **Date and time format**.
+
+Messages from the server follow your language as well: error messages ("flow not found", "the file is larger than the upload limit"), notifications under the bell and why a run failed. A message the server has no translation for yet appears in English. Messages sent to Mattermost and PMIS use each person's language, or the default language if they have not chosen one. Notifications sent to outside webhooks stay in English.
+
+What stays as it is: names and descriptions people write (flows, operators, steps), these docs pages, code and technical words (`process`, `group_by`, cron schedules), and errors written by step code (Python tracebacks, quality check details).
+
+### The bell
+
+The bell next to your initial shows notifications: your runs that failed or succeeded (admins also see the platform's events). A red number counts the new ones; click a notification to open what it is about.
+
+## Tables
+
+Long lists are tables with the same controls everywhere: a **search** box (every word must match), **filters** (e.g. Status: failed), click a **column title** to sort (click again to reverse), and pages at the bottom (**Rows per page**). Some tables let you tick rows for actions on several at once.
+
+## Icons
+
+Small icon buttons are explained when you hover them: the pencil edits, the trash deletes (always after a confirmation), the eye opens or browses, the pulse checks a connection, the disk saves. Deleting is refused while something still uses the thing (the message says what).
+
+## Roles: what you can do
+
+| Role | Can |
+|---|---|
+| **viewer** | see everything, change nothing |
+| **engineer** | create flows and operators; change and run their own, and those whose owner made them a co-editor |
+| **admin** | everything |
+
+Someone else's flow opens **read-only** (unless you are its co-editor); **Save as my copy** makes your own copy to change. People are shown by their User ID (e.g. `jsmith`).
+
+## A learning path
+
+Read the pages in this order. It follows the groups of the sidebar: the data catalog first, because everything else reads or writes datasets.
+
+1. **Getting started**
+   1. **Concepts**: the words used everywhere: dataset, flow, step, item, run, cache, version, data source, quality check, lineage.
+   2. **Your first flow**: build and run a flow from standard operators, hands on.
+2. **Data catalog**
+   1. **Datasets**: the kinds of datasets, owners, schema, exported datasets and their versions, quality checks, the Checks page and freshness.
+   2. **Lineage**: where data comes from and what depends on it.
+3. **Data pipelines**
+   1. **Building flows**: everything in the editor: steps, parameters, inline logic, flow settings, triggers and chaining flows through exported datasets.
+   2. **Runs**: watch, pause, re-run, inspect items, free space.
+   3. **Writing operators**: starts with a hands-on tutorial (your first operator), then every shape with examples.
+   4. **Standard operators**: the ready-made steps, including NeMo Curator's text tools.
+4. **Data connections**
+   1. **Storage**: IDCP's own file areas.
+   2. **Data sources**: outside systems, and reading only what is new (watermarks).
+5. **Admin**
+   1. **Running on Ray**: make big jobs fast.
+   2. **Administration**: users, roles, settings, notifications, backups, and what ships with the platform.
+
+After it you can:
+- find data in the catalog, set quality checks and freshness on it, and follow its lineage;
+- build flows, write operators, and schedule and chain flows on the cluster;
+- connect outside systems.

@@ -1,0 +1,43 @@
+name: doc-stats
+description: "Flow chaining: reads the scans-md dataset exported by pdf-ocr and computes statistics per document."
+sensor:
+  enabled: true
+  asset: scans-md
+  seen_version: 4
+schedule:
+  enabled: false
+  cron: ""
+param_presets: []
+spec:
+  steps:
+    docs:
+      operator: asset_items
+      params:
+        asset: scans-md
+        version: latest
+      inputs: []
+    stats:
+      code:
+        source: |
+          from flowsdk import Operator
+
+
+          class DocStats(Operator):
+              """Inline step logic: simple statistics for one document."""
+              input_kind = "text"
+              output_ext = ".json"
+
+              def process(self, text, ctx):
+                  words = text.split()
+                  return {"words": len(words), "lines": text.count("\n") + 1, "chars": len(text)}
+      inputs:
+        - docs
+      strategy: local
+      params: {}
+  params: {}
+  execution:
+    cluster: default
+    pool: shared
+  exports: []
+  param_info: {}
+layout: {}

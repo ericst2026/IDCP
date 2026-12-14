@@ -1,0 +1,11 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: aggregate_records
+version: 1.0.0
+description: "Group rows by fields and compute totals (count, sum, avg, min, max, distinct). Any size: runs in parallel slices."
+requirements: []
+changelog: Initial version (seed)
+operators:
+  - name: aggregate_records
+    entry: aggregate_records.ops:AggregateRecords
+    description: "Group rows by fields and compute totals (count, sum, avg, min, max, distinct). Any size: runs in parallel slices."
+official: true

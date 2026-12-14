@@ -1,0 +1,136 @@
+# Template of the curator_text package: filled in by idfp.curator.importer from a NeMo Curator source zip.
+# Placeholders: __VERSION__, __CURATOR_VERSION__, __CHANGELOG__, __FILTER_COUNT__, __FILTER_LIST__, __MODIFIER_LIST__
+name: curator_text
+version: __VERSION__
+description: "NeMo Curator text tools for IDCP: filter, modify, add_id, split, join, exact_dedup (imported from NVIDIA NeMo Curator __CURATOR_VERSION__, Apache 2.0)."
+requirements: []
+changelog: __CHANGELOG__
+operators:
+  - name: curator_text_filter
+    entry: curator_text.filter:CuratorFilter
+    description: |-
+      Keeps or drops the rows of a table with NVIDIA NeMo Curator's text filters: word count, repetition, symbols, URLs, language, code quality and more (__FILTER_COUNT__ filters).
+
+      **How it works.** Each filter scores a row's text (e.g. *18 words*) and decides keep or drop (*fewer than 50: drop*). The filters run in the order you list them, in one pass; a row is dropped by the first filter that rejects it. Rows are streamed, so files larger than memory are fine.
+
+      **Parameters**
+
+      - `filters`: the filters, in order. A name, or `{"name": ..., "args": {...}}` to change its limits.
+      - `text_field`: the column with the text (default `text`).
+      - `mode`: `drop` removes rejected rows; `annotate` keeps every row and adds `<Filter>_score`, `kept` and `rejected_by`, to see what would be dropped first.
+      - `add_scores`: in drop mode, also add the scores of the kept rows.
+      - `format`: output table format (jsonl, json, csv, parquet).
+
+      **Example**
+
+      ```json
+      [{"name": "WordCountFilter", "args": {"min_words": 50}}, "RepeatingTopNGramsFilter", "UrlsFilter"]
+      ```
+
+      **Item fields:** `rows`, `dropped`, and `dropped_<Filter>` per filter: the run page shows which filter removes most.
+
+      **Filters:** __FILTER_LIST__
+
+      fastText filters need `model_path`, a model file on platform storage, e.g. `idfp://cold/models/lid.176.bin`.
+
+      Each filter's arguments, defaults and rule: [Docs: Standard operators](/docs/standard-operators), section *NeMo Curator text operators*.
+
+      *Source: NVIDIA NeMo Curator __CURATOR_VERSION__ (Apache 2.0), code in `_curator/`, imported by IDCP (Operators → Import NeMo Curator).*
+  - name: curator_text_modify
+    entry: curator_text.modify:CuratorModify
+    description: |-
+      Rewrites the text of each row with NVIDIA NeMo Curator's modifiers: fix broken Unicode, normalise newlines, remove URLs, quotation marks, Markdown, boilerplate lines, or keep only a slice.
+
+      **How it works.** The modifiers run in the order you list them; each gets the text the one before produced. Rows are streamed, so files larger than memory are fine. Use it **before** `curator_text_filter`: a broken character or a stray URL should not make a good document fail.
+
+      **Parameters**
+
+      - `modifiers`: the modifiers, in order. A name, or `{"name": ..., "args": {...}}`.
+      - `text_field`: the column with the text (default `text`).
+      - `output_field`: write the result to another column (empty: replace the text).
+      - `format`: output table format.
+
+      **Example**
+
+      ```json
+      ["UnicodeReformatter", "UrlRemover", {"name": "LineRemover", "args": {"patterns": ["Advertisement"]}}, "NewlineNormalizer"]
+      ```
+
+      **Item fields:** `rows`, `changed` (rows whose text changed).
+
+      **Modifiers:** __MODIFIER_LIST__
+
+      Details: [Docs: Standard operators](/docs/standard-operators), section *NeMo Curator text operators*.
+
+      *Source: NVIDIA NeMo Curator __CURATOR_VERSION__ (Apache 2.0), code in `_curator/`, imported by IDCP (Operators → Import NeMo Curator).*
+  - name: curator_text_add_id
+    entry: curator_text.add_id:AddId
+    description: |-
+      Gives every row of a table a stable ID: `<prefix><item key>-<row number>`, e.g. `web-2024/part_0001-17`.
+
+      **Why.** The same row of the same file always gets the same ID, so IDs survive re-runs and a row can be traced through later steps. Needed before `curator_text_split`, so the parts can be joined back.
+
+      **Parameters**
+
+      - `id_field`: the column to write (default `id`).
+      - `prefix`: text before every ID, e.g. the dataset name.
+      - `overwrite`: replace IDs rows already have (default off: keep them).
+      - `format`: output table format.
+
+      Behaves like NeMo Curator's AddId. Details: [Docs: Standard operators](/docs/standard-operators).
+  - name: curator_text_split
+    entry: curator_text.split:Split
+    description: |-
+      Cuts each row's text into parts: one row per part, with the other columns copied and a `segment_id` (0, 1, 2…).
+
+      **Why.** To filter or modify **paragraphs** instead of whole documents: split, filter the paragraphs, then put the documents back together with `curator_text_join`.
+
+      ```
+      curator_text_add_id → curator_text_split → curator_text_filter → curator_text_join
+      ```
+
+      **Parameters**
+
+      - `separator`: where to cut (default a blank line: paragraphs).
+      - `text_field`: the column with the text (default `text`).
+      - `segment_id_field`: the column numbering the parts (default `segment_id`).
+      - `format`: output table format.
+
+      **Item fields:** `documents`, `segments`.
+
+      Add IDs first (`curator_text_add_id`): join needs them. Behaves like NeMo Curator's DocumentSplitter.
+  - name: curator_text_join
+    entry: curator_text.join:Join
+    description: |-
+      Puts the parts made by `curator_text_split` back together: rows with the same document ID become one row, parts in `segment_id` order, joined with the separator.
+
+      Parts dropped in between (e.g. by `curator_text_filter`) are simply missing: the result is each document without its bad paragraphs. Rows without a document ID pass through unchanged, each as its own row.
+
+      **Parameters**
+
+      - `document_id_field`: the column saying which document a part belongs to (default `id`).
+      - `separator`: what to put between the parts (default a blank line).
+      - `text_field`: the column with the text (default `text`).
+      - `segment_id_field`: the part order (default `segment_id`; removed after joining).
+      - `format`: output table format.
+
+      **Item fields:** `documents`.
+
+      Works within one item (one file), which is where split puts the parts. Behaves like NeMo Curator's DocumentJoiner.
+  - name: curator_text_exact_dedup
+    entry: curator_text.exact_dedup:ExactDedup
+    description: |-
+      Removes rows whose text is **exactly** the same as another row's, across **all** items of the step before. Keeps the first copy (or the last).
+
+      **How it works.** An aggregate: it computes the MD5 of each text and keeps one row per MD5. It runs in parallel slices and spills to disk, so it works for any size. Same method as NeMo Curator's exact deduplication.
+
+      **Parameters**
+
+      - `text_field`: the column with the text (default `text`).
+      - `keep`: `first` or `last` copy (items in key order).
+      - `add_hash`: keep the MD5 as a `_hash` column.
+      - `format`: output table format.
+
+      **Item fields:** `duplicates` (rows removed).
+
+      Only identical texts: near-copies (the same article with another date) need fuzzy deduplication, which needs GPU workers (not available yet).

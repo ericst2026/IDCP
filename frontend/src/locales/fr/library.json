@@ -1,0 +1,416 @@
+{
+  "shared": {
+    "loading": "Chargement…",
+    "cancel": "Annuler",
+    "delete": "Supprimer",
+    "notDeleted": "Non supprimé",
+    "kind": {
+      "official": "officiel",
+      "custom": "personnalisé"
+    },
+    "level": {
+      "batch": "2 · par lot",
+      "item": "1 · par élément"
+    }
+  },
+  "operator": {
+    "delete": {
+      "title": "Supprimer l'opérateur",
+      "message": "Supprimer l'opérateur \"{{name}}\"? Il disparaît de la palette; les exécutions passées fonctionnent toujours. Refusé tant qu'un flux l'utilise.",
+      "tip": "Supprimer cet opérateur (refusé tant qu'un flux l'utilise)"
+    }
+  },
+  "operators": {
+    "title": "Opérateurs",
+    "upload": "Téléverser un paquet (.zip)",
+    "new": "Nouvel opérateur",
+    "intro": "Logique d'étape réutilisable. Les opérateurs <b>officiels</b> sont publiés (ou marqués) par les administrateurs, y compris la bibliothèque standard. Les opérateurs <b>personnalisés</b> sont créés par les ingénieurs: <b>Nouvel opérateur</b> (écrivez le code ici), <b>Promouvoir en opérateur…</b> sur une étape intégrée dans l'éditeur de flux, ou un zip avec <code>operator.yaml</code> à sa racine (voir <code>examples/operators/pdf_tools</code>). Les versions sont immuables.",
+    "uploadDone": "Publié: {{list}}",
+    "uploadFailed": "Échec du téléversement: {{error}}",
+    "search": "Rechercher un nom ou une description…",
+    "empty": "Aucun opérateur pour l'instant.",
+    "columns": {
+      "name": "Nom",
+      "kind": "Type",
+      "shape": "Forme",
+      "latest": "Dernière",
+      "description": "Description",
+      "owner": "Propriétaire",
+      "updated": "Mis à jour"
+    },
+    "filters": {
+      "kind": "Type",
+      "shape": "Forme",
+      "status": "Statut",
+      "mine": "Les miens",
+      "others": "Des autres"
+    },
+    "importCurator": "Importer NeMo Curator"
+  },
+  "operatorDetail": {
+    "yank": {
+      "title": "Révoquer {{ref}}",
+      "message": "Les nouvelles exécutions refuseront cette version; les exécutions passées la conservent.",
+      "reason": "Motif",
+      "button": "Révoquer"
+    },
+    "unyank": {
+      "title": "Rétablir {{ref}}",
+      "message": "La version redevient active : les nouvelles exécutions peuvent l’utiliser (les flux qui demandent la dernière version aussi, si c’est la plus récente).",
+      "button": "Rétablir"
+    },
+    "usedBy": {
+      "label": "Utilisé par les flux",
+      "tip": "Flux qui utilisent cet opérateur",
+      "title": "Flux utilisant {{name}}",
+      "empty": "Aucun flux n'utilise encore cet opérateur (dernières versions publiées et copies de travail)."
+    },
+    "usedInRuns": {
+      "label": "Utilisé dans les exécutions",
+      "tip": "Exécutions qui l'ont utilisé, et ce qu'elles ont publié",
+      "title": "Exécutions ayant utilisé {{name}}"
+    },
+    "noDescription": "Pas encore de description: ajoutez-en une dans l'éditeur (Modifier).",
+    "seed": {
+      "banner": "Une mise à jour de la plateforme a apporté la version <b>{{version}}</b> de cet opérateur de base. Il n'est pas installé tant que vous ne le décidez pas.",
+      "install": "Installer {{version}}"
+    },
+    "owner": {
+      "label": "Propriétaire <b>{{owner}}</b>",
+      "officialMarked": "officiel (marqué par {{by}}, {{time}}): seuls les administrateurs publient de nouvelles versions",
+      "officialAdmin": "officiel (publié par un administrateur): seuls les administrateurs publient de nouvelles versions",
+      "custom": "personnalisé: son propriétaire ou un administrateur publie les nouvelles versions",
+      "removeOfficial": "Retirer le statut officiel",
+      "markOfficial": "Marquer comme officiel",
+      "change": "Changer de propriétaire"
+    },
+    "version": "Version",
+    "versionYanked": "{{version}} (révoquée)",
+    "draft": {
+      "tip": "Enregistré dans l'éditeur, pas encore publié. Testez-le dans un flux en réglant la version de l'étape sur draft.",
+      "badge": "copie de travail enregistrée le {{time}} par {{user}}"
+    },
+    "edit": "Modifier",
+    "copy": "Copier comme nouvel opérateur",
+    "declarations": {
+      "title": "Déclarations",
+      "input": "entrée",
+      "output": "sortie",
+      "level": "niveau développeur",
+      "deterministic": "déterministe",
+      "resources": "ressources",
+      "requirements": "dépendances",
+      "package": "paquet",
+      "published": "publié",
+      "seeded": "fourni avec la plateforme"
+    },
+    "params": {
+      "title": "Paramètres",
+      "default": "par défaut: {{value}}",
+      "none": "aucun"
+    },
+    "changelog": "Journal des modifications",
+    "description": {
+      "less": "Afficher moins",
+      "more": "Afficher plus: paramètres, exemple, détails"
+    }
+  },
+  "ownerDialog": {
+    "title": "Propriétaire de {{name}}",
+    "submit": "Transférer",
+    "help": "Le propriétaire (et tout administrateur) peut le modifier. Les lecteurs et les comptes désactivés ne peuvent rien posséder.",
+    "newOwner": "Nouveau propriétaire"
+  },
+  "operatorEditor": {
+    "shapes": {
+      "map": "un élément en entrée, une sortie",
+      "split": "un élément en entrée, plusieurs éléments enfants",
+      "merge": "les enfants d'un split réunis en un seul",
+      "aggregate": "tous les éléments (ou un groupe) en un seul",
+      "sink": "envoyer chaque élément hors de l'exécution",
+      "source": "produire les éléments"
+    },
+    "discard": {
+      "title": "Abandonner la copie de travail",
+      "confirm": "Abandonner",
+      "message": "Supprimer la copie de travail enregistrée de {{name}} et revenir à la v{{version}}?"
+    },
+    "replace": {
+      "title": "Remplacer le code?",
+      "confirm": "Remplacer",
+      "messageSource": "Une source hérite de SourceOperator et implémente list(). Remplacer le code par le modèle {{shape}}?",
+      "messageOperator": "Un opérateur {{shape}} hérite d'Operator. Remplacer le code par le modèle {{shape}}?"
+    },
+    "errors": {
+      "shapeLine": "Modifiez `shape` dans le code: il est défini avec d'autres valeurs sur une même ligne.",
+      "nameRequired": "Le nom est obligatoire"
+    },
+    "kindWhy": {
+      "staysOfficial": "Reste officiel. Seuls les administrateurs publient des versions des opérateurs officiels.",
+      "staysCustom": "Reste personnalisé. Les administrateurs peuvent le marquer officiel sur sa page.",
+      "new": "Les nouveaux opérateurs sont personnalisés. Un administrateur le marque officiel sur sa page quand il est prêt."
+    },
+    "engineerOnly": "La création d'opérateurs nécessite le rôle ingénieur.",
+    "titleEdit": "Modifier <link>{{name}}</link>",
+    "titleNew": "Nouvel opérateur",
+    "crumbEdit": "Modifier",
+    "status": {
+      "unsaved": "modifications non enregistrées",
+      "usedTip": "Une exécution a utilisé la v{{version}}: les modifications iront dans une nouvelle version",
+      "unusedTip": "Aucune exécution n'a encore utilisé la v{{version}}: Enregistrer la met à jour sur place",
+      "savedTo": "enregistré dans la v{{version}} à {{time}}",
+      "used": "utilisée par des exécutions",
+      "unused": "utilisée par aucune exécution pour l'instant"
+    },
+    "toolbar": {
+      "check": "Vérifier",
+      "discard": "Abandonner la copie de travail",
+      "discardTip": "Une ancienne copie de travail est chargée: la supprimer et revenir au code publié",
+      "save": "Enregistrer",
+      "saveTipUsed": "Une exécution a utilisé la v{{version}}: elle ne peut plus changer. Publiez une nouvelle version.",
+      "saveTip": "Enregistrer dans la v{{version}} (pas de nouvelle version: aucune exécution ne l'a encore utilisée)",
+      "publishRef": "Publier {{ref}}",
+      "publish": "Publier"
+    },
+    "intro": {
+      "logic": "Écrivez la logique d'étape pour un élément (<code>process</code>) ou un lot (<code>process_batch</code>), sans code Ray. La publication construit le paquet sur le serveur; les versions sont immuables et apparaissent dans la palette de chaque concepteur de flux.",
+      "admin": "Les nouveaux opérateurs sont personnalisés; marquez-les officiels sur leur page quand ils sont prêts.",
+      "engineer": "Ce que vous publiez est personnalisé et vous appartient: seuls vous (et les administrateurs) publiez ses prochaines versions.",
+      "package": "Vous écrivez uniquement le module Python: la publication génère le reste du paquet, <code>operator.yaml</code> (à partir des champs de droite) et un <code>__init__.py</code> vide.",
+      "copyNote": "Seul le module d'entrée de l'original est copié; les autres modules d'un zip téléversé ne le sont pas (téléversez un zip pour les modifier)."
+    },
+    "fields": {
+      "name": "Nom (toute langue; pas de \"@\" ni \"/\")",
+      "version": "Version (semver)",
+      "shape": "Forme",
+      "kind": "Type",
+      "class": "Classe (vide = l'unique sous-classe d'Operator dans le code)",
+      "description": "Description",
+      "requirements": "Dépendances (pip, une par ligne)",
+      "changelog": "Modifications"
+    },
+    "declarations": {
+      "title": "Déclarations",
+      "class": "classe",
+      "shape": "forme",
+      "input": "entrée",
+      "output": "sortie",
+      "level": "niveau",
+      "params": "paramètres"
+    }
+  },
+  "flows": {
+    "title": "Flux",
+    "new": "Nouveau flux",
+    "intro": "Un flux est un DAG d'étapes. Ouvrez-en un pour le modifier sur le canevas ou en YAML, et pour l'exécuter.",
+    "search": "Rechercher un nom ou une description…",
+    "empty": "Aucun flux pour l'instant.",
+    "triggerCron": "cron {{cron}}",
+    "triggerAsset": "nouvelle version de {{asset}}",
+    "columns": {
+      "name": "Nom",
+      "description": "Description",
+      "version": "Version",
+      "lastRun": "Dernière exécution",
+      "updated": "Mis à jour",
+      "triggers": "Déclencheurs",
+      "owner": "Propriétaire"
+    },
+    "filters": {
+      "lastRun": "Dernière exécution",
+      "never": "jamais",
+      "trigger": "Déclencheur",
+      "triggerCron": "planification (cron)",
+      "triggerAsset": "nouvelle version de jeu de données",
+      "triggerManual": "manuel uniquement",
+      "mine": "Les miens",
+      "others": "Des autres"
+    },
+    "delete": {
+      "title": "Supprimer le flux",
+      "tip": "Supprimer ce flux (ses exécutions et son historique sont conservés)",
+      "message": "Supprimer le flux \"{{name}}\"? Ses exécutions et leur historique sont conservés.",
+      "warning": "Attention: {{list}}.",
+      "feedsItem": "« {{flow}} » utilise son jeu de données « {{asset}} »"
+    },
+    "create": {
+      "title": "Nouveau flux",
+      "submit": "Créer",
+      "name": "Nom",
+      "description": "Description",
+      "nameRequired": "Le nom est obligatoire"
+    }
+  },
+  "docs": {
+    "title": "Documentation",
+    "newPage": "Nouvelle page",
+    "draftBadge": "brouillon",
+    "noPages": "Aucune page pour l'instant.",
+    "noDocs": "Pas encore de documentation.",
+    "updated": "Mis à jour le {{time}} par {{user}}",
+    "edit": {
+      "label": "Modifier la page",
+      "tip": "Modifier cette page"
+    },
+    "delete": {
+      "title": "Supprimer la page",
+      "tip": "Supprimer cette page",
+      "message": "Supprimer la page \"{{title}}\"?"
+    },
+    "draftBanner": "<b>Brouillon:</b> seuls les administrateurs voient cette page (absente de la liste, de la page et de la recherche pour tous les autres).",
+    "publishPage": "Publier la page",
+    "editor": {
+      "title": "Titre",
+      "address": "Adresse",
+      "addressPlaceholder": "à partir du titre",
+      "addressTip": "L'adresse de la page: /docs/<address>",
+      "position": "Position",
+      "draft": "Brouillon (administrateurs uniquement)",
+      "draftTip": "Seuls les administrateurs voient une page brouillon: absente de la liste, de la page et de la recherche pour tous les autres",
+      "create": "Créer la page",
+      "save": "Enregistrer",
+      "markdownHelp": "Markdown: # titres, **gras**, `code`, ```blocs de code```, - listes, | tableaux |, [liens](/docs/other-page). L'aperçu est à droite.",
+      "section": "Groupe"
+    },
+    "sections": {
+      "start": "Premiers pas",
+      "more": "Autres"
+    }
+  },
+  "dashboard": {
+    "title": "Tableau de bord",
+    "overview": "Vue d'ensemble",
+    "hero": {
+      "getStarted": "Bien démarrer"
+    },
+    "stats": {
+      "flows": "Flux",
+      "operators": "Opérateurs",
+      "activeRuns": "Exécutions actives",
+      "failedRuns": "Exécutions en échec",
+      "datasets": "Jeux de données"
+    },
+    "recentRuns": {
+      "title": "Exécutions récentes",
+      "viewAll": "Tout voir",
+      "run": "Exécution",
+      "flow": "Flux",
+      "status": "Statut",
+      "items": "Éléments",
+      "started": "Démarré",
+      "duration": "Durée",
+      "empty": "Aucune exécution pour l'instant — ouvrez un flux et appuyez sur Exécuter."
+    },
+    "storage": "Stockage",
+    "ray": {
+      "title": "Workers Ray",
+      "reachable": "joignable",
+      "unreachable": "injoignable",
+      "summary_one": "{{count}} worker · {{cpus}} CPU",
+      "summary_other": "{{count}} workers · {{cpus}} CPU",
+      "launcher": "lanceur: {{launcher}}",
+      "dashboardLink": "Tableau de bord Ray ↗",
+      "columns": {
+        "node": "Nœud",
+        "state": "État",
+        "cpus": "CPU",
+        "cpuUse": "Utilisation CPU",
+        "memory": "Mémoire",
+        "objectStore": "Stockage objet",
+        "processes": "Processus"
+      },
+      "head": "principal",
+      "startedAt": "démarré le {{time}}",
+      "headTip": "Le nœud principal coordonne et héberge les pilotes des exécutions : Ray n'y place ni tâche ni acteur, mais les étapes de stratégie local s'exécutent ici, dans le pilote de leur exécution",
+      "memoryTip": "{{used}} sur {{total}}",
+      "processesTip": "Processus workers Ray sur ce nœud (tâches d'étape et acteurs)",
+      "noWorkers": "Aucun worker actif: les exécutions attendent qu'un worker rejoigne le cluster (docker compose up -d --scale ray-worker=2)."
+    },
+    "scheduler": {
+      "running": "Planificateur : actif (sur la même instance depuis {{since}})",
+      "none": "Planificateur : arrêté — aucune instance de l'API ne l'a renouvelé depuis {{until}}"
+    }
+  },
+  "usedBy": {
+    "title": "Utilisé par les flux",
+    "titleCount": "Utilisé par les flux ({{n}})",
+    "empty": "Aucun flux ne l'utilise pour l'instant.",
+    "columns": {
+      "flow": "Flux",
+      "step": "Étape",
+      "how": "Comment",
+      "in": "Dans",
+      "owner": "Propriétaire"
+    }
+  },
+  "usedInRuns": {
+    "workingCopy": "copie de travail",
+    "operatorVersion": "Version de l'opérateur",
+    "allVersions": "toutes",
+    "count_one": "{{count}} exécution",
+    "count_other": "{{count}} exécutions",
+    "empty": "Aucune exécution ne l'a utilisé.",
+    "columns": {
+      "run": "Exécution",
+      "flow": "Flux",
+      "steps": "Étapes (version de l'opérateur)",
+      "status": "Statut",
+      "published": "Publié",
+      "started": "Démarré"
+    }
+  },
+  "relations": {
+    "columns": {
+      "flow": "Flux",
+      "asset": "Jeu de données",
+      "how": "Comment",
+      "owner": "Propriétaire"
+    },
+    "publishesIt": "l’exporte",
+    "fedBy": {
+      "title": "Alimenté par ({{n}})",
+      "help": "Flux qui exportent les jeux de données que ce flux lit ou surveille : {{assets}}.",
+      "helpNone": "Flux qui exportent les jeux de données que ce flux lit ou surveille (il ne lit aucun jeu de données exporté)."
+    },
+    "feeds": {
+      "title": "Alimente ({{n}})",
+      "help": "Flux qui lisent ou surveillent les jeux de données que ce flux exporte : {{assets}}.",
+      "helpNone": "Flux qui lisent ou surveillent les jeux de données que ce flux exporte (il n’exporte aucun jeu de données)."
+    }
+  },
+  "assetReaders": {
+    "readBy_one": "Lu par {{count}} exécution",
+    "readBy_other": "Lu par {{count}} exécutions"
+  },
+  "curatorImport": {
+    "title": "Importer NeMo Curator",
+    "intro": "Choisissez le zip du code source d'une version de NVIDIA NeMo Curator (par ex. Curator-1.4.0.zip, depuis ses releases GitHub). IDCP lit ses filtres et modificateurs de texte, les adapte pour qu'ils s'exécutent dans IDCP et les publie comme prochaine version des opérateurs curator_text. Vérifiez d'abord : rien n'est publié avant l'import.",
+    "allowOlder": "Autoriser une version plus ancienne",
+    "check": "Vérifier",
+    "checking": "Vérification…",
+    "importing": "Import…",
+    "cancel": "Annuler",
+    "close": "Fermer",
+    "done": "Publié : {{list}}.",
+    "open": "Ouvrir curator_text_filter",
+    "curator": "Version de NeMo Curator",
+    "previousCurator": "importée actuellement : {{version}}",
+    "version": "Nouvelle version",
+    "previousVersion": "actuelle : {{version}}",
+    "found": "Trouvés",
+    "counts": "{{filters}} filtres, {{modifiers}} modificateurs",
+    "added": "Nouveaux",
+    "removed": "Supprimés (les flows qui les utilisent échoueront)",
+    "args": "Arguments modifiés",
+    "code": "Code modifié",
+    "changes": "Changements",
+    "noChanges": "Les filtres et modificateurs sont les mêmes que dans la version actuelle.",
+    "unavailable": "Ne peuvent pas s'exécuter sur les workers",
+    "needs": "nécessite {{list}}",
+    "excluded": "Exclus",
+    "warnings": "Avertissements",
+    "changelog": "Journal des modifications",
+    "import": "Importer en {{version}}",
+    "importPlain": "Importer"
+  }
+}

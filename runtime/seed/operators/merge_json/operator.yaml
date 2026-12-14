@@ -1,0 +1,11 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: merge_json
+version: 1.0.0
+description: Collect the children of one parent into one JSON list, in order.
+requirements: []
+changelog: Initial version (seed)
+operators:
+  - name: merge_json
+    entry: merge_json.ops:MergeJson
+    description: Collect the children of one parent into one JSON list, in order.
+official: true

@@ -1,0 +1,11 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: stage
+version: 1.0.0
+description: Copy files from cold storage into the run's warm work area (same relative path).
+requirements: []
+changelog: Initial version (seed)
+operators:
+  - name: stage
+    entry: stage.ops:Stage
+    description: Copy files from cold storage into the run's warm work area (same relative path).
+official: true

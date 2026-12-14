@@ -1,0 +1,60 @@
+name: nemotron-dag-test
+description: "Nemotron sample: cold -> warm, metadata JSON per file (+ every record), then two sinks: MongoDB (a collection per file) and Markdown (a folder per file)"
+sensor:
+  enabled: false
+  asset: ""
+schedule:
+  enabled: false
+  cron: ""
+param_presets:
+  - name: nemotron/Nemotron-Pretraining-Dataset-sample
+    params:
+      folder: nemotron/Nemotron-Pretraining-Dataset-sample
+spec:
+  steps:
+    files:
+      operator: list_files
+      params:
+        backend: cold
+        prefix: ${params.folder}
+        include:
+          - "**/*.parquet"
+      inputs: []
+    warm:
+      operator: stage
+      inputs:
+        - files
+      params: {}
+    info:
+      operator: file_info
+      inputs:
+        - warm
+      params:
+        records: true
+        record_link: "{run_root}/to_md/{key}/{id}.md"
+    to_mongo:
+      operator: datasource_write
+      inputs:
+        - warm
+      uses:
+        - nemotron-mongo
+      params:
+        datasource: nemotron-mongo
+        target: "{file}"
+        key:
+          - _row
+        row_number_field: _row
+    to_md:
+      operator: records_to_files
+      inputs:
+        - warm
+      params:
+        name_template: "{id}"
+        body_field: text
+  params:
+    folder: nemotron/Nemotron-Pretraining-Dataset-sample
+  execution:
+    cluster: default
+    pool: shared
+  exports: []
+layout: {}

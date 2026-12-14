@@ -1,0 +1,11 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: asset_items
+version: 1.0.2
+description: Read an exported dataset - the items of one of its versions (latest by default), exported by another flow.
+requirements: []
+changelog: "1.0.2: wording: data assets are now exported datasets (same operator, same params). 1.0.1: items keep the producer's fields (conditions and group_by on them work). 1.0.0: Initial version (seed)"
+operators:
+  - name: asset_items
+    entry: asset_items.ops:AssetItems
+    description: Read an exported dataset - the items of one of its versions (latest by default), exported by another flow.
+official: true

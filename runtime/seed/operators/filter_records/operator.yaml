@@ -1,0 +1,11 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: filter_records
+version: 1.0.0
+description: Keep the rows matching a condition, e.g. amount > 100 and status == 'paid'.
+requirements: []
+changelog: Initial version (seed)
+operators:
+  - name: filter_records
+    entry: filter_records.ops:FilterRecords
+    description: Keep the rows matching a condition, e.g. amount > 100 and status == 'paid'.
+official: true

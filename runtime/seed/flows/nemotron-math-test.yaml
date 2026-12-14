@@ -1,0 +1,52 @@
+name: nemotron-math-test
+description: "Nemotron-CC-Math sample: quality filter and stats"
+sensor:
+  enabled: false
+  asset: ""
+schedule:
+  enabled: false
+  cron: ""
+param_presets: []
+spec:
+  steps:
+    files:
+      operator: list_files
+      params:
+        backend: cold
+        prefix: nemotron
+        include:
+          - "**/*.parquet"
+      inputs: []
+    good:
+      operator: filter_records
+      inputs:
+        - files
+      params:
+        where: metadata.finemath_int_scores >= 4
+        format: parquet
+    stats:
+      operator: aggregate_records
+      inputs:
+        - good
+      params:
+        by:
+          - metadata.finemath_int_scores
+        metrics:
+          docs: count
+          avg_score: avg:metadata.finemath_scores
+        format: json
+  params: {}
+  execution:
+    cluster: default
+    pool: shared
+  exports: []
+layout:
+  files:
+    x: 380
+    y: 30
+  good:
+    x: 380
+    y: 170
+  stats:
+    x: 380
+    y: 310

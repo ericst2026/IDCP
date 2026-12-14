@@ -1,0 +1,11 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: publish_files
+version: 1.0.0
+description: Publish each input file to <backend>/<path>/<run id>/<key><ext> (a versioned result folder).
+requirements: []
+changelog: Initial version (seed)
+operators:
+  - name: publish_files
+    entry: publish_files.ops:PublishFiles
+    description: Publish each input file to <backend>/<path>/<run id>/<key><ext> (a versioned result folder).
+official: true

@@ -1,0 +1,11 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: chunk_threshold
+version: 1.0.0
+description: "Threshold from chunk scores: the average of the top N scores (default 2), per document (set the step's group_by to doc) or for all chunks."
+requirements: []
+changelog: Initial version (seed)
+operators:
+  - name: chunk_threshold
+    entry: idfp_op_59e076c6e8ff.ops:ChunkThreshold
+    description: "Threshold from chunk scores: the average of the top N scores (default 2), per document (set the step's group_by to doc) or for all chunks."
+official: false

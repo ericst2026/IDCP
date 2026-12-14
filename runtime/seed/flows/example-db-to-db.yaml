@@ -1,0 +1,48 @@
+name: example-db-to-db
+description: "Source and sink with a database: datasource_read reads the demo orders (MongoDB), filter_records keeps the big ones, datasource_write upserts them into another collection by order_id. Run it twice: the second run writes the same rows again without duplicates (upsert)."
+sensor:
+  enabled: false
+  asset: ""
+schedule:
+  enabled: false
+  cron: ""
+param_presets: []
+spec:
+  params: {}
+  steps:
+    orders:
+      operator: datasource_read
+      inputs: []
+      params:
+        datasource: demo-mongo
+        target: orders
+        page_size: 20
+    big:
+      operator: filter_records
+      inputs:
+        - orders
+      params:
+        where: amount > 500
+    save:
+      operator: datasource_write
+      inputs:
+        - big
+      params:
+        datasource: demo-mongo
+        target: big_orders
+        key:
+          - order_id
+  exports: []
+  execution:
+    cluster: default
+    pool: shared
+layout:
+  orders:
+    x: 300
+    y: 40
+  big:
+    x: 300
+    y: 180
+  save:
+    x: 300
+    y: 320

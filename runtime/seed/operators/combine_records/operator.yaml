@@ -1,0 +1,11 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: combine_records
+version: 1.0.1
+description: "Union the rows of all items into one table (optionally sorted). Any size: runs in parallel slices."
+requirements: []
+changelog: "1.0.1: empty values sort last also when descending (they came first). 1.0.0: Initial version (seed)"
+operators:
+  - name: combine_records
+    entry: idfp_op_338132ccb245.ops:CombineRecords
+    description: "Union the rows of all items into one table (optionally sorted). Any size: runs in parallel slices."
+official: true

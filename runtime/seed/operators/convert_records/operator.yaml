@@ -1,0 +1,11 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: convert_records
+version: 1.0.0
+description: Convert a table between CSV, JSON, JSON Lines and Parquet.
+requirements: []
+changelog: Initial version (seed)
+operators:
+  - name: convert_records
+    entry: convert_records.ops:ConvertRecords
+    description: Convert a table between CSV, JSON, JSON Lines and Parquet.
+official: true

@@ -1,0 +1,487 @@
+{
+  "loading": "Chargement…",
+  "cancel": "Annuler",
+  "kind": {
+    "official": "officiel",
+    "custom": "personnalisé",
+    "mine": "les miens"
+  },
+  "toolbar": {
+    "versionSelectTip": "La copie de travail, ou ouvrez une version publiée (Enregistrer en fait la copie de travail)",
+    "workingCopy": "Copie de travail",
+    "versionOption": "v{{version}} — {{message}}",
+    "versionOptionLatest": "v{{version}} (publiée, dernière) — {{message}}",
+    "noMessage": "pas de message",
+    "unsaved": "modifications non enregistrées",
+    "draftTip": "Enregistrez et testez librement; Publier une version quand c'est prêt",
+    "savedNotInLatest": "enregistré à {{time}} · pas encore dans v{{version}}",
+    "savedNotPublished": "enregistré à {{time}} · non publié",
+    "sameAs": "identique à v{{version}}",
+    "notSaved": "non enregistré",
+    "showingVersion": "affichage de v{{version}}: Enregistrer pour continuer à partir d'elle",
+    "problems_one": "{{count}} problème",
+    "problems_other": "{{count}} problèmes",
+    "valid": "valide",
+    "views": {
+      "canvas": "Canevas",
+      "canvasTip": "Canevas: modifier le flux sous forme de blocs et de flèches",
+      "split": "Vue partagée",
+      "splitTip": "Vue partagée: canevas et YAML côte à côte",
+      "yaml": "YAML",
+      "yamlTip": "YAML: modifier le flux sous forme de texte YAML"
+    },
+    "autoLayout": "Disposition auto",
+    "autoLayoutTip": "Disposition auto: organiser les blocs de haut en bas",
+    "related": "Flux liés",
+    "relatedTip": "Flux reliés à celui-ci par des jeux de données exportés",
+    "deleteFlow": "Supprimer le flux",
+    "deleteFlowTip": "Supprimer ce flux (ses exécutions et son historique sont conservés)",
+    "save": "Enregistrer",
+    "saveTip": "Enregistrer la copie de travail (pas de nouvelle version; Publier une version en crée une)",
+    "publish": "Publier une version",
+    "publishTip": "Faire de ce qui est affiché la prochaine version",
+    "saveCopy": "Enregistrer une copie",
+    "run": "Exécuter",
+    "runTip": "Exécuter la copie de travail (enregistrée d'abord) ou la dernière version publiée"
+  },
+  "readOnlyBanner": "Ce flux appartient à {{owner}}: vous pouvez le consulter, mais seul son propriétaire ou un administrateur peut le modifier ou l'exécuter. « Enregistrer une copie » crée votre propre flux à partir de celui-ci.",
+  "nobody": "personne",
+  "notices": {
+    "cycle": "Relier {{source}} → {{target}} créerait un cycle.",
+    "unchanged": "Aucune modification depuis la version {{version}}.",
+    "published": "Version {{version}} publiée."
+  },
+  "changeOperator": {
+    "title": "Changer l'opérateur de {{step}}",
+    "confirm": "Changer",
+    "dropsParams_one": "{{operator}} n'a pas de paramètre {{params}} : il est retiré de l'étape.",
+    "dropsParams_other": "{{operator}} n'a pas les paramètres {{params}} : ils sont retirés de l'étape.",
+    "dropsPin": "La version épinglée {{pin}} ne s'applique pas à {{operator}} : l'étape utilise sa dernière version."
+  },
+  "yaml": {
+    "notMapping": "le flux doit être un mapping",
+    "status": "Le YAML et le canevas modifient le même flux. Les positions des blocs sont conservées à part."
+  },
+  "deleteFlow": {
+    "title": "Supprimer le flux",
+    "confirm": "Supprimer",
+    "message": "Supprimer le flux « {{name}} » ? Ses exécutions et leur historique sont conservés.",
+    "messageWithFeeds": "Supprimer le flux « {{name}} » ? Ses exécutions et leur historique sont conservés.\n\nAttention: {{feeds}}.",
+    "feed": "« {{flow}} » utilise son jeu de données « {{asset}} »",
+    "feedSeparator": "; ",
+    "notDeleted": "Non supprimé"
+  },
+  "saveCopy": {
+    "title": "Enregistrer une copie",
+    "label": "Nom de votre copie",
+    "defaultName": "{{name}} (copie)"
+  },
+  "publishDialog": {
+    "title": "Publier la version {{version}}",
+    "publish": "Publier",
+    "text": "Ce qui est affiché devient v{{version}}. Les versions publiées ne changent jamais; les planifications et les capteurs exécutent la dernière. Entre-temps, continuez à enregistrer et tester la copie de travail.",
+    "message": "Qu'est-ce qui a changé?",
+    "messagePlaceholder": "ex. relever le seuil de score"
+  },
+  "relationsTitle": "Flux connectés à {{name}}",
+  "quickAdd": {
+    "replaceTitle": "Opérateur de l'étape {{step}}",
+    "addAfterTitle": "Ajouter une étape après {{step}}",
+    "addTitle": "Ajouter une étape",
+    "hintReplace": "↑ ↓ pour choisir, Entrée ou double-clic pour l'utiliser.",
+    "hintAdd": "↑ ↓ pour choisir, Entrée ou double-clic pour l'ajouter.",
+    "hintAddAfter": "↑ ↓ pour choisir, Entrée ou double-clic pour l'ajouter. La nouvelle étape lit depuis {{step}}."
+  },
+  "settings": {
+    "title": "Paramètres du flux",
+    "owner": "Propriétaire <b>{{owner}}</b>",
+    "changeOwner": "Changer de propriétaire",
+    "name": "Nom",
+    "nameRequired": "Le nom est obligatoire",
+    "description": "Description",
+    "selectHint": "Sélectionnez un bloc pour configurer cette étape. Supprimez un bloc ou un lien avec la touche Suppr.",
+    "storage": "Stockage de travail: où les exécutions de ce flux écrivent les sorties de leurs étapes",
+    "storageDefault": "par défaut de la plateforme",
+    "storageDefaultNamed": "par défaut de la plateforme ({{backend}})",
+    "storageHelp": "Enregistré avec le flux (les versions publiées gardent le leur). Le dossier de chaque exécution est runs/<run id>/ sur ce stockage.",
+    "triggers": "Déclencheurs",
+    "schedule": "Planification (cron)",
+    "timeZone": "Heures en {{zone}} (le fuseau horaire de la plateforme)",
+    "sensor": "Quand ce jeu de données a une nouvelle version",
+    "assetPlaceholder": "nom du jeu de données exporté",
+    "triggersHelp": "Les déclencheurs exécutent la dernière version publiée, avec les paramètres par défaut. Voir Documentation → Paramètres du flux et déclencheurs.",
+    "tolerance": {
+      "label": "Éléments en échec tolérés",
+      "help": "Part des éléments d'une étape pouvant échouer sans faire échouer l'exécution (0 : aucun). Vérifiée par étape : si aucune étape ne la dépasse, l'exécution réussit avec un avertissement et ses jeux de données exportés reçoivent une nouvelle version ; les éléments en échec restent listés."
+    },
+    "openDataset": "Ouvrir le jeu de données {{name}}"
+  },
+  "stepId": {
+    "required": "L'identifiant de l'étape est obligatoire",
+    "spaces": "L'identifiant de l'étape ne peut pas commencer ni finir par des espaces",
+    "tooLong": "L'identifiant de l'étape est trop long (100 caractères au plus)",
+    "badChars": "L'identifiant de l'étape ne peut pas contenir {{chars}}",
+    "charsJoin": " ou ",
+    "exists": "Une étape nommée « {{name}} » existe déjà"
+  },
+  "node": {
+    "inlinePython": "Python intégré",
+    "noLogic": "(pas encore de logique)",
+    "batch": "lot {{size}}",
+    "mergesChildren": "fusionne les enfants de {{step}}",
+    "oneResultPer": "un résultat par {{group}}",
+    "oneResult": "un seul résultat pour tout"
+  },
+  "properties": {
+    "deleteStep": "Supprimer l'étape",
+    "deleteStepTip": "Supprimer cette étape (ou touche Suppr)",
+    "invalidJson": "JSON invalide",
+    "tabs": {
+      "logic": "Logique",
+      "inputs": "Entrées",
+      "params": "Paramètres",
+      "execution": "Exécution",
+      "output": "Sortie",
+      "checks": "Contrôles"
+    },
+    "logic": {
+      "inlineIntro": "Logique d'étape Python intégrée, enregistrée avec cette version du flux.",
+      "editCode": "Modifier le code",
+      "requirements": "Dépendances (pip, une par ligne)",
+      "operator": "Opérateur",
+      "change": "Changer…",
+      "version": "Version",
+      "versionPlaceholder": "dernière ({{version}})",
+      "versionHelp": "vide = dernière active · 1.2.0 = exacte · ^1 = dernière 1.x",
+      "viewCode": "Voir le code"
+    },
+    "inputs": {
+      "sourceNone": "Une étape source n'a pas d'entrées; elle produit des éléments.",
+      "label": "Entrées (reliez les blocs sur le canevas)",
+      "remove": "retirer",
+      "required": "reliez au moins une entrée",
+      "joinMode": "Mode de jointure",
+      "joinZip": "zip — une unité par clé présente dans chaque entrée",
+      "joinUnion": "union — chaque élément de chaque entrée",
+      "when": "Condition (when) — les éléments qui n'y satisfont pas sont ignorés et transmis tels quels",
+      "lookup": "Lookup — le résultat terminé d'une autre étape pour cette étape : <code>{{field}}</code> dans la condition, <code>{{ctx}}</code> dans le code",
+      "lookupNone": "— aucun —",
+      "lookupOptionPer": "{{step}} (un résultat par {{group}})",
+      "lookupOptionOne": "{{step}} (un seul résultat)",
+      "lookupHelpGroup": "Chaque élément utilise le résultat de <b>{{step}}</b> pour son propre <code>{{group}}</code>, ex. <code>{{example}}</code>. L'étape démarre quand <b>{{step}}</b> est terminée.",
+      "lookupHelp": "Chaque élément utilise le résultat de <b>{{step}}</b>, ex. <code>{{example}}</code>. L'étape démarre quand <b>{{step}}</b> est terminée.",
+      "lookupOptionShape": "{{step}} ({{shape}})",
+      "lookupMatch": "Correspondance",
+      "lookupMatchGroup": "group — le résultat de l'agrégation pour le groupe de l'élément",
+      "lookupMatchField": "field — l'élément dont la clé est dans un champ de cet élément",
+      "lookupMatchAll": "all — tous les éléments, pour le code de l'étape",
+      "lookupHelpField": "Chaque élément reçoit les champs de l'élément de <b>{{step}}</b> dont la clé égale son <code>{{on}}</code> : dans la condition (ex. <code>{{example}}</code>) et dans le code via <code>{{ctx}}</code>. Sans correspondance : vide, donc une condition dessus ignore l'élément. L'étape démarre quand <b>{{step}}</b> est terminée.",
+      "lookupHelpAll": "Le code reçoit tous les éléments de <b>{{step}}</b> via <code>{{ctx}}</code>, lus une fois par worker (ex. <code>{{op}}</code>). Pas pour les conditions. Un changement dans <b>{{step}}</b> recalcule tous les éléments. L'étape démarre quand <b>{{step}}</b> est terminée.",
+      "lookupOn": "On (le champ de cet élément qui contient la clé)",
+      "lookupKeyField": "Champ clé de l'élément cherché",
+      "lookupKeyFieldEmpty": "vide : sa clé",
+      "context": "Contexte voisin (lecture seule, ex. fragment précédent/suivant)",
+      "contextNone": "aucun",
+      "groupBy": "Grouper par (un champ d'élément ou une valeur meta; vide: un seul résultat pour tout)",
+      "groupByHelpParallel": "S'exécute une fois son étape d'entrée terminée. Chaque groupe s'exécute en tranches sur de nombreux workers, puis une seule combinaison.",
+      "groupByHelp": "S'exécute une fois son étape d'entrée terminée. Un worker traite chaque groupe.",
+      "sliceSize": "Taille de tranche (membres par tranche parallèle; 0: une tâche par groupe)",
+      "sliceHelp": "Plus petite: plus de workers en même temps. Seules les tranches dont les membres ont changé sont réexécutées.",
+      "mergeOf": "Fusionner les enfants de (étape split)",
+      "uses": "Sources de données ouvertes par le code de cette étape",
+      "usesSearch": "Rechercher des sources de données à ajouter…",
+      "usesNone": "Aucune source de données enregistrée",
+      "usesHelp": "Nécessaire uniquement si le code de l'opérateur appelle ctx.datasource(name). Les étapes comme datasource_read / datasource_write indiquent la leur dans Paramètres."
+    },
+    "params": {
+      "allJson": "Tous les paramètres (JSON) — utilisez « {{example}} » pour les paramètres d'exécution"
+    },
+    "execution": {
+      "sourceParallel": "Les sources listent leurs partitions dans des tâches Ray parallèles.",
+      "strategy": "Stratégie",
+      "rayTasks": "ray_tasks — travail sans état, une tâche par lot",
+      "rayActors": "ray_actors — workers de longue durée, setup() une seule fois (modèles)",
+      "local": "local — dans le processus driver (petites étapes, débogage)",
+      "replicas": "Réplicas (acteurs)",
+      "batchSize": "Taille de lot",
+      "maxInFlight": "Lots en cours max",
+      "maxAttempts": "Tentatives max par élément",
+      "cpus": "CPU par tâche",
+      "gpus": "GPU par tâche",
+      "localHelp": "local s'exécute dans le pilote de l'exécution, sur le nœud principal, sans Ray : rien n'est réservé, donc les CPU et GPU par tâche ne s'appliquent pas. Un petit pool de threads partagé par toutes les étapes local de l'exécution limite le nombre de lots simultanés.",
+      "cache": "Cache des éléments (ignorer les éléments déjà calculés avec les mêmes entrée, code et paramètres)",
+      "cacheDefaultOn": "par défaut (activé)",
+      "cacheDefaultOff": "par défaut (désactivé: non déterministe)",
+      "on": "activé",
+      "off": "désactivé",
+      "clusterNote": "v1 exécute chaque étape sur le cluster Ray partagé (pas encore de pools dynamiques)."
+    },
+    "output": {
+      "where": "Les sorties vont dans la zone de travail de l'exécution: <code>{{path}}</code>. Les clés conservent la structure de dossiers de l'entrée.",
+      "workStorage": "<stockage de travail>",
+      "export": "Exporter comme jeu de données (d’autres flux peuvent le lire)",
+      "exportPlaceholder": "ex. ocr-md",
+      "exportHelp": "Chaque exécution réussie d’une version publiée ajoute une version de ce jeu de données. D’autres flux le lisent avec asset_items, ou démarrent quand il a une nouvelle version.",
+      "openDataset": "Ouvrir la page du jeu de données"
+    }
+  },
+  "palette": {
+    "intro": "Glissez sur le canevas, ou double-cliquez pour ajouter après l'étape sélectionnée. Double-cliquez sur un bloc pour voir son code.",
+    "operators": "Opérateurs",
+    "inFlow": "Dans ce flux",
+    "favorites": "Favoris",
+    "recent": "Utilisés récemment",
+    "searchHint": "Tapez pour rechercher, ou choisissez un type ou une forme. Ctrl+K ou double-clic sur le canevas pour y ajouter une étape.",
+    "newInline": "Nouvelle logique intégrée",
+    "newInlineHint": "Python ponctuel dans ce flux",
+    "inlineSaved": "Python, enregistré avec le flux",
+    "inline": {
+      "map": "Étape intégrée (par élément)",
+      "batch": "Étape intégrée (par lot)",
+      "split": "Split intégré (1 → plusieurs)",
+      "merge": "Merge intégré (plusieurs → 1, après un split)",
+      "aggregate": "Aggregate intégré (tout ou un groupe → 1)",
+      "source": "Source intégrée",
+      "sink": "Sink intégré (écrire vers l'extérieur)"
+    }
+  },
+  "search": {
+    "placeholder": "Rechercher des opérateurs… (nom, description)",
+    "kind": "Type",
+    "kindAll": "Type: tous",
+    "shape": "Forme",
+    "shapeAll": "Forme: toutes",
+    "count_one": "{{count}} opérateur",
+    "count_other": "{{count}} opérateurs",
+    "countShowing_one": "{{count}} opérateur, {{shown}} affiché(s)",
+    "countShowing_other": "{{count}} opérateurs, {{shown}} affichés",
+    "showMore": "Afficher plus",
+    "favRemove": "Retirer des favoris",
+    "favAdd": "Ajouter aux favoris",
+    "favorite": "favori"
+  },
+  "runDialog": {
+    "title": "Exécuter la version {{version}}",
+    "titleWorkingCopy": "Exécuter la copie de travail",
+    "run": "Exécuter",
+    "what": "Exécuter",
+    "whatWorkingCopy": "la copie de travail",
+    "whatPublished": "la version publiée v{{version}}",
+    "parameters": "Paramètres",
+    "presetTip": "Préréglage: {{name}}",
+    "presetPickTip": "Remplir avec un jeu de valeurs enregistré",
+    "noPresetsTip": "Aucun préréglage pour l'instant: Enregistrer comme préréglage…",
+    "presetDefaults": "Préréglage: valeurs par défaut",
+    "noPresets": "Aucun préréglage pour l'instant",
+    "presetOption": "Préréglage: {{name}}",
+    "deletePreset": "Supprimer le préréglage",
+    "deletePresetTip": "Supprimer ce préréglage",
+    "saveAsPreset": "Enregistrer comme préréglage…",
+    "paramsHelp": "Pour cette exécution seulement: le flux garde ses valeurs par défaut. Les étapes les utilisent sous la forme <code>{{example}}</code>.",
+    "noParams": "Aucun (ajoutez-les dans Paramètres du flux).",
+    "sample": "Échantillon",
+    "samplePlaceholder": "tous",
+    "sampleHelp": "seulement les N premiers éléments source, pour tester rapidement une modification",
+    "recomputeFrom": "Recalculer à partir de",
+    "reuseUnchanged": "— réutiliser tout ce qui n'a pas changé —",
+    "fromStep": "{{step}} (et tout ce qui suit)",
+    "cache": "Cache",
+    "noCache": "ignorer le cache pour toutes les étapes",
+    "savePreset": {
+      "title": "Enregistrer comme préréglage",
+      "label": "Nom du préréglage",
+      "message": "Enregistre ces valeurs de paramètres pour les réutiliser dans cette boîte de dialogue."
+    },
+    "deletePresetDialog": {
+      "title": "Supprimer le préréglage",
+      "confirm": "Supprimer",
+      "message": "Supprimer le préréglage « {{name}} » ?"
+    }
+  },
+  "params": {
+    "types": {
+      "text": "Texte",
+      "number": "Nombre",
+      "boolean": "Vrai / faux",
+      "folder": "Dossier (stockage)",
+      "json": "JSON"
+    },
+    "errors": {
+      "enterNumber": "saisissez un nombre",
+      "notNumber": "pas un nombre",
+      "notJson": "JSON non valide",
+      "duplicate": "deux paramètres ont le même nom",
+      "badName": "noms: lettres, chiffres et _ (utilisés comme {{example}})"
+    },
+    "true": "vrai",
+    "false": "faux",
+    "folderPlaceholder": "dossier dans {{backend}}",
+    "browse": "Parcourir…",
+    "table": "Paramètres d'exécution: les étapes les utilisent sous la forme <code>{{example}}</code>; chaque exécution peut les changer",
+    "namePlaceholder": "nom",
+    "descriptionPlaceholder": "description (affichée à l'exécution)",
+    "remove": "Retirer",
+    "removeLabel": "Retirer le paramètre",
+    "add": "Ajouter un paramètre"
+  },
+  "folderPicker": {
+    "title": "Choisir un dossier",
+    "usePath": "Utiliser « {{path}} »",
+    "useTop": "Utiliser le dossier racine",
+    "noFolders": "Aucun dossier à l'intérieur.",
+    "noFoldersFiles_one": "Aucun dossier à l'intérieur ({{count}} fichier ici).",
+    "noFoldersFiles_other": "Aucun dossier à l'intérieur ({{count}} fichiers ici).",
+    "files_one": "{{count}} fichier dans ce dossier.",
+    "files_other": "{{count}} fichiers dans ce dossier."
+  },
+  "codeModal": {
+    "readOnlyTitle": "{{step}} · {{operator}} (lecture seule)",
+    "officialNote": "Les opérateurs officiels ne peuvent pas être modifiés sur place.",
+    "immutableNote": "Les versions enregistrées sont immuables; publiez une nouvelle version pour la changer.",
+    "duplicate": "Dupliquer en étape intégrée",
+    "loading": "chargement…",
+    "loadError": "# impossible de charger le code source: {{error}}",
+    "inlineTitle": "{{step}} · logique d'étape intégrée",
+    "promote": "Promouvoir en opérateur…",
+    "promoteTip": "Publier ce code comme opérateur réutilisable et versionné",
+    "namePlaceholder": "nom de l'opérateur",
+    "descriptionPlaceholder": "description",
+    "useIt": "l'utiliser dans cette étape",
+    "publish": "Publier",
+    "done": "Terminé",
+    "class": "Classe (vide = l'unique sous-classe d'Operator)",
+    "contract": "Le contrat",
+    "rules": {
+      "unit": "Écrivez pour <b>un élément</b> (<code>process</code>) ou <b>un lot</b> (<code>process_batch</code>). Pas de code Ray.",
+      "copies": "Plusieurs copies s'exécutent en même temps: pas de compteurs globaux, pas de fichiers locaux dont d'autres étapes ont besoin.",
+      "setup": "Chargez les modèles dans <code>setup</code> — une fois par worker.",
+      "returns": "Renvoyez des valeurs; la plateforme les écrit (str → texte, dict → JSON).",
+      "fields": "Les petits nombres d'un dict renvoyé deviennent des champs pour les conditions (ex. <code>score</code>).",
+      "kinds": "<code>input_kind</code>: file · text · json · records. <code>shape = \"split\"</code> produit des enfants.",
+      "datasource": "Utilisez <code>ctx.datasource(name)</code> pour les sources de données déclarées, <code>ctx.secret(name)</code> pour les secrets."
+    },
+    "tryIt": "Pour l'essayer, enregistrez le flux et utilisez Exécuter avec un petit échantillon. Quand il fonctionne, <b>Promouvoir en opérateur</b> le publie comme opérateur versionné utilisable par d'autres flux."
+  },
+  "conflict": {
+    "title": "Quelqu'un d'autre a enregistré ce flux",
+    "overwrite": "Écraser",
+    "message": "{{who}} a enregistré ce flux à {{when}}, après que vous l'avez ouvert. Écraser ses modifications avec ce qui est à votre écran ?",
+    "notSaved": "Non enregistré : quelqu'un d'autre a modifié ce flux. Rechargez la page pour voir sa version.",
+    "recent": "{{who}} a enregistré ce flux il y a {{minutes}} min : vérifiez avec cette personne avant de modifier."
+  },
+  "checks": {
+    "none": "Aucun contrôle : les données de l’étape ne sont pas contrôlées.",
+    "stepHelp": "Contrôles de qualité des données de cette étape (pour une écriture : les lignes qu’elle écrit), faits une fois tous ses éléments terminés. Un contrôle de gravité « erreur » qui échoue fait échouer l’exécution, et une exécution échouée n’ajoute aucune version à ses jeux de données exportés. Facultatif : sans contrôle, l’étape fonctionne comme avant.",
+    "severityHelp": "erreur : un échec fait échouer l’exécution ; avertissement : l’exécution continue et l’échec est signalé",
+    "severity": {
+      "error": "erreur",
+      "warn": "avertissement"
+    },
+    "remove": "Supprimer ce contrôle",
+    "add": "Ajouter un contrôle",
+    "number": "Numéro du contrôle (les messages sur les contrôles y renvoient)",
+    "allTextFields": "tous les champs texte",
+    "args": {
+      "field": "Champ",
+      "values": "Valeurs permises",
+      "min": "Min",
+      "max": "Max",
+      "ratio": "Part max. (%)"
+    },
+    "kinds": {
+      "min_rows": {
+        "label": "Au moins N lignes",
+        "help": "Les données ont au moins Min lignes."
+      },
+      "not_null": {
+        "label": "Jamais vide",
+        "help": "Chaque ligne a une valeur dans le champ (ni absente, ni null, ni blanche)."
+      },
+      "unique": {
+        "label": "Unique",
+        "help": "Deux lignes n’ont jamais la même valeur dans le champ (les valeurs vides sont ignorées)."
+      },
+      "in_set": {
+        "label": "Valeurs permises seulement",
+        "help": "Le champ ne contient qu’une des valeurs permises (séparées par des virgules) ; les valeurs vides sont ignorées."
+      },
+      "range": {
+        "label": "Dans un intervalle",
+        "help": "Les nombres du champ sont entre Min et Max (l’un des deux peut rester vide)."
+      },
+      "max_empty": {
+        "label": "Peu de valeurs vides",
+        "help": "Au plus cette part des lignes ont le champ vide."
+      },
+      "max_drop_ratio": {
+        "label": "Pas de forte baisse du nombre de lignes",
+        "help": "Le nombre de lignes n’a pas baissé de plus de cette part par rapport à la dernière exécution réussie d’une version publiée. Pas pour les lectures incrémentales, qui ne voient que les nouvelles lignes."
+      },
+      "text_length": {
+        "label": "Longueur du texte",
+        "help": "Le texte du champ a entre Min et Max caractères (données d’entraînement : ni exemples vides ni énormes)."
+      },
+      "chat_format": {
+        "label": "Format conversation",
+        "help": "Le champ est une conversation : une liste de messages, chacun avec un rôle (system, user, assistant, tool) et un contenu."
+      },
+      "max_pii": {
+        "label": "Peu de données personnelles",
+        "help": "Au plus cette part des lignes contiennent une adresse e-mail, un numéro de téléphone ou un numéro de carte de paiement (dans le champ, ou dans tout champ texte s’il est vide)."
+      }
+    },
+    "status": {
+      "pass": "réussi",
+      "fail": "échoué",
+      "error": "non contrôlé",
+      "warn": "avertissement"
+    },
+    "columns": {
+      "result": "Résultat",
+      "step": "Étape",
+      "check": "Contrôle",
+      "severity": "Gravité",
+      "detail": "Détail",
+      "when": "Quand",
+      "run": "Exécution",
+      "trigger": "Déclencheur"
+    },
+    "runTitle": "Contrôles de qualité",
+    "onDataset": "contrôle du jeu de données {{name}}",
+    "noHistory": "Pas encore de résultat : les contrôles ont lieu quand une exécution publiée écrit ce jeu de données, quand quelqu’un utilise « Contrôler maintenant », et selon la planification.",
+    "groups": {
+      "builtin": "Intégrées",
+      "official": "Règles officielles",
+      "custom": "Règles personnalisées"
+    },
+    "ruleKinds": {
+      "preset": "Un préréglage : une règle intégrée avec des limites enregistrées",
+      "row": "Une condition que chaque ligne doit remplir",
+      "dataset": "Une condition sur l’ensemble des données (comptes, sommes, parts)"
+    },
+    "ruleMissing": "La règle de contrôle {{name}} n’existe plus : choisissez une autre règle ou retirez ce contrôle.",
+    "severityTwoLevel": "Avec une limite d’avertissement, le contrôle a deux niveaux : au-delà de la limite d’avertissement il avertit, au-delà de la limite d’erreur il échoue.",
+    "scopeHelp": "Lignes de cette exécution : seulement ce que l’exécution écrit. Tout le jeu de données : tout son contenu après l’écriture (aussi pour « Contrôler maintenant » et les contrôles planifiés).",
+    "scope": {
+      "run": "lignes de l’exécution",
+      "dataset": "tout le jeu de données"
+    },
+    "rowShareHelp": "La part des lignes qui peuvent ne pas remplir la condition (0 % = chaque ligne doit la remplir).",
+    "warnHelp": "Facultatif : une seconde limite, plus souple, qui ne fait qu’avertir. Elle doit être atteinte avant la limite d’erreur.",
+    "warnAt": {
+      "label": "avertir à",
+      "min": "avertir sous",
+      "max": "avertir au-dessus",
+      "ratio": "avertir à (%)",
+      "optional": "facultatif"
+    },
+    "updateRule": "Passer à v{{version}}",
+    "updateRuleHelp": "La règle a changé depuis l’enregistrement de ce contrôle : utiliser sa dernière version.",
+    "warnShort": "avertissement {{limit}}",
+    "trigger": {
+      "run": "exécution",
+      "manual": "Contrôler maintenant",
+      "schedule": "planification"
+    }
+  }
+}

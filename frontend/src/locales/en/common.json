@@ -1,0 +1,174 @@
+{
+  "loading": "Loading…",
+  "noMatch": "No match.",
+  "pageNotFound": "Page not found.",
+  "brand": {
+    "subtitle": "Integrated Data Curation Platform",
+    "short": "IDCP"
+  },
+  "sidebar": {
+    "open": "Open the sidebar",
+    "close": "Close the sidebar"
+  },
+  "menu": {
+    "show": "Show the menu"
+  },
+  "nav": {
+    "dashboard": "Dashboard",
+    "flows": "Flows",
+    "runs": "Runs",
+    "operators": "Operators",
+    "assets": "Exported datasets",
+    "storage": "Storage",
+    "datasources": "Data sources",
+    "docs": "Docs",
+    "adminGroup": "Admin",
+    "users": "Users",
+    "settings": "Settings",
+    "usage": "Usage",
+    "audit": "Audit log",
+    "transfer": "Backup & transfer",
+    "catalogGroup": "Data catalog",
+    "pipelinesGroup": "Data pipelines",
+    "connectionsGroup": "Data connections",
+    "datasets": "Datasets",
+    "lineage": "Lineage",
+    "checkRules": "Check rules",
+    "search": "Search",
+    "checks": "Checks",
+    "qualityGroup": "Data quality"
+  },
+  "adminOnly": {
+    "users": "Only admins manage users.",
+    "transfer": "Only admins export and import.",
+    "settings": "Only admins change settings.",
+    "audit": "Only admins read the audit log.",
+    "usage": "Only admins see usage."
+  },
+  "actions": {
+    "ok": "OK",
+    "cancel": "Cancel",
+    "confirm": "Confirm",
+    "close": "Close",
+    "save": "Save",
+    "delete": "Delete",
+    "edit": "Edit",
+    "refresh": "Refresh",
+    "search": "Search"
+  },
+  "dialog": {
+    "notice": "Notice",
+    "pleaseConfirm": "Please confirm"
+  },
+  "multiPick": {
+    "placeholder": "Search to add…",
+    "notRegistered": "{{value}}: not registered",
+    "remove": "Remove {{value}}",
+    "typeMore": "Type more to narrow…"
+  },
+  "status": {
+    "done": "done",
+    "reused": "reused",
+    "skipped": "skipped",
+    "running": "running",
+    "pending": "pending",
+    "failed": "failed",
+    "upstream_failed": "upstream failed",
+    "queued": "queued",
+    "succeeded": "succeeded",
+    "cancelled": "cancelled",
+    "cancelling": "cancelling",
+    "paused": "paused",
+    "pausing": "pausing",
+    "active": "active",
+    "yanked": "yanked",
+    "disabled": "disabled",
+    "up": "up",
+    "down": "down",
+    "unknown": "unknown"
+  },
+  "trigger": {
+    "manual": "manual",
+    "schedule": "schedule",
+    "sensor": "sensor"
+  },
+  "counts": {
+    "item": "{{n}} {{status}}",
+    "title": "{{status}}: {{n}}"
+  },
+  "badge": {
+    "official": "official",
+    "custom": "custom"
+  },
+  "roles": {
+    "viewer": "viewer",
+    "engineer": "engineer",
+    "admin": "admin"
+  },
+  "table": {
+    "search": "Search",
+    "empty": "Nothing here.",
+    "filterAll": "{{label}}: all",
+    "filterOption": "{{label}}: {{value}}",
+    "clear": "Clear",
+    "selected_one": "{{count}} selected",
+    "selected_other": "{{count}} selected",
+    "selectAll_one": "Select all {{count}}",
+    "selectAll_other": "Select all {{count}}",
+    "selectAllMatching_one": "Select all {{count}} matching",
+    "selectAllMatching_other": "Select all {{count}} matching",
+    "clearSelection": "Clear selection",
+    "selectPage": "Select this page",
+    "noMatch": "No match for this search or filter.",
+    "countTotal": "{{n}} total",
+    "countMatching": "{{n}} matching",
+    "countOf": "{{shown}} of {{total}}",
+    "showing": "showing {{from}}–{{to}}",
+    "rowsPerPage": "Rows per page",
+    "firstPage": "First page",
+    "lastPage": "Last page",
+    "prev": "‹ Prev",
+    "next": "Next ›",
+    "page": "Page {{page}} of {{pages}}"
+  },
+  "columns": {
+    "name": "Name",
+    "version": "Version",
+    "owner": "Owner",
+    "updated": "Updated",
+    "created": "Created",
+    "description": "Description",
+    "kind": "Kind",
+    "status": "Status",
+    "startedBy": "Started by",
+    "notPublished": "not published"
+  },
+  "account": {
+    "label": "Account",
+    "page": "Account",
+    "logout": "Log out",
+    "passwordResetTip": "Your password was reset: choose a new one",
+    "passwordResetBanner": "An admin reset your password: choose a new one."
+  },
+  "bell": {
+    "title": "Notifications",
+    "period": "last {{days}} days",
+    "empty": "Nothing yet. Failed runs, stuck runs, storage problems and account requests appear here.",
+    "all": "All notifications →"
+  },
+  "search": {
+    "placeholder": "Search flows, operators, docs…  ( / )",
+    "label": "Search everything",
+    "nothingFound": "Nothing found for “{{q}}”."
+  },
+  "coEditors": {
+    "label": "Co-editors",
+    "placeholder": "Add a person…",
+    "none": "none",
+    "help": "They may edit, save, publish and run it like the owner, but not delete it, hand it over or change this list."
+  },
+  "searchSelect": {
+    "placeholder": "Type to search…",
+    "more": "{{shown}} of {{total}} shown: type to narrow"
+  }
+}

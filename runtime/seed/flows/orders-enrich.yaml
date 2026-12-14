@@ -1,0 +1,65 @@
+name: orders-enrich
+description: "Database to database: read orders incrementally (watermark), enrich with inline step logic, upsert into another collection."
+sensor:
+  enabled: false
+  asset: ""
+schedule:
+  enabled: false
+  cron: ""
+param_presets: []
+spec:
+  params:
+    tax_rate: 0.1
+  steps:
+    orders:
+      operator: datasource_read
+      datasource: demo-mongo
+      params:
+        datasource: demo-mongo
+        target: orders
+        page_size: 20
+        watermark_field: updated_at
+      inputs: []
+    enrich:
+      code:
+        source: |
+          from flowsdk import Operator, param
+
+
+          class EnrichOrders(Operator):
+              """Inline step logic: one page of order rows in, enriched rows out."""
+              input_kind = "records"
+              output_ext = ".json"
+              params = {"tax_rate": param(0.1, description="Tax rate added to the amount")}
+
+              def process(self, rows, ctx):
+                  out = []
+                  for r in rows:
+                      total = round(float(r["amount"]) * (1 + float(self.p["tax_rate"])), 2)
+                      out.append({
+                          "order_id": r["order_id"],
+                          "customer": r["customer"],
+                          "amount": r["amount"],
+                          "total_with_tax": total,
+                          "size": "large" if total > 500 else "small",
+                          "updated_at": r["updated_at"],
+                      })
+                  return out
+      inputs:
+        - orders
+      params:
+        tax_rate: ${params.tax_rate}
+    save:
+      operator: datasource_write
+      inputs:
+        - enrich
+      params:
+        datasource: demo-mongo
+        target: orders_enriched
+        key:
+          - order_id
+  execution:
+    cluster: default
+    pool: shared
+  exports: []
+layout: {}

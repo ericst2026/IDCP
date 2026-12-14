@@ -1,0 +1,130 @@
+name: example-join-databases
+description: "Join two tables in different databases, update fields, write the result to a third database and save it as one Parquet file. orders (idfp_demo) + customers (idfp_crm, looked up by customer) → net amount, band → warehouse-mongo orders_by_customer (upsert by order_id) and hot:/examples/joined-orders/<run>/table.parquet. Incremental: the orders read has watermark_field updated_at, so after the first run each run reads only new or changed orders."
+sensor:
+  enabled: false
+  asset: ""
+schedule:
+  enabled: false
+  cron: ""
+param_presets: []
+spec:
+  params: {}
+  steps:
+    orders:
+      operator: datasource_read
+      inputs: []
+      params:
+        datasource: demo-mongo
+        target: orders
+        page_size: 25
+        watermark_field: updated_at
+    join:
+      code:
+        source: |
+          from flowsdk import Operator, param
+
+
+          class JoinCustomers(Operator):
+              """Join: each order row gets its customer's details from the CRM database (another data source).
+
+              The customers table is small, so every worker loads it once (setup) and looks rows up in memory: a
+              "broadcast" join. The step must list the data source in its `uses` (Inputs tab)."""
+              input_kind = "records"   # the order rows of one page from datasource_read
+              output_ext = ".json"
+              params = {
+                  "crm": param("crm-mongo", description="The data source holding the customers"),
+                  "table": param("customers", description="The customers table / collection"),
+                  "key": param("customer", description="The field both tables share"),
+              }
+
+              def setup(self, ctx):
+                  crm = ctx.datasource(self.p["crm"])
+                  self.customers = {}
+                  for part in crm.partitions({"target": self.p["table"]}):
+                      for row in crm.read(part):
+                          self.customers[row[self.p["key"]]] = row
+
+              def process(self, orders, ctx):
+                  joined = []
+                  for o in orders:
+                      c = self.customers.get(o.get(self.p["key"]), {})
+                      joined.append({**o, "customer_name": c.get("name"), "industry": c.get("industry"),
+                                     "segment": c.get("segment"), "discount": c.get("discount", 0.0)})
+                  return joined
+      inputs:
+        - orders
+      uses:
+        - crm-mongo
+      params: {}
+    update:
+      code:
+        source: |
+          from flowsdk import Operator
+
+
+          class UpdateFields(Operator):
+              """Update fields of the joined rows: net amount after the customer's discount, a size band, and drop
+              MongoDB's internal _id (the warehouse makes its own)."""
+              input_kind = "records"
+              output_ext = ".json"
+
+              def process(self, rows, ctx):
+                  out = []
+                  for r in rows:
+                      r = {k: v for k, v in r.items() if k != "_id"}
+                      amount = float(r.get("amount") or 0)
+                      r["net_amount"] = round(amount * (1 - float(r.get("discount") or 0)), 2)
+                      r["band"] = "large" if amount >= 500 else "medium" if amount >= 100 else "small"
+                      r["updated_by"] = ctx.run_id
+                      out.append(r)
+                  return out
+      inputs:
+        - join
+      params: {}
+    to_warehouse:
+      operator: datasource_write
+      inputs:
+        - update
+      params:
+        datasource: warehouse-mongo
+        target: orders_by_customer
+        key:
+          - order_id
+    table:
+      operator: combine_records
+      inputs:
+        - update
+      params:
+        sort_by:
+          - order_id
+        format: parquet
+    parquet:
+      operator: publish_files
+      inputs:
+        - table
+      params:
+        backend: hot
+        path: examples/joined-orders
+  exports: []
+  execution:
+    cluster: default
+    pool: shared
+layout:
+  orders:
+    x: 300
+    y: 40
+  join:
+    x: 300
+    y: 180
+  update:
+    x: 300
+    y: 320
+  to_warehouse:
+    x: 120
+    y: 470
+  table:
+    x: 480
+    y: 470
+  parquet:
+    x: 480
+    y: 610

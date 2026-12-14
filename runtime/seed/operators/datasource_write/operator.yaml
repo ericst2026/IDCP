@@ -1,0 +1,11 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: datasource_write
+version: 1.0.1
+description: "Write rows to any data source: insert or upsert by key (databases, indexes, vector stores), publish (topics, queues), files."
+requirements: []
+changelog: "1.0.1: `item_field` adds the input item's key to each row, so `key: [_item, _row]` is unique across items (`row_number_field` starts at 0 in every item). SQL databases: new tables get text columns of any length, and write errors no longer show the rows. 1.0.0: Initial version (seed)"
+operators:
+  - name: datasource_write
+    entry: datasource_write.ops:DatasourceWrite
+    description: "Write rows to any data source: insert or upsert by key (databases, indexes, vector stores), publish (topics, queues), files."
+official: true
