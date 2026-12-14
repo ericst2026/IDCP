@@ -467,6 +467,7 @@ To start training automatically, tick **When this dataset gets a new version** i
 | [`md_chunker`](/operators/md_chunker) | *Example (custom).* Split Markdown into chunks of about `max_chars` characters, on paragraph boundaries. | `max_chars` |
 | [`rows_to_items`](/operators/rows_to_items) | Make one item per row (as JSON), e.g. one request per customer. | `key_field` |
 | [`split_records`](/operators/split_records) | Split a table into items: chunks of N rows, or one item per value of a field. | `rows_per_item`, `by`, `format` |
+| [`split_parquet`](/operators/split_parquet) | Split large Parquet files into smaller Parquet files, so the cluster shares the work. | `target_mb`, `rows_per_piece`, `compression`, `keep_small` |
 | [`unzip_files`](/operators/unzip_files) | Unpack .zip archives: one item per file inside. | `include`, `max_mb`, `strip_ext` |
 
 ## At a glance: merge (children back into one)
@@ -898,6 +899,27 @@ Chunks get the keys `<table key>/0000`, `/0001`, …; with `by`, `<table key>/<v
 
 - **Example:** a 2-million-row file with `rows_per_item: 100000` gives 20 items that the next steps handle in parallel. `by: category` gives one file per category.
 - **Watch out:** `by` splits **within each item**: the same category in two input files gives two items. To group across all items, use an aggregate step with **Group by** instead.
+
+#### split_parquet
+
+Split large Parquet files into smaller Parquet files (about `target_mb` each). *(reads Parquet `file`s, makes one child item per piece)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `target_mb` | `256` | About how large each piece is, in MB (compressed, like the source file). |
+| `rows_per_piece` | `0` | Fixed rows per piece instead of a size (`0`: worked out from `target_mb`). |
+| `compression` | `zstd` | Compression of the pieces. One of: `zstd`, `snappy`, `gzip`, `none`. |
+| `keep_small` | `true` | A file already about the target size is passed on as it is, without a copy. |
+
+**Why:** one file is one item, and one item runs on one CPU. An 8 GB file split into 256 MB pieces becomes about 32
+items, which every worker can take at the same time; a failure then redoes 256 MB, not 8 GB. Pieces get the keys
+`<file key>/00000`, `/00001`, …; each child's meta holds `rows`, `part` and `parent_key`. The data is copied a batch
+at a time with the same columns and types as the source, so the step is fast and needs little memory.
+
+- **Example:** `list_files` (include `**/*.parquet`) → `split_parquet` → `curator_text_modify` → … Put it right after
+  the listing, and only for big files: small files gain nothing.
+- **Watch out:** the pieces are a second copy of the data in the run's work area (cleaned up with the run). A file
+  written as one giant row group is split too, but reading that row group needs memory about its size.
 
 #### unzip_files
 
