@@ -98,7 +98,8 @@
   },
   "badge": {
     "official": "officiel",
-    "custom": "personnalisé"
+    "custom": "personnalisé",
+    "gone": "disparu"
   },
   "roles": {
     "viewer": "lecteur",
@@ -157,9 +158,12 @@
     "all": "Toutes les notifications →"
   },
   "search": {
-    "placeholder": "Rechercher flux, opérateurs, documentation…  ( / )",
+    "placeholder": "Rechercher jeux de données, flux, documentation…  ( / )",
     "label": "Tout rechercher",
-    "nothingFound": "Aucun résultat pour « {{q}} »."
+    "nothingFound": "Aucun résultat pour « {{q}} ».",
+    "columns": "colonne {{names}}",
+    "seeAll": "Voir tous les résultats",
+    "foundTables": "Dans les sources de données, pas encore enregistrés"
   },
   "coEditors": {
     "label": "Co-éditeurs",

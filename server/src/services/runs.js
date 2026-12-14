@@ -14,6 +14,7 @@ import { checkRelations, descendants, exportName, inputsOf, normalize, specHash,
 import { makeUri, Storage, storageMap } from './storage.js';
 import { notify } from './notify.js';
 import { settings } from './settings.js';
+import { queueSearch } from './searchOutbox.js';
 
 export const RUNTIME_VERSION = '0.1.0';
 export const SDK_VERSION = '0.1.0';
@@ -104,6 +105,7 @@ export async function saveFlowVersion(flowId, rawSpec, layout, message, user, ya
   const doc = { _id: newId('fv-'), flow_id: flowId, version, spec, spec_hash: hash, layout: layout || {}, yaml: yamlText ?? null, message: message || '', created_by: user, created_at: new Date() };
   await FlowVersion.collection.insertOne(doc);
   await Flow.collection.updateOne({ _id: flowId }, { $set: { latest_version: version, updated_at: new Date(), draft: null } });
+  await queueSearch('flow', flowId); // its steps and operators
   await audit(user, 'flow.save', flow.name, { version });
   return doc;
 }
@@ -395,6 +397,9 @@ export async function runContext(runId) {
     run_id: runId, run_root: run.run_root, steps: run.lock.steps, params: run.params || {},
     // only the data sources the flow names (code in the workers can read their settings)
     storage: await storageMap(), datasources: await datasourceMap(datasourcesOfSteps(run.lock.steps)), listed_steps: run.listed_steps || [],
+    // content search indexing (a system run): the search node's address and sign-in, here only (never in its
+    // parameters, logs or the ledger), like the data sources' secrets
+    ...(run.system && run.content_urn && { search_node: (await import('./searchNode.js')).forWorkers() }),
   };
 }
 
@@ -412,7 +417,8 @@ export async function setRunStatus(runId, status, error) {
   if (run) await Flow.collection.updateOne({ _id: run.flow_id }, { $set: { last_run: { id: runId, status, at: new Date() } } });
   // space used: measured once the run stops writing (in the background)
   if (['succeeded', 'failed', 'cancelled', 'paused'].includes(status)) measureRun(runId).catch(() => {});
-  if (run && (status === 'failed' || status === 'succeeded') && run.status !== status) {
+  // the hidden system flows (content search indexing) tell nobody: their state shows on the dataset's page
+  if (run && !run.system && (status === 'failed' || status === 'succeeded') && run.status !== status) {
     notify(`run.${status}`, `run ${runId} of ${run.flow_name} ${status}${error ? `: ${String(error).slice(0, 300)}` : ''}`,
       { run_id: runId, flow: run.flow_name, status, error: error || null, path: `/runs/${runId}`, user: run.created_by && !String(run.created_by).includes('@scheduler') ? run.created_by : null });
   }
@@ -618,6 +624,8 @@ async function decideAndPublish(runId) {
   if (run) {
     await collectFromRun(runId); // the data catalog; never fails the run
     profileRun(runId); // schemas, in the background
+    // content search: searchable datasets this run wrote are indexed again (an indexing run: its job is finished)
+    import('./contentIndex.js').then((m) => m.afterRun(runId)).catch(() => {});
   }
   return { status, summary: s };
 }

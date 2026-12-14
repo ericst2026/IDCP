@@ -2,7 +2,6 @@
  * Admin pages' API: audit log, settings (with notifications, backup and cleanup), usage report, backups, cleanup.
  */
 import express, { Router } from 'express';
-import { secretsStatus } from '../services/secrets.js';
 import { importPeople, integrationErrors, sealTokens, SOURCE_TYPES, TARGET_TYPES, testEntry, withoutTokens } from '../services/integrations.js';
 import { col } from '../config/db.js';
 import { requireRole } from '../middleware/auth.js';
@@ -10,7 +9,11 @@ import { audit, Run } from '../models/index.js';
 import { cleanupCandidates, cronProblem, listBackups, nextCron, runBackup, runCleanup } from '../services/maintenance.js';
 import { config } from '../config/env.js';
 import { ensureInbox, EVENTS, markNotificationsSeen, myNotifications, notificationHistory } from '../services/notify.js';
-import { jobState, scheduleTimezone, settings, updateSettings, validTimezone } from '../services/settings.js';
+import { DEFAULTS, jobState, scheduleTimezone, settings, updateSettings, validTimezone } from '../services/settings.js';
+import { seal, secretsStatus } from '../services/secrets.js';
+import { AUTH_TYPES, testNode } from '../services/searchNode.js';
+import { nodeChanged } from '../services/searchIndex.js';
+import { nodeBack, nodeMoved } from '../services/contentIndex.js';
 import { escapeRegex, HttpError } from '../utils/util.js';
 import { langOf, translate } from '../utils/i18n.js';
 
@@ -90,11 +93,17 @@ r.get('/admin/audit', admin, async (req, res) => {
 
 // ---------------------------------------------------------------- settings
 
+/** The settings as the browser gets them: tokens, the search node's password and API key never (only whether set). */
+const shown = (s) => ({ ...s, notify: { ...s.notify, webhooks: withoutTokens(s.notify.webhooks) }, account_sources: withoutTokens(s.account_sources),
+  search: { ...s.search, password: '', api_key: '', password_set: Boolean(s.search?.password), api_key_set: Boolean(s.search?.api_key) } });
+
 r.get('/admin/settings', admin, async (req, res) => {
   const s = await settings();
-  res.json({ settings: { ...s, notify: { ...s.notify, webhooks: withoutTokens(s.notify.webhooks) }, account_sources: withoutTokens(s.account_sources) }, integration_errors: integrationErrors(), events: EVENTS,
+  res.json({ settings: shown(s), integration_errors: integrationErrors(), events: EVENTS,
     alarm_sound: await col('settings').findOne({ _id: 'alarm_sound' }, { projection: { _id: 0, data: 0 } }), backup_state: await jobState('backup'), cleanup_state: await jobState('cleanup'), timezone: scheduleTimezone(), secrets: secretsStatus(),
-    next_backup: s.backup.enabled ? nextCron(s.backup.cron) : null, next_cleanup: s.cleanup.enabled ? nextCron(s.cleanup.cron) : null });
+    next_backup: s.backup.enabled ? nextCron(s.backup.cron) : null, next_cleanup: s.cleanup.enabled ? nextCron(s.cleanup.cron) : null, next_scan: nextCron(s.scan.cron),
+    // the first values (from the environment), shown next to the Search tab's fields
+    defaults: (({ search, scan, content_search }) => ({ search, scan, content_search }))(DEFAULTS()) });
 });
 
 r.put('/admin/settings', admin, async (req, res) => {
@@ -178,6 +187,48 @@ r.put('/admin/settings', admin, async (req, res) => {
     if (twice) throw new HttpError(400, `two account sources are both ${twice}: give each its own name`);
     patch.account_sources = sealTokens(list, stored.account_sources);
   }
+  // Admin → Settings → Search (a value left out keeps the one in effect)
+  const d = DEFAULTS();
+  if (b.search) {
+    const x = b.search;
+    const old = stored.search || d.search;
+    const url = address(x.url ?? old.url);
+    const enabled = x.enabled === undefined ? old.enabled !== false : x.enabled === true;
+    if (enabled && !url) throw new HttpError(400, 'search server: give its address, or turn it off');
+    const auth = x.auth ?? old.auth ?? 'none';
+    if (!AUTH_TYPES.includes(auth)) throw new HttpError(400, 'search server: sign-in must be none, basic or api_key');
+    const user = String(x.user ?? old.user ?? '').trim().slice(0, 200);
+    if (auth === 'basic' && !user) throw new HttpError(400, 'search server: give the user name');
+    // password and API key: sealed; empty keeps the stored one; clear_password / clear_api_key remove it
+    const secret = (v, prev, clear) => (clear ? '' : String(v || '').trim() ? seal(String(v).trim()) : prev || '');
+    const password = auth === 'basic' ? secret(x.password, old.password, x.clear_password === true) : '';
+    const apiKey = auth === 'api_key' ? secret(x.api_key, old.api_key, x.clear_api_key === true) : '';
+    if (auth === 'api_key' && !apiKey) throw new HttpError(400, 'search server: give the API key');
+    patch.search = { enabled, url, auth, user: auth === 'basic' ? user : '', password, api_key: apiKey, verify_tls: x.verify_tls === undefined ? old.verify_tls !== false : x.verify_tls !== false,
+      workers_url: address(x.workers_url ?? old.workers_url), timeout_ms: num(x.timeout_ms ?? old.timeout_ms, 1000, 120_000, 'search.timeout_ms'),
+      reconcile_minutes: num(x.reconcile_minutes ?? old.reconcile_minutes, 1, 1440, 'search.reconcile_minutes') };
+  }
+  if (b.scan) {
+    const x = b.scan;
+    const old = { ...d.scan, ...(stored.scan || {}) };
+    const cron = String(x.cron ?? old.cron).trim();
+    const bad = cronProblem(cron);
+    if (bad) throw new HttpError(400, `scan schedule: ${bad}`);
+    patch.scan = { cron, max_minutes: num(x.max_minutes ?? old.max_minutes, 1, 240, 'scan.max_minutes'), max_tables: num(x.max_tables ?? old.max_tables, 10, 100_000, 'scan.max_tables'),
+      concurrent: num(x.concurrent ?? old.concurrent, 1, 16, 'scan.concurrent') };
+  }
+  if (b.content_search) {
+    const c = b.content_search;
+    const old = { ...d.content_search, ...(stored.content_search || {}) };
+    const tags = Array.isArray(c.personal_tags ?? old.personal_tags) ? [...new Set((c.personal_tags ?? old.personal_tags).map((t) => String(t).trim().toLowerCase()).filter(Boolean))].slice(0, 50) : null;
+    if (!tags) throw new HttpError(400, 'content_search.personal_tags must be a list of tags');
+    const chars = num(c.passage_chars ?? old.passage_chars, 200, 10_000, 'content_search.passage_chars');
+    const overlap = num(c.passage_overlap ?? old.passage_overlap, 0, 2000, 'content_search.passage_overlap');
+    if (overlap >= chars / 2) throw new HttpError(400, 'the passage overlap must be less than half the passage length');
+    patch.content_search = { max_datasets: num(c.max_datasets ?? old.max_datasets, 1, 5000, 'content_search.max_datasets'), max_index_mb: num(c.max_index_mb ?? old.max_index_mb, 10, 1024 * 1024, 'content_search.max_index_mb'),
+      concurrent: num(c.concurrent ?? old.concurrent, 1, 4, 'content_search.concurrent'), cpus: num(c.cpus ?? old.cpus, 1, 64, 'content_search.cpus'), check_minutes: num(c.check_minutes ?? old.check_minutes, 5, 1440, 'content_search.check_minutes'),
+      passage_chars: chars, passage_overlap: overlap, personal_tags: tags };
+  }
   if (b.backup) {
     const bad = cronProblem(b.backup.cron);
     if (bad && (b.backup.enabled === true || String(b.backup.cron ?? '').trim())) throw new HttpError(400, `backup schedule: ${bad}`);
@@ -194,11 +245,21 @@ r.put('/admin/settings', admin, async (req, res) => {
   }
   const s = await updateSettings(patch, req.user.email);
   if (patch.notify) ensureInbox().catch((e) => console.warn('[notify] retention:', e.message)); // the new number of days to keep notifications
-  await audit(req.user.email, 'settings.update', 'platform', { keys: Object.keys(patch) });
-  res.json({ settings: { ...s, notify: { ...s.notify, webhooks: withoutTokens(s.notify.webhooks) }, account_sources: withoutTokens(s.account_sources) }, timezone: scheduleTimezone(), next_backup: s.backup.enabled ? nextCron(s.backup.cron) : null, next_cleanup: s.cleanup.enabled ? nextCron(s.cleanup.cron) : null });
+  // the search node turned on or moved: fill the metadata index there now; content indexes again on a new node
+  const was = stored.search || d.search;
+  const node = patch.search ? { on: patch.search.enabled && patch.search.url, moved: patch.search.url !== was.url } : null;
+  if (node?.on && (node.moved || !(was.enabled && was.url))) {
+    await nodeChanged({ moved: node.moved });
+    if (node.moved) await nodeMoved(req.user.email);
+    else await nodeBack();
+  }
+  await audit(req.user.email, 'settings.update', 'platform', { keys: Object.keys(patch), ...(node?.moved && { search_url: patch.search.url }) });
+  res.json({ settings: shown(s), timezone: scheduleTimezone(), next_backup: s.backup.enabled ? nextCron(s.backup.cron) : null, next_cleanup: s.cleanup.enabled ? nextCron(s.cleanup.cron) : null, next_scan: nextCron(s.scan.cron) });
 });
 
 /** Test buttons: a notification destination (webhook, Mattermost, PMIS) or an account source (PMIS). */
+/** Test connection (Admin → Settings → Search): the form's values, before saving (empty password or key: the stored one). */
+r.post('/admin/search/test', admin, async (req, res) => res.json(await testNode(req.body || {})));
 r.post('/admin/notify/test', admin, async (req, res) => res.json(await testEntry(req.body || {}, 'targets')));
 r.post('/admin/accounts/test', admin, async (req, res) => res.json(await testEntry({ ...(req.body || {}), type: SOURCE_TYPES.includes(req.body?.type) ? req.body.type : 'pmis' }, 'sources')));
 r.post('/admin/accounts/import', admin, async (req, res) => {

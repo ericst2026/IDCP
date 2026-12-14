@@ -17,6 +17,7 @@ class Delta(Connector):
     capabilities = {"records", "write", "browse", "incremental"}
     requires = ["deltalake", "pyarrow"]
     target_label = "Table path (inside the base location)"
+    scan_kind = "tables"
     query_label = "Row filter, e.g. year = 2024 (optional)"
     fields = [field("base_uri", "Base location", required=True, placeholder="s3://lake/tables  or  /data/hot/lake"),
               field("endpoint_url", "S3 endpoint URL", section=AUTH, placeholder="http://minio:9000"),
@@ -122,6 +123,7 @@ class Iceberg(Connector):
     capabilities = {"stream", "write", "browse", "incremental"}
     requires = ["pyiceberg", "pyarrow"]
     target_label = "Table (namespace.table)"
+    scan_kind = "tables"
     query_label = "Row filter, e.g. year = 2024 (optional)"
     fields = [field("catalog_type", "Catalog type", "select", default="rest", options=["rest", "hive", "glue", "sql", "dynamodb"]),
               field("uri", "Catalog URI", placeholder="http://iceberg-rest:8181"),

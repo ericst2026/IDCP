@@ -57,6 +57,7 @@ class SqlConnector(Connector):
     requires = ["sqlalchemy"]
     target_label = "Table"
     query_label = "SQL query (SELECT ...)"
+    scan_kind = "tables"
     driver = ""              # SQLAlchemy drivername, e.g. postgresql+psycopg
     url_aliases: dict = {}   # scheme typed by users -> SQLAlchemy drivername
     upsert_style = "delete_insert"   # on_conflict | duplicate_key | delete_insert
@@ -542,6 +543,43 @@ class DuckDB(SqlConnector):
             _need_file(self.s["path"])  # a test must not create the file
         return super().test()
 
+    def user_schemas(self, schemas):
+        """duckdb_engine lists every attached database's schemas as database.schema, DuckDB's own system and temp too:
+        keep the user's, this file's as plain schema names."""
+        sa = require("sqlalchemy")
+        with self.engine.connect() as c:
+            current = c.execute(sa.text("SELECT current_database()")).scalar()
+        out: list[str] = []
+        for s in schemas:
+            db, _, schema = s.rpartition(".")
+            if db in ("system", "temp"):
+                continue
+            s = schema if db in ("", current) else s
+            if s not in out:
+                out.append(s)
+        return out
+
+    def scan_keys(self, schema, names):
+        """Primary and foreign keys from duckdb_constraints() (duckdb_engine's PostgreSQL queries for them fail on
+        DuckDB) -> ({table: {constrained_columns}}, {table: [{constrained_columns, referred_*}]})."""
+        sa = require("sqlalchemy")
+        db, _, sch = schema.rpartition(".")
+        q = ("SELECT table_name, constraint_type, constraint_column_names, referenced_table, referenced_column_names "
+             "FROM duckdb_constraints() WHERE schema_name = :s AND database_name = coalesce(:d, current_database()) "
+             "AND constraint_type IN ('PRIMARY KEY', 'FOREIGN KEY')")
+        pks: dict = {n: {"constrained_columns": []} for n in names}
+        fks: dict = {n: [] for n in names}
+        with self.engine.connect() as c:
+            for t, typ, cols, ref, ref_cols in c.execute(sa.text(q), {"s": sch, "d": db or None}):
+                if t not in pks:
+                    continue
+                if typ == "PRIMARY KEY":
+                    pks[t] = {"constrained_columns": list(cols or [])}
+                else:
+                    fks[t].append({"constrained_columns": list(cols or []), "referred_schema": schema, "referred_table": ref,
+                                   "referred_columns": list(ref_cols or [])})
+        return pks, fks
+
     def write(self, spec, rows):
         if self._read_only():
             raise ConnectorError(f"data source {self.name!r} opens its DuckDB file read-only: turn off Open read-only (Options) to write to it")
@@ -659,6 +697,7 @@ class ClickHouse(Connector):
     capabilities = {"records", "write", "incremental", "browse"}
     requires = ["clickhouse-connect"]
     target_label = "Table"
+    scan_kind = "tables"
     query_label = "SQL query (SELECT ...)"
     fields = [field("host", "Host", required=True), field("port", "HTTP port", "number", default=8123),
               field("database", "Database", default="default"), field("secure", "Use HTTPS", "boolean"),

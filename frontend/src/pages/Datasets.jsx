@@ -11,6 +11,7 @@ import { impactLine } from './Impact.jsx';
 import { ExportedUsedBy, ExportedVersions } from './ExportedDataset.jsx';
 import { CronField } from './AdminSettings.jsx';
 import { offsetLabel } from '../tz.js';
+import { ContentTab } from '../ContentSearch.jsx';
 
 import { CheckHistory, ChecksEditor } from '../Checks.jsx';
 
@@ -19,8 +20,9 @@ export const KIND_BADGE = { table: 'c-blue', folder: 'c-orange', files: 'c-teal'
 
 const KINDS = ['table', 'folder', 'files', 'asset'];
 // tabs of a dataset page (labels: data datasets.tabs.*); versions and usedBy: exported datasets only, schema: rows only
-const DATASET_TABS = ['overview', 'versions', 'usedBy', 'schema', 'quality'];
-const tabShown = (k, kind) => (['versions', 'usedBy'].includes(k) ? kind === 'asset' : k === 'schema' ? ['table', 'asset'].includes(kind) : true);
+const DATASET_TABS = ['overview', 'versions', 'usedBy', 'schema', 'quality', 'search'];
+// schema: tables and exported datasets, and folders whose files a scan read columns from
+const tabShown = (k, x) => (['versions', 'usedBy'].includes(k) ? x.kind === 'asset' : k === 'schema' ? ['table', 'asset'].includes(x.kind) || Boolean(x.found?.columns?.length) : true);
 export const datasetLink = (urn) => `/datasets/${urn}`;
 
 const freshOf = (d) => (!d.freshness?.hours ? 'none' : d.late_since ? 'late' : 'ok');
@@ -76,7 +78,7 @@ export default function Datasets() {
         empty={t('datasets.empty')} onRowClick={(d) => navigate(datasetLink(d.urn))} filterValues={filters} onFiltersChange={changeFilters}
         columns={[
           { key: 'name', label: t('common:columns.name'), search: (d) => `${d.name} ${d.description || ''} ${(d.tags || []).join(' ')}`,
-            render: (d) => <><Link to={datasetLink(d.urn)} onClick={(e) => e.stopPropagation()}>{d.name}</Link>{d.late_since && <> <Badge s="warn">{t('datasets.freshness.late')}</Badge></>}{d.description && <div className="small muted">{d.description.split('\n')[0].slice(0, 140)}</div>}</> },
+            render: (d) => <><Link to={datasetLink(d.urn)} onClick={(e) => e.stopPropagation()}>{d.name}</Link>{d.late_since && <> <Badge s="warn">{t('datasets.freshness.late')}</Badge></>}{d.gone_since && <> <span title={t('datasets.gone.help')}><Badge s="gone">{t('datasets.gone.label')}</Badge></span></>}{d.description && <div className="small muted">{d.description.split('\n')[0].slice(0, 140)}</div>}</> },
           { key: 'kind', label: t('common:columns.kind'), render: (d) => <Badge s={KIND_BADGE[d.kind]}>{t(`datasets.kinds.${d.kind}`)}</Badge> },
           // exported datasets: their latest version (and the flow step that makes it); other kinds have no versions
           { key: 'latest_version', label: t('datasets.columns.version'), sort: (d) => d.latest_version ?? null, search: (d) => (d.producer ? `${d.producer.flow} ${d.producer.step}` : ''),
@@ -200,18 +202,20 @@ export function DatasetPage() {
   const where = x.kind === 'folder' ? <Link to="/storage">{x.system}</Link> : <Link to="/datasources">{x.system}</Link>;
   return (
     <div>
-      <h1>{x.name} <Badge s={KIND_BADGE[x.kind]}>{t(`datasets.kinds.${x.kind}`)}</Badge> <LineageButton node={x.urn} />
+      <h1>{x.name} <Badge s={KIND_BADGE[x.kind]}>{t(`datasets.kinds.${x.kind}`)}</Badge>{x.gone_since && <> <Badge s="gone">{t('datasets.gone.label')}</Badge></>} <LineageButton node={x.urn} />
         {mayRemove && <span style={{ float: 'right' }}><IconButton icon="trash" danger label={exported ? t('assets.delete.label') : t('datasets.remove.title')} tip={exported ? t('assets.delete.tip') : t('datasets.remove.tip')} onClick={remove} /></span>}
       </h1>
       <div className="tabs">
-        {DATASET_TABS.filter((k) => tabShown(k, x.kind)).map((k) => (
+        {DATASET_TABS.filter((k) => tabShown(k, x)).map((k) => (
           <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{t(`datasets.tabs.${k}`)}</button>
         ))}
       </div>
+      {x.gone_since && <p className="inline-result bad small">{t('datasets.gone.since', { time: fmtTime(x.gone_since) })} {t('datasets.gone.help')}</p>}
       {tab === 'versions' && exported && <ExportedVersions name={exported.name || x.name} />}
       {tab === 'usedBy' && exported && <ExportedUsedBy name={exported.name || x.name} />}
-      {tab === 'schema' && <SchemaTab urn={x.urn} current={x.schema} />}
+      {tab === 'schema' && <SchemaTab x={x} onSaved={d.reload} />}
       {tab === 'quality' && <QualityTab x={x} onSaved={d.reload} />}
+      {tab === 'search' && <ContentTab x={x} />}
       {tab === 'overview' && <>
       <div className="card">
         <table className="kv"><tbody>
@@ -230,7 +234,11 @@ export function DatasetPage() {
             : <tr><td>{t(`datasets.page.where.${x.kind}`)}</td><td>{where}{x.path && <> · <code>{x.path}</code></>}</td></tr>}
           <tr><td>{t('datasets.page.description')}</td><td>
             {desc === null
-              ? <>{x.description ? <span className="prewrap">{x.description}</span> : <span className="muted">{t('datasets.page.noDescription')}</span>}
+              ? <>{x.description
+                ? <span className="prewrap">{x.description}</span>
+                : x.found?.comment
+                  ? <><span className="prewrap">{x.found.comment}</span><div className="help">{t('datasets.page.fromDatabase')}</div></>
+                  : <span className="muted">{t('datasets.page.noDescription')}</span>}
                 {can('engineer') && <> <IconButton icon="edit" label={t('datasets.page.editDescription')} onClick={() => setDesc(x.description || '')} /></>}</>
               : <><textarea rows={4} style={{ width: '100%' }} value={desc} onChange={(e) => setDesc(e.target.value)} />
                 <div className="row"><button className="primary" onClick={saveDesc}>{t('common:actions.save')}</button><button onClick={() => setDesc(null)}>{t('common:actions.cancel')}</button></div></>}
@@ -289,20 +297,91 @@ function FieldsTable({ fields, compare }) {
   );
 }
 
-/** Schema tab: the current fields, every distinct schema seen, the changes between them, and a comparison. */
-function SchemaTab({ urn, current }) {
+/**
+ * The columns: what runs profiled (type, empty, present) and what the last scan read (type, keys, the database's
+ * comments), with what people wrote on each column (description, tags). A person's description replaces the database
+ * comment on display; scans never change it.
+ */
+function ColumnsTable({ x, onSaved }) {
   const { t } = useTranslation('data');
+  const { can } = useAuth();
+  const [edit, setEdit] = useState(null); // {name, description, tags}
+  const [error, setError] = useState('');
+  const fields = x.schema?.fields || {};
+  const scanned = x.found?.columns || [];
+  const notes = new Map((x.column_notes || []).map((n) => [n.name, n]));
+  const names = [...new Set([...Object.keys(fields), ...scanned.map((c) => c.name), ...notes.keys()])];
+  const rows = names.map((name) => {
+    const p = fields[name];
+    const f = scanned.find((c) => c.name === name);
+    const n = notes.get(name);
+    return { name, type: p?.type || f?.type || '', empty: p?.empty, present: p?.present ?? f?.share, pk: f?.pk, fk: f?.fk, nullable: f?.nullable,
+      comment: f?.comment || '', description: n?.description || '', tags: n?.tags || [], by: n?.by, at: n?.at, unknown: !p && !f };
+  });
+  const save = async () => {
+    setError('');
+    try {
+      const before = notes.get(edit.name);
+      const body = { name: edit.name, description: edit.description };
+      if (JSON.stringify(edit.tags) !== JSON.stringify(before?.tags || [])) body.tags = edit.tags;
+      await api(`/datasets/${enc(x.urn)}/columns`, { method: 'PUT', body });
+      setEdit(null);
+      onSaved();
+    } catch (e) { setError(e.message); }
+  };
+  const profiled = Object.keys(fields).length > 0;
+  return (
+    <>
+      <DataTable id="dataset-columns" compact rows={rows} rowKey={(c) => c.name} searchPlaceholder={t('datasets.schema.searchFields')} empty={t('datasets.schema.noFields')}
+        rowClass={(c) => (c.unknown ? 'muted' : '')}
+        columns={[
+          { key: 'name', label: t('datasets.schema.columns.field'), render: (c) => <><code>{c.name}</code>{c.pk && <> <Badge s="c-blue">{t('scan.detail.pk')}</Badge></>}</> },
+          { key: 'type', label: t('datasets.schema.columns.type'), className: 'small', render: (c) => <>{c.type}{c.nullable === false && <span className="muted"> {t('scan.detail.notNull')}</span>}{c.fk && <div className="muted">{t('scan.detail.fk', { target: c.fk })}</div>}</> },
+          { key: 'description', label: t('datasets.schema.columns.description'), search: (c) => `${c.description} ${c.comment} ${c.tags.join(' ')}`, sort: (c) => c.description || c.comment || null,
+            render: (c) => <>
+              {c.description ? <span className="prewrap">{c.description}</span> : c.comment ? <><span className="prewrap">{c.comment}</span> <span className="small muted">{t('datasets.schema.fromDatabase')}</span></> : null}
+              {c.tags.length > 0 && <div>{c.tags.map((g) => <span key={g} className="tag">#{g}</span>)}</div>}
+            </> },
+          ...(profiled ? [
+            { key: 'empty', label: t('datasets.schema.columns.empty'), className: 'num', render: (c) => pct(c.empty) },
+            { key: 'present', label: t('datasets.schema.columns.present'), className: 'num', render: (c) => pct(c.present) },
+          ] : scanned.some((c) => c.share != null) ? [{ key: 'present', label: t('datasets.schema.columns.present'), className: 'num', render: (c) => pct(c.present) }] : []),
+          ...(can('engineer') ? [{ key: 'edit', label: '', sortable: false, className: 'actions', render: (c) => (
+            <IconButton icon="edit" label={t('datasets.schema.editColumn', { name: c.name })} onClick={() => setEdit({ name: c.name, description: c.description, tags: c.tags })} />
+          ) }] : []),
+        ]} />
+      {edit && (
+        <Modal narrow title={t('datasets.schema.editColumn', { name: edit.name })} onClose={() => setEdit(null)}
+          footer={<><button onClick={() => setEdit(null)}>{t('common:actions.cancel')}</button><button className="primary" onClick={save}>{t('common:actions.save')}</button></>}>
+          <label className="field">{t('datasets.schema.columns.description')}<textarea className="prose" rows={4} autoFocus value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} /></label>
+          {rows.find((c) => c.name === edit.name)?.comment && <div className="help">{t('datasets.schema.databaseComment', { comment: rows.find((c) => c.name === edit.name).comment })}</div>}
+          <label className="field">{t('datasets.page.tags')}<TagInput value={edit.tags} disabled={!x.may_manage} onChange={(tags) => setEdit({ ...edit, tags })} /></label>
+          {!x.may_manage && <div className="help">{t('datasets.schema.tagsOwners')}</div>}
+          {error && <p className="error">{error}</p>}
+        </Modal>
+      )}
+    </>
+  );
+}
+
+/** Schema tab: the columns (with descriptions), every distinct schema seen, the changes between them, and a comparison. */
+function SchemaTab({ x, onSaved }) {
+  const { t } = useTranslation('data');
+  const urn = x.urn;
+  const current = x.schema;
   const h = useAsync(() => api(`/datasets/${enc(urn)}/schemas`), [urn]);
   const [a, setA] = useState('');
   const [b, setB] = useState('');
-  if (!current) return <p className="muted">{t('datasets.schema.none')}</p>;
+  if (!current && !x.found?.columns?.length) return <p className="muted">{t('datasets.schema.none')}</p>;
   const versions = h.data?.versions || [];
   const byHash = Object.fromEntries(versions.map((v) => [v.hash, v]));
   const label = (v) => `${fmtTime(v.first_seen)} · ${t('datasets.schema.fieldCount', { count: Object.keys(v.fields || {}).length })}`;
   return (
     <div>
-      <p className="small muted">{t('datasets.schema.intro', { rows: current.rows_sampled, time: fmtTime(current.last_seen) })}</p>
-      <FieldsTable fields={current.fields} />
+      {current && <p className="small muted">{t('datasets.schema.intro', { rows: current.rows_sampled, time: fmtTime(current.last_seen) })}</p>}
+      {x.found?.columns?.length > 0 && <p className="small muted">{t('datasets.schema.scanned', { time: fmtTime(x.found.scanned_at), source: x.system })}</p>}
+      <p className="small muted">{t('datasets.schema.describeHelp')}</p>
+      <ColumnsTable x={x} onSaved={onSaved} />
       <h3>{t('datasets.schema.changesTitle')}</h3>
       {(h.data?.changes || []).length === 0 ? <p className="small muted">{t('datasets.schema.noChanges')}</p> : (
         <DataTable id="dataset-schema-changes" compact rows={h.data.changes} rowKey={(c) => String(c._id)} defaultSort={{ key: 'at', dir: -1 }}

@@ -84,6 +84,15 @@ def _t(prefix):
     return f"{prefix}_{uuid.uuid4().hex[:8]}"
 
 
+def rm_cold(path):
+    """Delete a test folder from the cold MinIO bucket (localhost:9300)."""
+    import s3fs
+
+    fs = s3fs.S3FileSystem(key="idfp-cold", secret="idfp-cold-secret", client_kwargs={"endpoint_url": "http://localhost:9300"})
+    if fs.exists(f"cold/{path}"):
+        fs.rm(f"cold/{path}", recursive=True)
+
+
 @need(27432)
 def test_postgres():
     contract({"name": "pg", "connector": "postgresql", "settings": {"host": "localhost", "port": 27432, "database": "shop",
@@ -234,11 +243,12 @@ def test_sftp():
 
 
 @need(9300)
-def test_s3_minio():
+def test_s3_minio(request):
     c = connectors.build({"name": "s3", "connector": "s3", "settings": {"endpoint_url": "http://localhost:9300", "bucket": "cold",
                                                                         "prefix": "conn-test", "access_key": "idfp-cold", "secret_key": "idfp-cold-secret"}})
     assert c.test()["state"] == "up"
     d = _t("x")
+    request.addfinalizer(lambda: rm_cold(f"conn-test/{d}"))  # leave nothing in the cold bucket: scans would list it
     c.write_bytes(f"{d}/deep/one.txt", "привіт".encode())
     c.write({"target": f"{d}/t", "format": "parquet"}, ROWS)
     assert [f["rel"] for f in c.list_files(d, ["**/*.txt"])] == ["deep/one.txt"]

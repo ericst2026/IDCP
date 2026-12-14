@@ -20,6 +20,12 @@ RUN pip freeze | grep -iE '^(grpcio|protobuf|pyarrow|numpy|pydantic|pydantic-cor
 RUN sudo apt-get update && sudo apt-get install -y --no-install-recommends libmagic1 && sudo rm -rf /var/lib/apt/lists/*
 RUN pip install --no-cache-dir -c /tmp/ray-pins.txt "regex>=2024.4" "ftfy>=6.2" "fasttext-wheel" "beautifulsoup4" "comment_parser" "python-magic" "sentencepiece"
 
+# content search (idfp/content.py): the language of each row or passage is detected offline; py3langid ships its model
+# inside the package, so nothing is downloaded later (build this image before an offline install). pypdf (above) reads
+# the text of PDFs. 0.2.2: later versions need numpy 2, and Ray's numpy is pinned (ray-pins.txt).
+RUN pip install --no-cache-dir -c /tmp/ray-pins.txt "py3langid==0.2.2" \
+ && python -c "import py3langid; assert py3langid.classify('the invoices of these orders were paid')[0] == 'en'"
+
 COPY --chown=ray:users runtime /app/runtime
 ENV PYTHONPATH=/app/runtime \
     IDFP_PACKAGE_CACHE=/tmp/idfp/packages \

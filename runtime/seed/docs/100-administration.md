@@ -183,7 +183,7 @@ The sidebar groups are **Dashboard**, **Data catalog** (Search, Datasets, Lineag
 
 ### Settings
 
-**Admin → Settings** has seven tabs: **General**, **Runs & storage**, **Notifications**, **Accounts**, **Backups**, **Cleanup**, **Branding & sign-in**.
+**Admin → Settings** has eight tabs: **General**, **Runs & storage**, **Notifications**, **Accounts**, **Backups**, **Cleanup**, **Search**, **Branding & sign-in**.
 
 **How saving works.**
 
@@ -551,6 +551,102 @@ Example: *older than 30 days, keep the newest 5 per flow*. A flow that ran 40 ti
 3. Either press **Clean up now** (asks for confirmation), or tick **on** and give a **schedule** (e.g. `0 3 * * 0`, Sundays at 03:00) to let it run by itself. The panel's line shows the last cleanup: how many runs and how much space. A run that cannot be cleaned (for example it is still writing) is skipped and named.
 
 **Good to know.** When a run's files are deleted, the cache forgets those results: a later run that needs them computes them again (correct, just slower once). The space freed is shown on Storage (run files per flow). An automatic cleanup that freed something sends `cleanup.done`; every cleanup is in the Audit log.
+
+#### Search
+
+**What it is for.** The **Search** page and the search box at the top use a **search server** (Elasticsearch, its own
+container). The search server keeps a **copy** of what IDCP knows about datasets, flows, operators, check rules and
+docs pages. The database stays the original. The copy can be rebuilt at any time, so the search server needs **no
+backup**. This tab sets up the search server, the scans that find tables, and content search. Press **Save** after a
+change. Every field shows a short help and its default. Every change is in the Audit log as `settings.update`.
+
+**Search server (Elasticsearch)**
+
+| Field | What it does |
+|---|---|
+| **Use a search server** | off: search runs on the database only (it works, but more simply), and content search is unavailable |
+| **Address** | where IDCP reaches it, e.g. `http://search:9200` (the one installed with IDCP) or your own cluster |
+| **Sign-in** | *None* (the one installed with IDCP), *User and password*, or *API key* |
+| **Password** / **API key** | stored encrypted (see *Stored secrets* below) and never shown again. Leave the field empty to keep the stored one |
+| **Certificate** | only for an `https://` address: turn **Check the certificate** off only for a server with its own certificate that you trust |
+| **Address for indexing runs** | where the indexing runs on Ray reach the search server, when it is not the address above. Empty: the same |
+| **Longest wait** | how long IDCP waits for an answer before it uses the database search instead |
+
+**Test connection** tries the values in the form before you save (an empty password or key: the stored one). It shows
+*reachable*, the version, the health (*green* or *yellow* is fine) and whether the **analysis-icu** plugin is there.
+Without that plugin, words in languages written without spaces are not found: install it on your cluster.
+
+**Changing the address.** When you save another address, IDCP fills the metadata index on the new server at once.
+Every searchable dataset (content search, below) is then indexed again on the new server, one after another; until
+then its search says *being indexed*. The indexes on the old server are left there: delete them yourself if you no
+longer need them. Turning the search server off and on again keeps the address: the copy is compared with the
+database at once, and datasets changed meanwhile are indexed again at the next check.
+
+**Metadata index.** This part shows:
+
+| Line | What it tells you |
+|---|---|
+| **Search node** | *reachable* or *not reachable*, its address, its version and its health |
+| **Documents in the index** | how many things can be found, per kind, and how much space they take; *filling* while the first copy is being made |
+| **Waiting changes** | changes not in the copy yet. Normally *None*: a change is copied within a few seconds. |
+| **Last comparison** | the whole copy is compared with the database and fixed, as a safety net. It normally writes nothing. |
+| **Rebuild** | the last **Rebuild index**: when, by whom, how many documents |
+| **Compare every** | how often that comparison runs (10 minutes by default) |
+
+**How changes reach the search server.** Every change (a new description, a tag, a published flow, a docs page) is
+first written down in the database, then copied to the search server within seconds. While the search server is
+stopped, the changes wait in the database; when it is back, they are copied. Nothing is lost.
+
+**When the search server is not reachable,** search keeps working on the database, but more simply (no splitting of
+names into words, no ranking). People see a short *Simple search* note on the Search page.
+
+**Rebuild index, step by step:**
+
+1. Open **Admin → Settings → Search**.
+2. Press **Rebuild index** and confirm.
+3. Watch the **Rebuild** line: *Rebuilding: … of … documents written*. Search keeps working on the old copy meanwhile.
+4. When it says *Rebuilt …*, the new copy is in use and the old one is deleted.
+
+Use it after restoring a database backup, or when search results look wrong. Every rebuild is in the Audit log as
+`search.rebuild`.
+
+**Scans for tables.** Scans find the tables, columns and folders of every data source and storage backend, so people
+can find them in search (see *Data sources → Found tables*).
+
+| Field | What it does |
+|---|---|
+| **Schedule** | one schedule for the scans of every data source and storage backend (every night at 03:00 by default). The next scan time shows under it after **Save**. A data source can have its own schedule in its **Tables** tab |
+| **Longest scan** | a scan that takes longer stops and keeps what it found (15 minutes by default) |
+| **Most tables per scan** | tables, collections or folders one scan lists at most (5,000 by default) |
+| **Scans at the same time** | the others wait their turn (2 by default) |
+
+**Content search.** Owners can make the rows and texts of a dataset searchable (see *Datasets → Search*). These limits
+keep the search server and Ray from being overloaded:
+
+| Field | What it does |
+|---|---|
+| **Searchable datasets at most** | turning on one more is refused with a clear message (300 by default) |
+| **Index size per dataset** | indexing stops at this size, with a message on the dataset's page (2,048 MB by default) |
+| **Indexing runs at the same time** | the others wait in a queue (1 by default) |
+| **CPUs per indexing run** | parts of a dataset indexed at once (1 by default). Indexing runs at a lower priority than other runs |
+| **Look for outside changes every** | a cheap check for datasets changed outside IDCP (60 minutes by default) |
+| **Passage length** / **Passage overlap** | long texts are cut into passages of about 1,000 characters, 100 repeated at the start of the next one. A change applies at the next full indexing |
+| **Tags that mean personal data** | columns with one of these tags are left out unless the owner picks them (`pii`, `personal`, `personal-data` by default) |
+
+Below the limits, **Searchable datasets** lists every searchable dataset with its state, number of documents, index
+size, last indexing and owners. **Turn off** deletes its search index (its owners can turn it on again). **Check for
+changes now** runs the check for outside changes at once.
+
+**Set only in the `.env` file** (they belong to the installation, not to daily work):
+
+- `IDFP_SEARCH_HEAP`: the search server's memory (`1g` is enough to try IDCP; use `2g` to `4g` in production), then
+  `docker compose up -d search`;
+- `IDFP_SEARCH_INDEX` and `IDFP_CONTENT_INDEX_PREFIX`: the names of the indexes. Changing them later would leave the
+  old indexes behind.
+
+The other search variables (`IDFP_SEARCH_URL`, `IDFP_SEARCH_TIMEOUT_MS`, `IDFP_SEARCH_RECONCILE_MINUTES`,
+`IDFP_SEARCH_URL_FOR_WORKERS`, `IDFP_SCAN_MAX_SECONDS`, `IDFP_SCAN_CONCURRENT`, `IDFP_CONTENT_CHECK_MINUTES`) give only
+the first values: once an admin saves this tab, the values here count.
 
 #### Branding & sign-in
 

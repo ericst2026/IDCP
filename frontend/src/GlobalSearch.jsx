@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api } from './api.js';
 import { Icon } from './components.jsx';
 
 // the server's result groups (kind) -> common:nav.* label keys
-const KIND_KEYS = { Flows: 'flows', Operators: 'operators', 'Exported datasets': 'assets', 'Data assets': 'assets', 'Data sources': 'datasources', Storage: 'storage', Docs: 'docs', Runs: 'runs', Datasets: 'datasets' };
+const KIND_KEYS = { Flows: 'flows', Operators: 'operators', 'Exported datasets': 'assets', 'Data assets': 'assets', 'Data sources': 'datasources', Storage: 'storage', Docs: 'docs', Runs: 'runs', Datasets: 'datasets', 'Check rules': 'checkRules' };
 
 /**
- * The top bar's search over everything (flows, operators, exported datasets, data sources, storage, docs, runs).
- * Results grouped by kind; arrow keys + Enter open one; "/" anywhere focuses the box; Esc closes.
+ * The top bar's search over everything (datasets, found tables not registered yet, flows, operators, check rules,
+ * exported datasets, data sources, storage, docs, runs). Results grouped by kind; arrow keys + Enter open one (Enter with nothing chosen: the Search
+ * page); "See all results" opens the Search page with the query; "/" anywhere focuses the box; Esc closes.
  */
 export default function GlobalSearch() {
   const { t } = useTranslation('common');
@@ -55,10 +56,11 @@ export default function GlobalSearch() {
     input.current?.blur();
     navigate(it.to);
   };
+  const all = `/search?q=${encodeURIComponent(q.trim())}`;
   const keys = (e) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setActive((i) => Math.min(i + 1, flat.length - 1)); }
     if (e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => Math.max(i - 1, 0)); }
-    if (e.key === 'Enter') { e.preventDefault(); go(flat[active]); }
+    if (e.key === 'Enter') { e.preventDefault(); if (q.trim()) go(flat[active] || { to: all }); }
     if (e.key === 'Escape') { setOpen(false); input.current?.blur(); }
   };
 
@@ -73,7 +75,7 @@ export default function GlobalSearch() {
           {!flat.length && <div className="muted small" style={{ padding: '10px 12px' }}>{t('search.nothingFound', { q: q.trim() })}</div>}
           {res.groups.map((g) => (
             <div key={g.kind}>
-              <div className="gsearch-kind">{KIND_KEYS[g.kind] ? t(`nav.${KIND_KEYS[g.kind]}`) : g.kind}</div>
+              <div className="gsearch-kind">{g.kind === 'Found tables' ? t('search.foundTables') : KIND_KEYS[g.kind] ? t(`nav.${KIND_KEYS[g.kind]}`) : g.kind}</div>
               {g.items.map((it) => {
                 i += 1;
                 const idx = i;
@@ -82,12 +84,14 @@ export default function GlobalSearch() {
                     onMouseEnter={() => setActive(idx)} onMouseDown={(e) => { e.preventDefault(); go(it); }}>
                     <span className="gsearch-title">{it.title}</span>
                     {it.badge && <span className={`badge ${it.badge}`}>{t(`badge.${it.badge}`, { defaultValue: it.badge })}</span>}
+                    {it.columns?.length > 0 && <span className="gsearch-cols">{t('search.columns', { names: it.columns.join(', ') })}</span>}
                     {it.detail && <span className="gsearch-detail">{it.detail}</span>}
                   </div>
                 );
               })}
             </div>
           ))}
+          <Link className="gsearch-all" to={all} onMouseDown={(e) => e.preventDefault()} onClick={() => { setOpen(false); setQ(''); input.current?.blur(); }}>{t('search.seeAll')}</Link>
         </div>
       )}
     </div>

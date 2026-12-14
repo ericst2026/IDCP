@@ -335,7 +335,8 @@ class Driver:
         self.order: list[str] = topo_order(self.steps)
         self.specs = {
             sid: {"run_id": run_id, "step_id": sid, "run_root": ctx["run_root"], "step": s, "storage": ctx["storage"],
-                  "datasources": ctx.get("datasources") or {}, "run_params": ctx.get("params") or {}}
+                  "datasources": ctx.get("datasources") or {}, "run_params": ctx.get("params") or {},
+                  **({"search_node": ctx["search_node"]} if ctx.get("search_node") else {})}
             for sid, s in self.steps.items()
         }
         local = LocalBackend(workers=int(os.environ.get("IDFP_LOCAL_WORKERS", "4")), api=api)

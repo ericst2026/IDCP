@@ -14,6 +14,7 @@ import { Flow, FlowVersion } from '../models/index.js';
 import { HttpError } from '../utils/util.js';
 import { datasourceAction } from './python.js';
 import { CHECKS, checkErrors, RULE_NAME, ruleRefs } from './spec.js';
+import { queueSearch } from './searchOutbox.js';
 
 export const KINDS = ['preset', 'row', 'dataset'];
 const rulesCol = () => col('check_rules');
@@ -78,6 +79,7 @@ export async function createRule(b, user) {
   const description = String(b.description ?? '').trim().slice(0, 2000);
   await versionsCol().insertOne({ _id: `${name}@1`, name, version: 1, ...def, description, created_at: t, created_by: user });
   await rulesCol().insertOne({ _id: name, name, ...def, description, latest_version: 1, owner: user, editors: [], official: false, created_at: t, created_by: user, updated_at: t, updated_by: user });
+  await queueSearch('check_rule', name);
   return getRule(name);
 }
 
@@ -96,6 +98,7 @@ export async function updateRule(rule, b, user) {
     }
   }
   await rulesCol().updateOne({ _id: rule.name }, { $set: set });
+  await queueSearch('check_rule', rule.name);
   return { rule: await getRule(rule.name), new_version: version !== rule.latest_version ? version : null };
 }
 
@@ -115,6 +118,7 @@ export async function ruleVersions(name) {
 export async function deleteRule(name) {
   await versionsCol().deleteMany({ name });
   await rulesCol().deleteOne({ _id: name });
+  await queueSearch('check_rule', name);
 }
 
 const usesRule = (checks, name) => (Array.isArray(checks) ? checks : []).filter((c) => c && c.rule === name);
@@ -128,7 +132,7 @@ export async function ruleUsage(name) {
   for (const d of await col('datasets').find({ 'checks.rule': name }, { projection: { name: 1, checks: 1, owners: 1 } }).toArray()) {
     out.push({ type: 'dataset', urn: d._id, name: d.name, owners: d.owners || [], versions: [...new Set(usesRule(d.checks, name).map((c) => c.version))] });
   }
-  for (const f of await Flow.find({ deleted: { $ne: true } }, { name: 1, owner: 1, latest_version: 1, draft: 1 }).sort({ name: 1 }).lean()) {
+  for (const f of await Flow.find({ deleted: { $ne: true }, system: { $ne: true } }, { name: 1, owner: 1, latest_version: 1, draft: 1 }).sort({ name: 1 }).lean()) {
     const latest = f.latest_version ? await FlowVersion.findOne({ flow_id: f._id, version: f.latest_version }, { spec: 1, version: 1 }).lean() : null;
     const uses = [];
     for (const [where, spec] of [...(latest ? [[`v${latest.version}`, latest.spec]] : []), ...(f.draft?.spec ? [['working copy', f.draft.spec]] : [])]) {

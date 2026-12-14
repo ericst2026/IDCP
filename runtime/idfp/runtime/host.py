@@ -51,6 +51,7 @@ class Context:
         self.model_cache = os.environ.get("IDFP_MODEL_CACHE", os.path.join(os.path.expanduser("~"), ".cache", "idfp", "models"))
         self.log = logging.getLogger(f"idfp.step.{self.step_id}")
         self._datasources: dict = spec.get("datasources") or {}
+        self._search_node: dict | None = spec.get("search_node")  # content search indexing only (address, sign-in)
         step_ds = spec["step"].get("datasource") or (spec["step"].get("params") or {}).get("datasource")
         self._allowed = set(spec["step"].get("uses") or []) | ({step_ds} if isinstance(step_ds, str) and step_ds else set())
         self.api = api

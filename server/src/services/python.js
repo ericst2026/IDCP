@@ -55,6 +55,15 @@ export const describeConnectors = () => runHelper(['describe-connectors']);
 /** Profiles and quality checks over items' rows (idfp/profile.py): {storage, datasources, jobs} -> {job id: result}. */
 export const profileJobs = (req, timeout = 10 * 60_000) => runHelper(['profile'], req, timeout);
 
+/** Scan a data source or storage backend (idfp/scan.py): structure only. {datasource: cfg} | {backend, storage}, include,
+ *  exclude, skip, depth, limits -> {kind, items, errors, truncated, took_ms} | {error}. A fresh process each time. */
+export const scanSource = (req, timeout) => runHelper(['scan'], req, timeout);
+
+/** Content search (idfp/content.py): an estimate before turning it on ({source, storage, datasources, sample, cpus} ->
+ *  rows or files, columns, index size, time | {error}), and the cheap fingerprints of the hourly check. */
+export const contentEstimate = (req) => runHelper(['content-estimate'], req, 5 * 60_000);
+export const contentCheck = (req) => runHelper(['content-check'], req, 10 * 60_000);
+
 /** Build the curator_text package from a NeMo Curator source zip: {zip (base64), previous, taken, allow_older} ->
  *  {report, package (base64)} | {error} (idfp/curator/importer.py; reads the code, never runs it). */
 export const curatorImport = (req) => runHelper(['curator-import'], req, 3 * 60_000);

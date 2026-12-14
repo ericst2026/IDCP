@@ -8,6 +8,11 @@
 
     python -m idfp.helper datasource-upload   stdin: one JSON line {cfg, path, replace}, then the bytes  ->  {path, bytes}
     python -m idfp.helper profile             stdin: {storage, datasources, jobs: [...]}  ->  {job id: profile, checks}
+    python -m idfp.helper scan                stdin: {datasource: cfg} | {backend, storage}, include, exclude, skip, depth
+                                              ->  {kind, items, errors, truncated, took_ms} | {error}  (idfp/scan.py)
+    python -m idfp.helper content-estimate    stdin: {source, storage, datasources, sample, cpus}  ->  rows or files, columns, index size,
+                                              time (idfp/content.py, content search)
+    python -m idfp.helper content-check       stdin: {storage, datasources, datasets: [{urn, source, updated}]}  ->  {urn: {fp}}
     python -m idfp.helper curator-import      stdin: {zip (base64), previous, taken, allow_older}  ->  {report, package (base64)} | {error}
 
 `inspect` reads class declarations (shape, input_kind, params, ...) with `ast` + literal_eval only.
@@ -174,6 +179,24 @@ def main() -> None:
         from .profile import run
 
         result = run(json.loads(sys.stdin.buffer.read().decode("utf-8")))
+    elif cmd == "scan":
+        from .scan import run as scan
+
+        req, out = json.loads(sys.stdin.buffer.read().decode("utf-8")), sys.stdout
+        sys.stdout = sys.stderr  # whatever a driver prints goes to stderr, never into the answer
+        try:
+            result = scan(req)
+        finally:
+            sys.stdout = out
+    elif cmd in ("content-estimate", "content-check"):
+        from . import content
+
+        req, out = json.loads(sys.stdin.buffer.read().decode("utf-8")), sys.stdout
+        sys.stdout = sys.stderr  # whatever a driver prints goes to stderr, never into the answer
+        try:
+            result = content.estimate(req) if cmd == "content-estimate" else content.check(req)
+        finally:
+            sys.stdout = out
     elif cmd == "curator-import":
         result = _curator_import(json.loads(sys.stdin.buffer.read().decode("utf-8")))
     elif cmd == "datasource-upload":

@@ -59,7 +59,7 @@ export async function checksOverview(user) {
   }
 
   // ---- flow steps: the checks of each flow's latest published version, and the latest published run's results
-  const flows = await Flow.find({ deleted: { $ne: true }, latest_version: { $gt: 0 } }, { name: 1, owner: 1, editors: 1, latest_version: 1 }).lean();
+  const flows = await Flow.find({ deleted: { $ne: true }, system: { $ne: true }, latest_version: { $gt: 0 } }, { name: 1, owner: 1, editors: 1, latest_version: 1 }).lean();
   for (const f of flows) {
     const fv = await FlowVersion.findOne({ flow_id: f._id, version: f.latest_version }, { 'spec.steps': 1 }).lean();
     const steps = Object.entries(fv?.spec?.steps || {}).filter(([, s]) => Array.isArray(s?.checks) && s.checks.length);

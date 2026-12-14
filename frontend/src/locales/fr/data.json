@@ -355,6 +355,9 @@
         "topFiles": "(fichiers à la racine)",
         "size": "Taille",
         "share": "Part"
+      },
+      "tables": {
+        "title": "Dossiers trouvés"
       }
     },
     "upload": {
@@ -421,7 +424,9 @@
       "edit": "Modifier",
       "editTip": "Modifier les paramètres de connexion",
       "delete": "Supprimer",
-      "deleteTip": "Supprimer cette source de données (refusé tant qu'un flux l'utilise)"
+      "deleteTip": "Supprimer cette source de données (refusé tant qu'un flux l'utilise)",
+      "tables": "Tables",
+      "tablesTip": "Ce que la dernière analyse a trouvé : tables et colonnes"
     },
     "filters": {
       "category": "Catégorie",
@@ -525,7 +530,11 @@
         "truncated_one": "{{shown}} premier sur {{count}} fichier.",
         "truncated_other": "{{shown}} premiers sur {{count}} fichiers."
       },
-      "useInFlow": "L'utiliser dans un flux"
+      "useInFlow": "L'utiliser dans un flux",
+      "tabs": {
+        "explore": "Explorer",
+        "tables": "Tables"
+      }
     },
     "rows": {
       "empty": "Aucune ligne.",
@@ -628,17 +637,19 @@
       "latestVersion": "Dernière version",
       "latestDetail": "{{count}} éléments, {{time}}",
       "allVersions": "Toutes les versions",
-      "ownersHelpExported": "Les personnes responsables de ces données : elles reçoivent les notifications de changement de schéma et de contrôle échoué. Au départ, le propriétaire du flux qui l’exporte ; ses responsables, le propriétaire et les co-éditeurs de ce flux, et les administrateurs changent ses responsables, étiquettes et contrôles."
+      "ownersHelpExported": "Les personnes responsables de ces données : elles reçoivent les notifications de changement de schéma et de contrôle échoué. Au départ, le propriétaire du flux qui l’exporte ; ses responsables, le propriétaire et les co-éditeurs de ce flux, et les administrateurs changent ses responsables, étiquettes et contrôles.",
+      "fromDatabase": "Commentaire de la base de données : écrivez une description pour le remplacer ici."
     },
     "tabs": {
       "overview": "Vue d’ensemble",
       "schema": "Schéma",
       "quality": "Qualité",
       "versions": "Versions",
-      "usedBy": "Utilisé par"
+      "usedBy": "Utilisé par",
+      "search": "Recherche"
     },
     "schema": {
-      "none": "Pas encore de schéma : il est enregistré après qu’une exécution publiée lit ou écrit cette table ou ce jeu de données exporté (données en lignes seulement : tables, JSON, JSON Lines, CSV, Parquet).",
+      "none": "Pas encore de schéma : il est enregistré après qu’une exécution publiée lit ou écrit cette table ou ce jeu de données exporté (données en lignes seulement : tables, JSON, JSON Lines, CSV, Parquet), ou après une analyse de sa source de données.",
       "intro": "Champs trouvés dans un échantillon de {{rows}} lignes, vus pour la dernière fois le {{time}}. Vide : part des lignes où le champ est vide ; présent : part des lignes qui l’ont.",
       "searchFields": "Rechercher des champs…",
       "noFields": "Aucun champ.",
@@ -649,7 +660,8 @@
         "present": "Présent",
         "change": "Changement",
         "when": "Quand",
-        "what": "Ce qui a changé"
+        "what": "Ce qui a changé",
+        "description": "Description"
       },
       "change": {
         "added": "ajouté",
@@ -665,7 +677,13 @@
       "compare": "Comparer",
       "compareTitle": "Comparer deux schémas",
       "fieldCount_one": "{{count}} champ",
-      "fieldCount_other": "{{count}} champs"
+      "fieldCount_other": "{{count}} champs",
+      "fromDatabase": "(commentaire de la base)",
+      "editColumn": "Décrire la colonne {{name}}",
+      "databaseComment": "Commentaire de la base : {{comment}}",
+      "tagsOwners": "Seuls ses propriétaires (ou un administrateur) modifient les étiquettes.",
+      "scanned": "Colonnes vues par l’analyse de {{source}} le {{time}}.",
+      "describeHelp": "Écrivez ce que signifie une colonne : la recherche trouve le jeu de données grâce à elle. Tant que personne n’en écrit, le commentaire de la base s’affiche. Les analyses ne changent jamais ce que les gens ont écrit."
     },
     "quality": {
       "intro": "Les contrôles de ce jeu de données ont lieu chaque fois qu’une exécution l’écrit, avec ceux de l’étape qui l’écrit : exécutions de versions publiées comme exécutions de test d’une copie de travail. Un contrôle de gravité « erreur » qui échoue fait échouer cette exécution. Seules les exécutions de versions publiées comptent dans son historique de qualité et avertissent ses responsables des échecs. Vous pouvez aussi contrôler le jeu de données tel qu’il est maintenant, ou selon une planification.",
@@ -724,7 +742,12 @@
       "useSuggestion_other": "Utiliser {{count}} heures"
     },
     "noVersion": "pas encore de version",
-    "producedBy": "de {{flow}} · {{step}}"
+    "producedBy": "de {{flow}} · {{step}}",
+    "gone": {
+      "label": "Disparu",
+      "help": "La dernière analyse de sa source de données n’a plus trouvé cette table. Tout ce qui est écrit ici est conservé ; la marque disparaît quand la table revient.",
+      "since": "Disparu depuis {{time}}."
+    }
   },
   "lineage": {
     "title": "Lignage",
@@ -916,7 +939,64 @@
   },
   "searchPage": {
     "title": "Recherche",
-    "coming": "La recherche dans les métadonnées et le contenu des jeux de données arrive bientôt."
+    "intro": "Trouvez les jeux de données, leurs colonnes, les flux, les opérateurs, les règles de contrôle et les pages de documentation. Chaque mot saisi doit apparaître ; la fin du dernier mot peut manquer.",
+    "placeholder": "Rechercher noms, colonnes, descriptions, étiquettes, responsables…",
+    "tabs": {
+      "datasets": "Jeux de données",
+      "contents": "Contenu",
+      "other": "Autres"
+    },
+    "engine": {
+      "not_configured": "Recherche simple : aucun nœud de recherche n’est configuré, la recherche se fait dans la base de données. Les noms ne sont pas découpés en mots.",
+      "unavailable": "Recherche simple : le nœud de recherche ne répond pas pour le moment, la recherche se fait dans la base de données en attendant.",
+      "building": "Recherche simple : le nœud de recherche remplit encore son index. La recherche complète reprend seule une fois terminé."
+    },
+    "found_one": "{{count}} jeu de données pour « {{q}} »",
+    "found_other": "{{count}} jeux de données pour « {{q}} »",
+    "all_one": "{{count}} jeu de données",
+    "all_other": "{{count}} jeux de données",
+    "nothing": "Aucun résultat pour « {{q}} ».",
+    "nothingAtAll": "Rien ici pour l’instant.",
+    "clearFilters": "Effacer les filtres",
+    "tips": "Astuces : utilisez moins de mots, vérifiez l’orthographe ou essayez un nom de colonne. Une étiquette fonctionne avec ou sans #.",
+    "showMore": "Afficher plus ({{count}} restants)",
+    "types": {
+      "flow": "Flux",
+      "operator": "Opérateurs",
+      "check_rule": "Règles de contrôle",
+      "doc": "Pages de documentation"
+    },
+    "moreOther_one": "{{count}} de plus.",
+    "moreOther_other": "{{count}} de plus.",
+    "openList": "Ouvrir la liste",
+    "facets": {
+      "kind": "Type",
+      "source": "Source de données",
+      "tag": "Étiquette",
+      "owner": "Responsable",
+      "quality": "Qualité"
+    },
+    "noChecks": "aucun contrôle",
+    "fewer": "Afficher moins",
+    "more": "{{count}} de plus…",
+    "in": "dans {{source}}",
+    "matchedColumn": "colonne trouvée",
+    "owners": "Responsables : {{names}}",
+    "writtenBy": "Écrit par",
+    "readBy": "Lu par",
+    "notPublished": "non publié",
+    "draft": "brouillon",
+    "notRegistered": {
+      "title": "Dans les sources de données, pas encore enregistrés",
+      "help": "Tables et dossiers trouvés par une analyse qui ne sont pas des jeux de données. Ajoutez-en un pour le décrire, en être propriétaire ou contrôler sa qualité.",
+      "columns_one": "{{count}} colonne",
+      "columns_other": "{{count}} colonnes",
+      "rows_one": "{{n}} ligne (estimation)",
+      "rows_other": "{{n}} lignes (estimation)",
+      "files_one": "{{n}} fichier",
+      "files_other": "{{n}} fichiers",
+      "open": "Ouvrir dans sa source de données"
+    }
   },
   "quality": {
     "title": "Contrôles",
@@ -977,5 +1057,275 @@
       "freshness": "Fraîcheur"
     },
     "help": "Un contrôle de gravité erreur qui échoue fait échouer l’exécution qui a écrit les données ; un avertissement est seulement signalé. Modifiez les contrôles d’étape dans l’éditeur de flux (étape → Contrôles), ceux des jeux de données dans leur onglet Qualité, et la fraîcheur dans leur onglet Vue d’ensemble."
+  },
+  "scan": {
+    "notScanned": "Ce type de source de données n’a pas de tables à trouver : il n’est pas analysé.",
+    "intro": "Ce que la dernière analyse a trouvé ici, avec les colonnes ou les champs : tables et vues, collections (MongoDB et bases vectorielles), tables lakehouse (Delta, Iceberg), et étiquettes de nœuds et types de relations (bases de graphes). Ce que vous trouvez ici n’est pas encore un jeu de données. Ajoutez-le quand vous voulez le décrire, en être propriétaire ou contrôler sa qualité.",
+    "introFolders": "Ce que la dernière analyse a trouvé ici : dossiers avec leurs fichiers, et les colonnes de leurs fichiers CSV, JSON Lines ou Parquet. Un dossier trouvé ici n’est pas encore un jeu de données : ajoutez-le quand vous voulez le décrire, en être propriétaire ou contrôler sa qualité.",
+    "scanNow": "Analyser maintenant",
+    "scanning": "Analyse…",
+    "running": "analyse en cours",
+    "since": "depuis {{time}} ({{who}})",
+    "done": "analysé",
+    "failed": "analyse échouée",
+    "lastAt": "{{time}}, durée {{took}} ({{who}})",
+    "counts": "{{found}} trouvés, {{columns}} colonnes, {{added}} nouveaux, {{removed}} retirés",
+    "kindCount": {
+      "table_one": "{{count}} table",
+      "table_other": "{{count}} tables",
+      "view_one": "{{count}} vue",
+      "view_other": "{{count}} vues",
+      "collection_one": "{{count}} collection",
+      "collection_other": "{{count}} collections",
+      "folder_one": "{{count}} dossier",
+      "folder_other": "{{count}} dossiers",
+      "node_one": "{{count}} étiquette de nœud",
+      "node_other": "{{count}} étiquettes de nœuds",
+      "relationship_one": "{{count}} type de relation",
+      "relationship_other": "{{count}} types de relations"
+    },
+    "goneCount_one": "{{count}} jeu de données disparu",
+    "goneCount_other": "{{count}} jeux de données disparus",
+    "truncated": "l’analyse s’est arrêtée à sa limite : des tables peuvent manquer",
+    "warnings_one": "{{count}} problème",
+    "warnings_other": "{{count}} problèmes",
+    "next": "prochaine analyse {{time}}",
+    "scheduleOff": "pas d’analyse planifiée",
+    "neverShort": "pas encore analysé",
+    "never": "Pas encore analysé. Analysez maintenant, ou attendez l’analyse planifiée.",
+    "empty": "La dernière analyse n’a rien trouvé (ou les motifs excluent tout).",
+    "search": "Chercher noms, commentaires, colonnes…",
+    "commentCount_one": "{{count}} commentaire",
+    "commentCount_other": "{{count}} commentaires",
+    "isDataset": "jeu de données",
+    "notRegistered": "non enregistré",
+    "trigger": {
+      "manual": "Analyser maintenant",
+      "save": "après enregistrement",
+      "schedule": "planification",
+      "settings": "réglages"
+    },
+    "objects": {
+      "table": "table",
+      "view": "vue",
+      "collection": "collection",
+      "folder": "dossier",
+      "node": "étiquette de nœud",
+      "relationship": "type de relation"
+    },
+    "columns": {
+      "name": "Nom",
+      "folder": "Dossier",
+      "schema": "Schéma",
+      "columns": "Colonnes",
+      "rows": "Lignes (estimation)",
+      "files": "Fichiers",
+      "size": "Taille",
+      "dataset": "Jeu de données"
+    },
+    "settings": {
+      "title": "Réglages de l’analyse",
+      "schedule": "Planification",
+      "enabled": "Analyser selon une planification",
+      "include": "Seulement",
+      "exclude": "Exclure",
+      "everything": "tout",
+      "nothing": "rien",
+      "depth": "Niveaux de dossiers",
+      "change": "Modifier",
+      "help": "Une analyse lit les noms, colonnes, types, clés, commentaires et tailles estimées, jamais les lignes. Elle s’exécute à l’enregistrement de la source, selon la planification et avec « Analyser maintenant ». Les tables système sont toujours exclues.",
+      "helpFolders": "Une analyse liste dossiers et fichiers et lit les colonnes d’un fichier exemple par dossier (Parquet : son pied ; CSV et JSON Lines : les 64 premiers Ko). Elle s’arrête après 5 000 dossiers ou 15 minutes. Les dossiers d’exécution, les sauvegardes et les dossiers cachés sont toujours exclus.",
+      "includeHelp": "Un motif par ligne, par ex. public.* ou sales_*. Vide : tout. * correspond à n’importe quels caractères, ? à un seul.",
+      "excludeHelp": "Un motif par ligne, par ex. tmp_*. Les tables exclues disparaissent de cette liste et de la recherche.",
+      "depthHelp": "Combien de niveaux de dossiers deviennent des dossiers trouvés (1 à 5). Les dossiers plus profonds comptent dans leur parent.",
+      "removed_one": "{{count}} table trouvée est maintenant exclue.",
+      "removed_other": "{{count}} tables trouvées sont maintenant exclues.",
+      "platform": "Planification de la plateforme (Administration → Paramètres → Recherche) :",
+      "own": "Sa propre planification (au lieu de celle de la plateforme)"
+    },
+    "add": {
+      "title": "Ajouter comme jeu de données",
+      "button": "Ajouter comme jeu de données",
+      "describe": "Écrire une description",
+      "describeHelp": "Enregistrer en fait un jeu de données, dont vous êtes le premier propriétaire.",
+      "help": "L’ajouter (ou écrire la première description) en fait un jeu de données, dont vous êtes le premier propriétaire. Un flux qui le lit ou l’écrit en fait aussi un jeu de données.",
+      "notAllowed": "Seules les personnes autorisées à utiliser cette source de données peuvent l’ajouter."
+    },
+    "detail": {
+      "id": "ID du jeu de données une fois ajouté",
+      "schema": "schéma {{schema}}",
+      "comment": "Commentaire de la base",
+      "estimate": "estimation de la base",
+      "files_one": "{{count}} fichier dans {{folders}} dossiers",
+      "files_other": "{{count}} fichiers dans {{folders}} dossiers",
+      "partial": "(au moins : tous les dossiers n’ont pas été listés)",
+      "sample": "Exemple",
+      "sampleHelp": "colonnes lues dans ce fichier",
+      "sampledDocs_one": "champs déduits de {{count}} document",
+      "sampledDocs_other": "champs déduits de {{count}} documents",
+      "scanned": "Analysé",
+      "firstSeen": "trouvé pour la première fois {{time}}",
+      "columnsTitle_one": "{{count}} colonne",
+      "columnsTitle_other": "{{count}} colonnes",
+      "noColumns": "Aucune colonne connue.",
+      "pk": "clé",
+      "unique": "unique",
+      "notNull": "non nul",
+      "fk": "→ {{target}}",
+      "indexes": "Index",
+      "keyKind": {
+        "partition": "clé de partition",
+        "clustering": "clé de clustering",
+        "sort": "clé de tri"
+      },
+      "partition": "colonne de partition",
+      "vector": "vecteur",
+      "indexed": "indexé",
+      "static": "statique"
+    }
+  },
+  "content": {
+    "title": "Contenu cherchable",
+    "on": "activé",
+    "offLabel": "désactivé",
+    "intro": "Rendez les lignes et les textes de ce jeu de données cherchables, ici et sur la page Recherche (onglet Contenus). IDCP tient l’index à jour : après qu’un flux écrit le jeu de données, et avec une recherche des changements externes toutes les heures.",
+    "turnOn": "Activer…",
+    "turnOff": "Désactiver",
+    "change": "Colonnes et langue…",
+    "reindex": "Indexer de nouveau",
+    "notConfigured": "La recherche de contenu n’est pas disponible : aucun serveur de recherche n’est configuré (Administration → Paramètres → Recherche).",
+    "askOwner": "Ses propriétaires (ou un administrateur) peuvent l’activer.",
+    "notAllowed": "Vous ne pouvez pas chercher dans le contenu de ce jeu de données : seules les personnes qui peuvent utiliser sa source de données le peuvent.",
+    "off": {
+      "title": "Désactiver la recherche de contenu",
+      "message": "Désactiver la recherche de contenu pour {{name}} ? Son index de recherche est supprimé.",
+      "confirm": "Désactiver"
+    },
+    "index": {
+      "title": "Index de recherche",
+      "state": "État",
+      "last": "Dernière indexation",
+      "never": "pas encore",
+      "docs": "Documents",
+      "limit": "au plus {{size}}",
+      "skipped_one": "{{count}} fichier ignoré",
+      "skipped_other": "{{count}} fichiers ignorés",
+      "language": "Langue",
+      "languageAuto": "détectée par ligne ou par passage",
+      "languageSet": "fixée à {{lang}}",
+      "columns": "Colonnes",
+      "columnsAuto": "choisies automatiquement",
+      "current": "Tenu à jour",
+      "changesOnly": "seulement les lignes modifiées (par {{column}})",
+      "everything": "tout de nouveau à chaque fois (pas de colonne « mis à jour le »)",
+      "latestVersion": "la dernière version",
+      "files": "les fichiers modifiés sont indexés de nouveau",
+      "runs": "Indexations"
+    },
+    "states": {
+      "ready": "prêt",
+      "building": "en cours d’indexation",
+      "indexing": "indexation",
+      "queued": "en attente",
+      "failed": "échec"
+    },
+    "jobs": {
+      "queued": "en attente",
+      "starting": "démarrage",
+      "running": "en cours",
+      "finishing": "fin",
+      "done": "terminé",
+      "failed": "échec",
+      "cancelled": "annulé",
+      "stats": "{{docs}} documents ({{rows}} lignes, {{passages}} passages)"
+    },
+    "reasons": {
+      "enabled": "activé",
+      "settings": "paramètres modifiés",
+      "run": "après une exécution",
+      "check": "changement externe",
+      "manual": "à la main",
+      "server": "nouveau serveur de recherche"
+    },
+    "modes": {
+      "full": "tout",
+      "changes": "changements seulement",
+      "auto": "changements si possible"
+    },
+    "setup": {
+      "titleOn": "Rendre {{name}} cherchable",
+      "titleChange": "Recherche de contenu de {{name}}",
+      "estimating": "Examen des données…",
+      "rows": "Lignes",
+      "files": "Fichiers",
+      "filesLine": "{{count}} fichiers, {{size}} ({{table}} tables, {{text}} textes, {{pdf}} PDF, {{other}} autres : les autres fichiers sont ignorés)",
+      "size": "Index",
+      "sizeLine": "environ {{docs}} documents, {{size}}",
+      "overLimit": "Plus grand que la limite de {{size}} : l’indexation s’arrêterait là. Choisissez moins de colonnes, ou demandez à un administrateur.",
+      "time": "Première indexation",
+      "timeLine": "environ {{minutes}} min",
+      "estimateHelp": "Une estimation à partir d’un échantillon. L’indexation tourne en arrière-plan, sur Ray, avec peu de CPU.",
+      "columns": "Colonnes",
+      "columnsHelp": "Les colonnes de texte deviennent cherchables ; les nombres et les dates se filtrent par intervalle. Les colonnes étiquetées données personnelles et celles nommées comme des mots de passe ou des clés sont exclues, sauf si vous les choisissez.",
+      "column": "Colonne",
+      "type": "Type",
+      "long": "texte long : découpé en passages",
+      "personal": "données personnelles",
+      "secret": "ressemble à un secret",
+      "automatic": "Revenir au choix automatique",
+      "language": "Langue",
+      "languageHelp": "Automatique : détectée pour chaque ligne ou passage. Choisissez-en une si tous les textes sont dans la même langue.",
+      "auto": "automatique",
+      "updated": "Colonne « mis à jour le »",
+      "noUpdated": "aucune : tout indexer à chaque fois",
+      "updatedHelp": "Avec elle (et une clé), seules les lignes modifiées sont indexées de nouveau.",
+      "confirmOn": "Activer",
+      "confirmChange": "Enregistrer et indexer de nouveau"
+    },
+    "search": {
+      "title": "Chercher dans ce jeu de données",
+      "placeholder": "Mots à trouver…",
+      "column": "Colonne",
+      "anyColumn": "toutes",
+      "from": "de",
+      "to": "à",
+      "found_one": "{{count}} résultat",
+      "found_other": "{{count}} résultats",
+      "more": "Afficher plus ({{count}})",
+      "building": "Indexation en cours : la recherche marche quand la première indexation est finie.",
+      "notConfigured": "La recherche de contenu n’est pas disponible : aucun serveur de recherche n’est configuré.",
+      "unavailable": "La recherche de contenu n’est pas disponible : le serveur de recherche ne répond pas. Réessayez plus tard."
+    },
+    "hit": {
+      "row": "ligne",
+      "passage": "passage",
+      "inColumn": "{{column}}, partie {{part}}",
+      "page": "page {{page}}",
+      "openRow": "Ouvrir la ligne"
+    },
+    "row": {
+      "title": "Une ligne de {{name}}",
+      "cut": "(premiers caractères seulement)"
+    },
+    "types": {
+      "text": "texte",
+      "integer": "nombre entier",
+      "number": "nombre",
+      "date": "date",
+      "boolean": "oui/non",
+      "other": "non cherchable"
+    },
+    "contents": {
+      "in": "Chercher dans",
+      "all": "Tous ({{count}})",
+      "none": "Aucun jeu de données que vous pouvez chercher n’a encore de contenu cherchable.",
+      "howTo": "Les propriétaires l’activent dans l’onglet Recherche d’un jeu de données.",
+      "leftOut": "Exclus : {{names}}.",
+      "why": {
+        "no_column": "pas cette colonne",
+        "building": "en cours d’indexation",
+        "not_allowed": "non autorisé"
+      }
+    }
   }
 }

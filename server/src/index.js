@@ -8,6 +8,8 @@ import { installSeedDocs } from './routes/docs.js';
 import { usernameFrom } from './routes/auth.js';
 import { installSeedOperators } from './services/registry.js';
 import { startScheduler, stopScheduler } from './services/scheduler.js';
+import { startSearchIndexer, stopSearchIndexer } from './services/searchIndex.js';
+import { settings } from './services/settings.js';
 
 try {
   await connectDB(config.mongoUri);
@@ -65,7 +67,20 @@ try {
   console.error(`[catalog] could not add the exported datasets: ${err.message}`);
 }
 
+// content search: the hidden system flow that indexes searchable datasets (a new version when its code changed)
+try {
+  const { ensureFlow } = await import('./services/contentIndex.js');
+  await ensureFlow();
+} catch (e) {
+  console.error(`[content] could not set up the indexing flow: ${e.message}`);
+}
+// the search node in effect (Admin → Settings → Search over IDFP_SEARCH_URL): read before the indexer starts
+await import('./services/searchNode.js');
+await settings().catch(() => {});
+
 startScheduler();
+// the search node (Admin → Settings → Search): keep the metadata index current (the outbox; a comparison every few minutes)
+startSearchIndexer();
 // on shutdown, hand the scheduler over at once (another instance takes the lease without waiting for it to run out)
-for (const sig of ['SIGTERM', 'SIGINT']) process.once(sig, async () => { await stopScheduler(); process.exit(0); });
+for (const sig of ['SIGTERM', 'SIGINT']) process.once(sig, async () => { stopSearchIndexer(); await stopScheduler(); process.exit(0); });
 createApp().listen(config.port, () => console.log(`[api] listening on http://localhost:${config.port}`));

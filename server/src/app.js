@@ -17,6 +17,8 @@ import transferRoutes from './routes/transfer.js';
 import adminRoutes from './routes/admin.js';
 import catalogRoutes from './routes/catalog.js';
 import checkRuleRoutes from './routes/checkRules.js';
+import scanRoutes from './routes/scan.js';
+import contentRoutes from './routes/content.js';
 
 export function createApp() {
   const app = express();
@@ -36,7 +38,7 @@ export function createApp() {
 
   // Login is public; everything else requires a user session
   app.use('/api/v1', publicAuth, publicFiles);
-  app.use('/api/v1', requireUser, authRoutes, platformRoutes, operatorRoutes, flowRoutes, runRoutes, docRoutes, searchRoutes, transferRoutes, adminRoutes, catalogRoutes, checkRuleRoutes);
+  app.use('/api/v1', requireUser, authRoutes, platformRoutes, operatorRoutes, flowRoutes, runRoutes, docRoutes, searchRoutes, transferRoutes, adminRoutes, catalogRoutes, checkRuleRoutes, scanRoutes, contentRoutes);
 
   app.use(notFoundRoute);
   app.use(errorHandler);

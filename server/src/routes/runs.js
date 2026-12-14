@@ -40,7 +40,9 @@ const RUN_SORTS = { _id: '_id', flow: 'flow_name', status: 'status', trigger: 't
  * status, flow and trigger and sorted by `sort` (see RUN_SORTS) and `dir` (1 | -1). Without `page`: a plain list (limit).
  */
 r.get('/runs', async (req, res) => {
-  const q = {};
+  // the hidden system flows' runs (content search indexing) only when asked for (?system=1, or by their flow);
+  // a dataset's Search tab lists its own indexing runs
+  const q = req.query.system === '1' || req.query.flow_id || req.query.flow ? {} : { system: { $ne: true } };
   if (req.query.flow_id) q.flow_id = String(req.query.flow_id);
   if (req.query.status) q.status = String(req.query.status);
   if (req.query.page === undefined) {
@@ -61,7 +63,7 @@ r.get('/runs', async (req, res) => {
   const [total, rows, ...facets] = await Promise.all([
     Run.countDocuments(q),
     Run.find(q).select('-lock').sort({ [field]: dir, _id: dir }).skip(page * size).limit(size).lean(),
-    ...['status', 'flow_name', 'trigger'].map((f) => Run.aggregate([{ $group: { _id: `$${f}`, n: { $sum: 1 } } }])),
+    ...['status', 'flow_name', 'trigger'].map((f) => Run.aggregate([...(q.system ? [{ $match: { system: { $ne: true } } }] : []), { $group: { _id: `$${f}`, n: { $sum: 1 } } }])),
   ]);
   for (const run of rows) if (ACTIVE.includes(run.status) || !run.summary) run.summary = await summary(run._id);
   const asMap = (list) => Object.fromEntries(list.filter((x) => x._id != null && x._id !== '').map((x) => [x._id, x.n]));

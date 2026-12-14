@@ -140,6 +140,54 @@ messages away from their readers.
 
 Use Explore to find the right `target` before you write a flow: the name exactly as the system spells it.
 
+## Tables: what a scan finds
+
+The **Tables** icon on a row (or the **Tables** tab in the explorer) shows what the last **scan** of the data source
+found, with their columns, database comments and estimated size:
+
+- tables and views in a database, and lakehouse tables (Delta, Iceberg);
+- collections in MongoDB and in vector databases;
+- node labels and relationship types in a graph database (Neo4j);
+- folders in a file data source.
+
+Click one to see its columns, keys and indexes. Small labels next to a column say what it is besides its type: **key**,
+**partition key**, **clustering key** or **sort key** (the key of the table), **partition column** (lakehouse tables
+are split by it), **vector**, **unique**, **indexed** and **static**. A found table is not a dataset yet: **Add as
+dataset** makes it one (see *Found tables* in [Datasets](/docs/datasets)).
+
+**What a scan reads.** Only the structure: names, columns, types, keys, comments and the size the database estimates.
+For MongoDB it guesses the fields from a sample of 100 documents. For files it lists the folders and reads the columns
+of one sample file per folder (Parquet: its footer; CSV and JSON Lines: the first 64 KB). It never reads the rows, and
+it never saves passwords or keys. A scan stops after 5,000 tables or 15 minutes (admins can change both in
+**Admin → Settings → Search → Scans for tables**); the page then says some may be missing.
+
+**What a scan leaves out.** System tables and schemas (`pg_catalog`, `information_schema`, `system.*` collections…) are
+always left out, and so are hidden folders. Connectors without tables (APIs, queues) are not scanned.
+
+**When it runs.**
+
+- right after the data source is added or saved;
+- on a schedule: one schedule for all data sources and storage backends, set by admins in **Admin → Settings →
+  Search → Scans for tables** (every night at 03:00 by default). A data source can have its own schedule instead (see
+  **Scan settings** below);
+- when someone presses **Scan now** (engineers and admins allowed to use the data source).
+
+The scan runs in the background: the tab shows *scanning…*, then when it finished, how long it took, what it found and
+any problems. It also shows when the next scheduled scan is. If the scan failed, the error shows there.
+
+**Scan settings** (open it above the list; everyone sees them, admins change them with **Change**):
+
+| Setting | Means |
+|---|---|
+| **Scan on a schedule** | turn scheduled scans of this data source off |
+| **Its own schedule** | off (the usual): the platform schedule from **Admin → Settings → Search**, shown next to it. On: this data source's own schedule (a cron line, like the other schedules) |
+| **Only these** | patterns of what to scan, one per line, for example `public.*` or `sales_*`. Empty: everything |
+| **Leave out** | patterns of what not to scan, for example `tmp_*`. What is left out disappears from the Tables tab and from search at once |
+| **Folder levels** | file data sources: how many folder levels become found folders (1 to 5, default 2). Deeper folders count in their parent |
+
+In patterns, `*` matches any characters and `?` one character. A pattern matches the table name or `schema.table`
+(a graph relationship: its name, for example `PLACED`).
+
 ## Uploading files into a file data source
 
 Engineers and admins can put files from their computer into data sources that can receive files: S3, Google Cloud
@@ -179,6 +227,9 @@ Prefer an account with only the rights the flows need (for example a read-only u
 |---|---|
 | see the list, **Test**, **Explore**, preview, download files, **Used by** | everyone |
 | upload files | engineers and admins |
+| see the **Tables** a scan found | everyone |
+| **Scan now**, **Add as dataset** | engineers and admins, if they may use it in a run |
+| change the **scan settings** | admins |
 | add, edit, delete, **Show** secrets | admins |
 | use it in a run | everyone who runs flows, or only admins (**Who may use it in flows**, Options) |
 

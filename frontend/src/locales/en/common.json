@@ -98,7 +98,8 @@
   },
   "badge": {
     "official": "official",
-    "custom": "custom"
+    "custom": "custom",
+    "gone": "gone"
   },
   "roles": {
     "viewer": "viewer",
@@ -157,9 +158,12 @@
     "all": "All notifications →"
   },
   "search": {
-    "placeholder": "Search flows, operators, docs…  ( / )",
+    "placeholder": "Search datasets, flows, docs…  ( / )",
     "label": "Search everything",
-    "nothingFound": "Nothing found for “{{q}}”."
+    "nothingFound": "Nothing found for “{{q}}”.",
+    "columns": "column {{names}}",
+    "seeAll": "See all results",
+    "foundTables": "In data sources, not registered yet"
   },
   "coEditors": {
     "label": "Co-editors",

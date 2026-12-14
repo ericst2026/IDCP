@@ -7,6 +7,7 @@
 #   ray-head     Ray head: scheduler, dashboard, Jobs API (drivers run here)            localhost:8266
 #   ray-worker   Ray workers (scale with: docker compose up -d --scale ray-worker=3)
 #   api          IDCP control plane (Node.js: Express + Mongoose, scheduler)            localhost:8080
+#   search       search node (Elasticsearch + ICU): the metadata index behind Search     localhost:9201
 #   seed         one-shot: storage backends, demo data, example package and flows
 #
 # Ports avoid the ones UDPT (27018, 9000-9001, 9100-9101) and other local projects use.
@@ -96,6 +97,8 @@ services:
       IDFP_JWT_SECRET: ${IDFP_JWT_SECRET:-dev-only-jwt-secret-change-me-in-production}
       IDFP_WORKER_TOKEN: ${IDFP_WORKER_TOKEN:-dev-worker-token}
       IDFP_CORS_ORIGINS: http://localhost:5280,http://127.0.0.1:5280
+      # the search node (Search page, top-bar box); empty: search runs on MongoDB only
+      IDFP_SEARCH_URL: ${IDFP_SEARCH_URL-http://search:9200}
     ports: ["8080:8000"]
     volumes:
       - ./server/src:/app/server/src
@@ -107,6 +110,28 @@ services:
       minio-cold: { condition: service_started }
       minio-warm: { condition: service_started }
       ray-head: { condition: service_started }
+
+  # The search node: a copy of the metadata that can be rebuilt from MongoDB at any time (no backup needed). If it is
+  # stopped, search falls back to MongoDB. Memory: IDFP_SEARCH_HEAP (Java heap; the container needs about twice that);
+  # 1g is enough to try IDCP, use 2g to 4g in production.
+  search:
+    build: { context: ./docker, dockerfile: search.Dockerfile }
+    image: idcp-search:dev
+    container_name: idcp-search
+    restart: unless-stopped
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"   # only the API reaches it (internal network; the port below is bound to this machine)
+      xpack.ml.enabled: "false"
+      ES_JAVA_OPTS: "-Xms${IDFP_SEARCH_HEAP:-1g} -Xmx${IDFP_SEARCH_HEAP:-1g}"
+    ports: ["127.0.0.1:9201:9200"]
+    volumes: [search-data:/usr/share/elasticsearch/data]
+    ulimits: { nofile: { soft: 65536, hard: 65536 } }
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s' >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
 
   seed:
     image: idcp-api:dev
@@ -381,3 +406,4 @@ volumes:
   mongo-data: { name: idfp_mongo-data }
   minio-cold-data: { name: idfp_minio-cold-data }
   minio-warm-data: { name: idfp_minio-warm-data }
+  search-data: { name: idfp_search }

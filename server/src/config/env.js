@@ -43,6 +43,25 @@ export const config = {
   runtimeDir: process.env.IDFP_RUNTIME_DIR || path.join(root, 'runtime'),
   examplesDir: process.env.IDFP_EXAMPLES_DIR || path.join(root, 'examples'),
   maxPackageMb: num(process.env.IDFP_MAX_PACKAGE_MB, 15),
+
+  // Search (plans/metadata-and-search.md): the search node (Elasticsearch with the ICU plugin), e.g. http://search:9200.
+  // Empty: search runs on MongoDB only. The metadata index is an alias (IDFP_SEARCH_INDEX) over one real index, so
+  // Rebuild index can fill a new one and switch to it.
+  searchUrl: (process.env.IDFP_SEARCH_URL || '').replace(/\/+$/, ''),
+  searchIndex: process.env.IDFP_SEARCH_INDEX || 'idfp-meta',
+  searchTimeoutMs: num(process.env.IDFP_SEARCH_TIMEOUT_MS, 5000),
+  // the safety net: compare the whole index with MongoDB this often (minutes) and fix what differs
+  searchReconcileMinutes: num(process.env.IDFP_SEARCH_RECONCILE_MINUTES, 10),
+  // content search (one index per searchable dataset, services/contentIndex.js): the indexes' name prefix; the search
+  // node as the Ray workers reach it (default: as the API does); the check for changes made outside IDCP every this
+  // many minutes (empty: Admin → Settings → Search, 60 by default)
+  contentIndexPrefix: process.env.IDFP_CONTENT_INDEX_PREFIX || 'idfp-content',
+  searchUrlForWorkers: (process.env.IDFP_SEARCH_URL_FOR_WORKERS || '').replace(/\/+$/, ''),
+  contentCheckMinutes: num(process.env.IDFP_CONTENT_CHECK_MINUTES, 0),
+  // scans for tables (services/scan.js): the longest scan (seconds) and scans at the same time
+  scanMaxSeconds: num(process.env.IDFP_SCAN_MAX_SECONDS, 900),
+  scanConcurrent: num(process.env.IDFP_SCAN_CONCURRENT, 2),
+  // The search settings above are only the first values: Admin → Settings → Search changes them (services/searchNode.js)
 };
 
 if (process.env.NODE_ENV === 'production' && config.jwtSecret.startsWith('dev-only')) {

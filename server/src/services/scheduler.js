@@ -5,6 +5,8 @@
  *   - cron schedules: flows with an enabled cron start runs when due
  *   - asset sensors: flows that watch a data asset start a run when a new version appears
  *   - scheduled checks: datasets whose checks run on a cron schedule (Quality tab)
+ *   - scans: data sources and storage backends are scanned for tables on their schedule (nightly by default)
+ *   - content search: indexing jobs finished and started (a few at a time), the hourly check for outside changes
  */
 import parser from 'cron-parser';
 import { config } from '../config/env.js';
@@ -17,6 +19,8 @@ import { maintenanceTick } from './maintenance.js';
 import { scheduleTimezone, settings } from './settings.js';
 import { holdLease, releaseLease } from './leader.js';
 import { datasetCheckTick } from './catalog.js';
+import { scanTick } from './scan.js';
+import { contentTick } from './contentIndex.js';
 
 async function trigger(flow, kind) {
   try {
@@ -95,6 +99,8 @@ export async function tick() {
   }
 
   try { await datasetCheckTick(); } catch (e) { console.warn('[scheduler] dataset checks:', e.message); }
+  try { await scanTick(); } catch (e) { console.warn('[scheduler] scans:', e.message); }
+  await contentTick(); // never throws
 }
 
 let timer = null;

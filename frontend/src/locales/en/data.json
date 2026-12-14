@@ -355,6 +355,9 @@
         "topFiles": "(files at the top)",
         "size": "Size",
         "share": "Share"
+      },
+      "tables": {
+        "title": "Found folders"
       }
     },
     "upload": {
@@ -421,7 +424,9 @@
       "edit": "Edit",
       "editTip": "Edit the connection settings",
       "delete": "Delete",
-      "deleteTip": "Delete this data source (refused while a flow uses it)"
+      "deleteTip": "Delete this data source (refused while a flow uses it)",
+      "tables": "Tables",
+      "tablesTip": "What the last scan found: tables and columns"
     },
     "filters": {
       "category": "Category",
@@ -525,7 +530,11 @@
         "truncated_one": "First {{shown}} of {{count}} file.",
         "truncated_other": "First {{shown}} of {{count}} files."
       },
-      "useInFlow": "Use it in a flow"
+      "useInFlow": "Use it in a flow",
+      "tabs": {
+        "explore": "Explore",
+        "tables": "Tables"
+      }
     },
     "rows": {
       "empty": "No rows.",
@@ -628,17 +637,19 @@
       "latestVersion": "Latest version",
       "latestDetail": "{{count}} items, {{time}}",
       "allVersions": "All versions",
-      "ownersHelpExported": "The people responsible for this data: they get its schema-change and failed-check notifications. They start as the owner of the flow that exports it; its owners, that flow’s owner and co-editors, and admins change its owners, tags and checks."
+      "ownersHelpExported": "The people responsible for this data: they get its schema-change and failed-check notifications. They start as the owner of the flow that exports it; its owners, that flow’s owner and co-editors, and admins change its owners, tags and checks.",
+      "fromDatabase": "From the database comment: write a description to replace it here."
     },
     "tabs": {
       "overview": "Overview",
       "schema": "Schema",
       "quality": "Quality",
       "versions": "Versions",
-      "usedBy": "Used by"
+      "usedBy": "Used by",
+      "search": "Search"
     },
     "schema": {
-      "none": "No schema yet: it is recorded after a published run reads or writes this table or exported dataset (only data in rows: tables, JSON, JSON Lines, CSV, Parquet).",
+      "none": "No schema yet: it is recorded after a published run reads or writes this table or exported dataset (only data in rows: tables, JSON, JSON Lines, CSV, Parquet), or after a scan of its data source.",
       "intro": "Fields found in a sample of {{rows}} rows, last seen {{time}}. Empty: share of rows where the field is empty; present: share of rows that have it.",
       "searchFields": "Search fields…",
       "noFields": "No fields.",
@@ -649,7 +660,8 @@
         "present": "Present",
         "change": "Change",
         "when": "When",
-        "what": "What changed"
+        "what": "What changed",
+        "description": "Description"
       },
       "change": {
         "added": "added",
@@ -665,7 +677,13 @@
       "compare": "Compare",
       "compareTitle": "Compare two schemas",
       "fieldCount_one": "{{count}} field",
-      "fieldCount_other": "{{count}} fields"
+      "fieldCount_other": "{{count}} fields",
+      "fromDatabase": "(database comment)",
+      "editColumn": "Describe column {{name}}",
+      "databaseComment": "Database comment: {{comment}}",
+      "tagsOwners": "Only its owners (or an admin) change the tags.",
+      "scanned": "Columns as the scan of {{source}} saw them on {{time}}.",
+      "describeHelp": "Write what a column means: search finds the dataset by it. Until someone writes one, the database comment shows. Scans never change what people wrote."
     },
     "quality": {
       "intro": "Quality checks of this dataset run whenever a run writes it, together with the checks of the step that writes it: runs of published versions and test runs of a working copy alike. A failed check of severity \"error\" fails that run. Only runs of published versions count in its quality history and notify its owners of failures. You can also check the dataset as it is now, or on a schedule.",
@@ -724,7 +742,12 @@
       "useSuggestion_other": "Use {{count}} hours"
     },
     "noVersion": "no version yet",
-    "producedBy": "from {{flow}} · {{step}}"
+    "producedBy": "from {{flow}} · {{step}}",
+    "gone": {
+      "label": "Gone",
+      "help": "The last scan of its data source did not find this table any more. Everything written here is kept; the mark goes when the table is back.",
+      "since": "Gone since {{time}}."
+    }
   },
   "lineage": {
     "title": "Lineage",
@@ -916,7 +939,64 @@
   },
   "searchPage": {
     "title": "Search",
-    "coming": "Search over dataset metadata and contents is coming."
+    "intro": "Find datasets, their columns, flows, operators, check rules and docs pages. Every word you type must appear; the end of the last word may be missing.",
+    "placeholder": "Search names, columns, descriptions, tags, owners…",
+    "tabs": {
+      "datasets": "Datasets",
+      "contents": "Contents",
+      "other": "Other"
+    },
+    "engine": {
+      "not_configured": "Simple search: no search node is set up, so search runs on the database. Names are not split into words.",
+      "unavailable": "Simple search: the search node does not answer right now, so search runs on the database for a while.",
+      "building": "Simple search: the search node is still filling its index. Full search starts by itself when it is done."
+    },
+    "found_one": "{{count}} dataset for “{{q}}”",
+    "found_other": "{{count}} datasets for “{{q}}”",
+    "all_one": "{{count}} dataset",
+    "all_other": "{{count}} datasets",
+    "nothing": "Nothing found for “{{q}}”.",
+    "nothingAtAll": "Nothing here yet.",
+    "clearFilters": "Clear filters",
+    "tips": "Tips: use fewer words, check the spelling, or try a column name. A tag works with or without #.",
+    "showMore": "Show more ({{count}} left)",
+    "types": {
+      "flow": "Flows",
+      "operator": "Operators",
+      "check_rule": "Check rules",
+      "doc": "Docs pages"
+    },
+    "moreOther_one": "{{count}} more.",
+    "moreOther_other": "{{count}} more.",
+    "openList": "Open the list",
+    "facets": {
+      "kind": "Kind",
+      "source": "Data source",
+      "tag": "Tag",
+      "owner": "Owner",
+      "quality": "Quality"
+    },
+    "noChecks": "no checks",
+    "fewer": "Show fewer",
+    "more": "{{count}} more…",
+    "in": "in {{source}}",
+    "matchedColumn": "matched column",
+    "owners": "Owners: {{names}}",
+    "writtenBy": "Written by",
+    "readBy": "Read by",
+    "notPublished": "not published",
+    "draft": "draft",
+    "notRegistered": {
+      "title": "In data sources, not registered yet",
+      "help": "Tables and folders a scan found that are not datasets. Add one to describe it, own it or check its quality.",
+      "columns_one": "{{count}} column",
+      "columns_other": "{{count}} columns",
+      "rows_one": "{{n}} row (estimate)",
+      "rows_other": "{{n}} rows (estimate)",
+      "files_one": "{{n}} file",
+      "files_other": "{{n}} files",
+      "open": "Open in its data source"
+    }
   },
   "quality": {
     "title": "Checks",
@@ -977,5 +1057,275 @@
       "freshness": "Freshness"
     },
     "help": "A failed check of severity error fails the run that wrote the data; a warning is only reported. Change step checks in the flow editor (step → Checks), dataset checks on the dataset’s Quality tab, and freshness on its Overview tab."
+  },
+  "scan": {
+    "notScanned": "This kind of data source has no tables to find: it is not scanned.",
+    "intro": "What the last scan found here, with their columns or fields: tables and views, collections (MongoDB and vector databases), lakehouse tables (Delta, Iceberg), and node labels and relationship types (graph databases). What you find here is not a dataset yet. Add it when you want to describe it, own it or check its quality.",
+    "introFolders": "What the last scan found here: folders with their files, and the columns of their CSV, JSON Lines or Parquet files. A folder found here is not a dataset yet: add it when you want to describe it, own it or check its quality.",
+    "scanNow": "Scan now",
+    "scanning": "Scanning…",
+    "running": "scanning",
+    "since": "since {{time}} ({{who}})",
+    "done": "scanned",
+    "failed": "scan failed",
+    "lastAt": "{{time}}, took {{took}} ({{who}})",
+    "counts": "{{found}} found, {{columns}} columns, {{added}} new, {{removed}} removed",
+    "kindCount": {
+      "table_one": "{{count}} table",
+      "table_other": "{{count}} tables",
+      "view_one": "{{count}} view",
+      "view_other": "{{count}} views",
+      "collection_one": "{{count}} collection",
+      "collection_other": "{{count}} collections",
+      "folder_one": "{{count}} folder",
+      "folder_other": "{{count}} folders",
+      "node_one": "{{count}} node label",
+      "node_other": "{{count}} node labels",
+      "relationship_one": "{{count}} relationship type",
+      "relationship_other": "{{count}} relationship types"
+    },
+    "goneCount_one": "{{count}} dataset gone",
+    "goneCount_other": "{{count}} datasets gone",
+    "truncated": "the scan stopped at its limit: some tables may be missing",
+    "warnings_one": "{{count}} problem",
+    "warnings_other": "{{count}} problems",
+    "next": "next scan {{time}}",
+    "scheduleOff": "no scheduled scans",
+    "neverShort": "not scanned yet",
+    "never": "Not scanned yet. Scan now, or wait for the scheduled scan.",
+    "empty": "The last scan found nothing (or the patterns leave everything out).",
+    "search": "Search names, comments, columns…",
+    "commentCount_one": "{{count}} comment",
+    "commentCount_other": "{{count}} comments",
+    "isDataset": "dataset",
+    "notRegistered": "not registered",
+    "trigger": {
+      "manual": "Scan now",
+      "save": "after saving",
+      "schedule": "schedule",
+      "settings": "settings"
+    },
+    "objects": {
+      "table": "table",
+      "view": "view",
+      "collection": "collection",
+      "folder": "folder",
+      "node": "node label",
+      "relationship": "relationship type"
+    },
+    "columns": {
+      "name": "Name",
+      "folder": "Folder",
+      "schema": "Schema",
+      "columns": "Columns",
+      "rows": "Rows (estimate)",
+      "files": "Files",
+      "size": "Size",
+      "dataset": "Dataset"
+    },
+    "settings": {
+      "title": "Scan settings",
+      "schedule": "Schedule",
+      "enabled": "Scan on a schedule",
+      "include": "Only these",
+      "exclude": "Leave out",
+      "everything": "everything",
+      "nothing": "nothing",
+      "depth": "Folder levels",
+      "change": "Change",
+      "help": "A scan reads names, columns, types, keys, comments and estimated sizes, never the rows. It runs when the data source is saved, on the schedule and with Scan now. System tables are always left out.",
+      "helpFolders": "A scan lists folders and files and reads the columns of one sample file per folder (Parquet: its footer; CSV and JSON Lines: the first 64 KB). It stops after 5,000 folders or 15 minutes. Run folders, backups and hidden folders are always left out.",
+      "includeHelp": "One pattern per line, e.g. public.* or sales_*. Empty: everything. * matches any characters, ? one.",
+      "excludeHelp": "One pattern per line, e.g. tmp_*. Tables left out disappear from this list and from search.",
+      "depthHelp": "How many folder levels become found folders (1 to 5). Deeper folders count in their parent.",
+      "removed_one": "{{count}} found table is now left out.",
+      "removed_other": "{{count}} found tables are now left out.",
+      "platform": "Platform schedule (Admin → Settings → Search):",
+      "own": "Its own schedule (instead of the platform's)"
+    },
+    "add": {
+      "title": "Add as dataset",
+      "button": "Add as dataset",
+      "describe": "Write a description",
+      "describeHelp": "Saving makes it a dataset, with you as its first owner.",
+      "help": "Adding it (or writing the first description) makes it a dataset, with you as its first owner. A flow that reads or writes it makes it a dataset too.",
+      "notAllowed": "Only people allowed to use this data source can add it."
+    },
+    "detail": {
+      "id": "Dataset ID when added",
+      "schema": "schema {{schema}}",
+      "comment": "Database comment",
+      "estimate": "estimate from the database",
+      "files_one": "{{count}} file in {{folders}} folders",
+      "files_other": "{{count}} files in {{folders}} folders",
+      "partial": "(at least: not every folder was listed)",
+      "sample": "Sample",
+      "sampleHelp": "columns read from this file",
+      "sampledDocs_one": "fields guessed from {{count}} document",
+      "sampledDocs_other": "fields guessed from {{count}} documents",
+      "scanned": "Scanned",
+      "firstSeen": "first found {{time}}",
+      "columnsTitle_one": "{{count}} column",
+      "columnsTitle_other": "{{count}} columns",
+      "noColumns": "No columns known.",
+      "pk": "key",
+      "unique": "unique",
+      "notNull": "not null",
+      "fk": "→ {{target}}",
+      "indexes": "Indexes",
+      "keyKind": {
+        "partition": "partition key",
+        "clustering": "clustering key",
+        "sort": "sort key"
+      },
+      "partition": "partition column",
+      "vector": "vector",
+      "indexed": "indexed",
+      "static": "static"
+    }
+  },
+  "content": {
+    "title": "Searchable content",
+    "on": "on",
+    "offLabel": "off",
+    "intro": "Make the rows and texts of this dataset searchable, here and on the Search page (Contents tab). IDCP keeps the index current: after a flow writes the dataset, and with a check for outside changes every hour.",
+    "turnOn": "Turn on…",
+    "turnOff": "Turn off",
+    "change": "Columns & language…",
+    "reindex": "Index again",
+    "notConfigured": "Content search is unavailable: no search server is set up (Admin → Settings → Search).",
+    "askOwner": "Its owners (or an admin) can turn it on.",
+    "notAllowed": "You may not search the content of this dataset: only people who may use its data source can.",
+    "off": {
+      "title": "Turn off content search",
+      "message": "Turn off content search for {{name}}? Its search index is deleted.",
+      "confirm": "Turn off"
+    },
+    "index": {
+      "title": "Search index",
+      "state": "State",
+      "last": "Last indexed",
+      "never": "not yet",
+      "docs": "Documents",
+      "limit": "at most {{size}}",
+      "skipped_one": "{{count}} file skipped",
+      "skipped_other": "{{count}} files skipped",
+      "language": "Language",
+      "languageAuto": "detected per row or passage",
+      "languageSet": "set to {{lang}}",
+      "columns": "Columns",
+      "columnsAuto": "chosen automatically",
+      "current": "Kept current",
+      "changesOnly": "only the changed rows (by {{column}})",
+      "everything": "everything again each time (no \"updated at\" column)",
+      "latestVersion": "the latest version",
+      "files": "changed files are indexed again",
+      "runs": "Indexing runs"
+    },
+    "states": {
+      "ready": "ready",
+      "building": "being indexed",
+      "indexing": "indexing",
+      "queued": "waiting",
+      "failed": "failed"
+    },
+    "jobs": {
+      "queued": "waiting",
+      "starting": "starting",
+      "running": "running",
+      "finishing": "finishing",
+      "done": "done",
+      "failed": "failed",
+      "cancelled": "cancelled",
+      "stats": "{{docs}} documents ({{rows}} rows, {{passages}} passages)"
+    },
+    "reasons": {
+      "enabled": "turned on",
+      "settings": "settings changed",
+      "run": "after a run",
+      "check": "outside change",
+      "manual": "by hand",
+      "server": "new search server"
+    },
+    "modes": {
+      "full": "everything",
+      "changes": "changes only",
+      "auto": "changes if possible"
+    },
+    "setup": {
+      "titleOn": "Make {{name}} searchable",
+      "titleChange": "Content search of {{name}}",
+      "estimating": "Looking at the data…",
+      "rows": "Rows",
+      "files": "Files",
+      "filesLine": "{{count}} files, {{size}} ({{table}} tables, {{text}} text, {{pdf}} PDF, {{other}} other: other files are skipped)",
+      "size": "Index",
+      "sizeLine": "about {{docs}} documents, {{size}}",
+      "overLimit": "Larger than the limit of {{size}}: indexing would stop there. Pick fewer columns, or ask an admin.",
+      "time": "First indexing",
+      "timeLine": "about {{minutes}} min",
+      "estimateHelp": "An estimate from a sample. Indexing runs in the background, on Ray, with limited CPUs.",
+      "columns": "Columns",
+      "columnsHelp": "Text columns become searchable; numbers and dates can be filtered by range. Columns tagged as personal data and columns named like passwords or keys are left out unless you pick them.",
+      "column": "Column",
+      "type": "Type",
+      "long": "long text: cut into passages",
+      "personal": "personal data",
+      "secret": "looks like a secret",
+      "automatic": "Back to the automatic choice",
+      "language": "Language",
+      "languageHelp": "Automatic: detected for each row or passage. Pick one if every text is in the same language.",
+      "auto": "automatic",
+      "updated": "\"Updated at\" column",
+      "noUpdated": "none: index everything each time",
+      "updatedHelp": "With it (and a key), only changed rows are indexed again.",
+      "confirmOn": "Turn on",
+      "confirmChange": "Save and index again"
+    },
+    "search": {
+      "title": "Search in this dataset",
+      "placeholder": "Words to find…",
+      "column": "Column",
+      "anyColumn": "any",
+      "from": "from",
+      "to": "to",
+      "found_one": "{{count}} result",
+      "found_other": "{{count}} results",
+      "more": "Show more ({{count}})",
+      "building": "Being indexed: search works when the first indexing is done.",
+      "notConfigured": "Content search is unavailable: no search server is set up.",
+      "unavailable": "Content search is unavailable: the search server does not answer. Try again later."
+    },
+    "hit": {
+      "row": "row",
+      "passage": "passage",
+      "inColumn": "{{column}}, part {{part}}",
+      "page": "page {{page}}",
+      "openRow": "Open row"
+    },
+    "row": {
+      "title": "A row of {{name}}",
+      "cut": "(first characters only)"
+    },
+    "types": {
+      "text": "text",
+      "integer": "whole number",
+      "number": "number",
+      "date": "date",
+      "boolean": "yes/no",
+      "other": "not searchable"
+    },
+    "contents": {
+      "in": "Search in",
+      "all": "All ({{count}})",
+      "none": "No dataset you may search has searchable content yet.",
+      "howTo": "Owners turn it on in a dataset's Search tab.",
+      "leftOut": "Left out: {{names}}.",
+      "why": {
+        "no_column": "no such column",
+        "building": "being indexed",
+        "not_allowed": "not allowed"
+      }
+    }
   }
 }
