@@ -4,6 +4,7 @@
  * Used by `npm run seed` and by the end-to-end tests (with local folders instead of MinIO).
  */
 import fs from 'node:fs/promises';
+import mongoose from 'mongoose';
 import { openDatasource, sealAll } from '../services/secrets.js';
 import { catalog } from '../services/connectors.js';
 import path from 'node:path';
@@ -13,18 +14,25 @@ import { config } from '../config/env.js';
 import { DataSource, Flow, OperatorVersion, StorageBackend, User } from '../models/index.js';
 import { mongoDb } from '../services/connectors.js';
 import { uploadPackage } from '../services/registry.js';
+import { addDataset } from '../services/catalog.js';
+import { seedContent } from '../services/contentIndex.js';
 import { saveFlowVersion } from '../services/runs.js';
+import { queueSearch } from '../services/searchOutbox.js';
 import { canonicalExports } from '../services/spec.js';
 import { makeUri, Storage } from '../services/storage.js';
 import { newId } from '../utils/util.js';
 
 const E = process.env;
 
+// cold and warm are S3 (MinIO) by default. Without an S3 server (IDCP without Docker on Windows, install/windows.md),
+// IDFP_SEED_COLD_PATH and IDFP_SEED_WARM_PATH make them plain folders instead.
+const s3OrFolder = (name, label, endpoint, folder) => (folder
+  ? { name, tier: name, kind: 'posix', label: `Folder (${label})`, posix: { path: folder } }
+  : { name, tier: name, kind: 's3', label: `MinIO (${label})`, s3: { endpoint, bucket: name, access_key: `idfp-${name}`, secret_key: `idfp-${name}-secret`, region: '' } });
+
 export const BACKENDS = [
-  { name: 'cold', tier: 'cold', kind: 's3', label: 'MinIO (raw archive)',
-    s3: { endpoint: E.IDFP_SEED_COLD_ENDPOINT || 'http://minio-cold:9000', bucket: 'cold', access_key: 'idfp-cold', secret_key: 'idfp-cold-secret', region: '' } },
-  { name: 'warm', tier: 'warm', kind: 's3', label: 'MinIO standing in for Ceph RGW (run work area)',
-    s3: { endpoint: E.IDFP_SEED_WARM_ENDPOINT || 'http://minio-warm:9000', bucket: 'warm', access_key: 'idfp-warm', secret_key: 'idfp-warm-secret', region: '' } },
+  s3OrFolder('cold', 'raw archive', E.IDFP_SEED_COLD_ENDPOINT || 'http://minio-cold:9000', E.IDFP_SEED_COLD_PATH),
+  s3OrFolder('warm', 'run work area; stands in for Ceph RGW', E.IDFP_SEED_WARM_ENDPOINT || 'http://minio-warm:9000', E.IDFP_SEED_WARM_PATH),
   { name: 'hot', tier: 'hot', kind: 'posix', label: 'Shared folder standing in for BeeGFS / 3FS (published results)', posix: { path: E.IDFP_SEED_HOT_PATH || '/data/hot' } },
 ];
 
@@ -47,6 +55,35 @@ export const CUSTOMERS = [
   { customer: 'initech', name: 'Initech Software', industry: 'software', segment: 'enterprise', discount: 0.12 },
   { customer: 'umbrella', name: 'Umbrella Group', industry: 'healthcare', segment: 'small', discount: 0.0 },
 ];
+
+// ---------------------------------------------------------------- example table folders (Parquet, ORC)
+
+// runtime/seed/data/tables/<folder>/*: made by tools/make_example_tables.py. Each folder goes to cold:tables/<folder>/ and
+// becomes one dataset with content search on (each row is a search result).
+export const SAMPLE_TABLES = [
+  { folder: 'products-parquet', description: 'Example: a product catalogue in 3 Parquet files (600 rows). Content search is on: try "titanium" or "waterproof kettle".' },
+  { folder: 'tickets-orc', description: 'Example: maintenance tickets in 3 ORC files (600 rows). Content search is on: try "overheating" or "firmware".' },
+];
+
+async function seedTables(st, log) {
+  const dir = path.join(config.runtimeDir, 'seed', 'data', 'tables');
+  for (const t of SAMPLE_TABLES) {
+    let files = [];
+    try { files = (await fs.readdir(path.join(dir, t.folder))).sort(); } catch { continue; }
+    for (const f of files) {
+      const uri = makeUri('cold', `tables/${t.folder}/${f}`);
+      if (!(await st.exists(uri))) await st.write(uri, await fs.readFile(path.join(dir, t.folder, f)));
+    }
+    const urn = `st:cold/tables/${t.folder}`;
+    if (!(await mongoose.connection.collection('datasets').findOne({ _id: urn }, { projection: { _id: 1 } }))) {
+      await addDataset({ kind: 'folder', system: 'cold', path: `tables/${t.folder}`, description: t.description }, config.adminEmail);
+      await mongoose.connection.collection('datasets').updateOne({ _id: urn }, { $set: { owners: [config.adminEmail], tags: ['example'] } });
+      await seedContent(urn, config.adminEmail);
+      await queueSearch('dataset', urn);
+      log(`[seed] example dataset ${urn} (content search on)`);
+    }
+  }
+}
 
 // ---------------------------------------------------------------- sample PDFs
 
@@ -273,6 +310,7 @@ export async function seed({ backends = BACKENDS, datasources = DATASOURCES, sam
       if (!(await st.exists(uri))) await st.write(uri, data);
     }
     log('[seed] sample PDFs in cold:scans/');
+    await seedTables(st, log);
     try {
       const ds = openDatasource(await DataSource.findOne({ name: 'demo-mongo' }).lean());
       const db = await mongoDb(ds);

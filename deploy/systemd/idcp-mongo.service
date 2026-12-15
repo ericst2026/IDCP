@@ -1,0 +1,15 @@
+[Unit]
+Description=IDCP: MongoDB (the platform's database)
+After=network-online.target 
+Wants=network-online.target
+
+[Service]
+User=idcp
+Group=idcp
+LimitNOFILE=64000
+ExecStart=/opt/idcp/programs/mongodb/bin/mongod --dbpath /var/lib/idcp/mongo --port 27027 --bind_ip 127.0.0.1
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

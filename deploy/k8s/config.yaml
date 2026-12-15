@@ -1,0 +1,29 @@
+# Settings every part reads. The three keys are NOT here: they are in the secret "idcp-secrets", which you create
+# once by hand (install/kubernetes.md, step 4).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: idcp-config
+data:
+  IDFP_MONGO_URI: mongodb://mongo:27017/idfp
+  IDFP_RAY_DASHBOARD: http://ray-head:8265
+  # the Ray dashboard as a browser reaches it: http://<a node's address>:30266
+  IDFP_RAY_DASHBOARD_PUBLIC: http://localhost:30266
+  IDFP_API_URL_FOR_WORKERS: http://api:8000
+  IDFP_DRIVER_LAUNCHER: ray
+  IDFP_SEARCH_URL: http://search:9200
+  # schedules run at this UTC offset: UTC or for example +09:00
+  IDFP_TIMEZONE: UTC
+---
+# The hot tier: one folder that the API and every Ray pod see.
+# ReadWriteOnce is enough while all these pods run on ONE node. On a cluster with several nodes, use a storage class
+# that can be mounted from several nodes (NFS, CephFS, ...) and change this to ReadWriteMany.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: idcp-hot
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 20Gi

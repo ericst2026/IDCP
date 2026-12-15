@@ -18,9 +18,9 @@ One hit (one search document):
                  row and column), or of a plain text file or a PDF with real text (with the file and the page).
 Scanned PDFs (no text layer), office files, images, audio and video are counted as skipped.
 
-Languages, two layers: every text is analysed with ICU (any language, also those written without spaces); the
-language of each row or passage is detected here, offline (py3langid, its model ships inside the package), and where
-Elasticsearch has rules for that language the text also goes to `stem_<language>`, so "invoice" finds "invoices".
+Every text is analysed one way, with ICU's word rules (any script, also those written without spaces); the search
+matches whole words, word beginnings and small spelling mistakes (contentIndex.js contentQuery). No language is
+detected or configured.
 """
 
 from __future__ import annotations
@@ -36,20 +36,7 @@ import urllib.error
 import urllib.request
 from typing import Any, Iterable, Iterator
 
-# ISO 639-1 code (as the detector names it) -> Elasticsearch's built-in language analyzer. The server's index mapping
-# has one `stem_<code>` field per entry (services/contentIndex.js, LANGS: keep both lists the same).
-LANG_ANALYZERS = {
-    "ar": "arabic", "hy": "armenian", "eu": "basque", "bn": "bengali", "bg": "bulgarian", "ca": "catalan", "cs": "czech",
-    "da": "danish", "nl": "dutch", "en": "english", "et": "estonian", "fi": "finnish", "fr": "french", "gl": "galician",
-    "de": "german", "el": "greek", "hi": "hindi", "hu": "hungarian", "id": "indonesian", "ga": "irish", "it": "italian",
-    "lv": "latvian", "lt": "lithuanian", "no": "norwegian", "nb": "norwegian", "nn": "norwegian", "fa": "persian",
-    "pt": "portuguese", "ro": "romanian", "ru": "russian", "sr": "serbian", "es": "spanish", "sv": "swedish",
-    "tr": "turkish", "th": "thai",
-}
-# the detector's codes that share another code's field
-LANG_FIELD = {"nb": "no", "nn": "no"}
-
-TABLE_EXTS = {".csv", ".tsv", ".jsonl", ".ndjson", ".json", ".parquet"}
+TABLE_EXTS = {".csv", ".tsv", ".jsonl", ".ndjson", ".json", ".parquet", ".orc"}
 TEXT_EXTS = {".txt", ".text", ".md", ".markdown", ".rst", ".log", ".html", ".htm", ".xml"}
 PDF_EXTS = {".pdf"}
 # columns named like passwords or keys are left out by default, like columns tagged as personal data
@@ -69,52 +56,13 @@ class SearchNodeError(Exception):
     pass
 
 
-# ---------------------------------------------------------------- names, text, languages
+# ---------------------------------------------------------------- names, text
 
 def field_name(name: Any) -> str:
     """A column's field under `c.`: dots would make an object path, so they (and a few characters queries treat
     specially) become underscores. The server does the same (contentIndex.js fieldOf)."""
     out = re.sub(r"[.\s*?\"\\,#]", "_", str(name)).strip()
     return out[:200] or "_"
-
-
-_IDENT = None
-
-
-def _identifier():
-    global _IDENT
-    if _IDENT is None:
-        try:
-            from py3langid import langid
-
-            if hasattr(langid.LanguageIdentifier, "from_pickled_model"):  # 0.2 (the Ray image: Ray's numpy 1)
-                _IDENT = langid.LanguageIdentifier.from_pickled_model(langid.MODEL_FILE, norm_probs=True)
-            else:  # 0.3 and later (numpy 2): the model file is named inside the package
-                path = os.path.join(os.path.dirname(langid.__file__), langid.MODEL_FILE)
-                _IDENT = langid.LanguageIdentifier.from_modelpath(path, norm_probs=True)
-        except Exception:  # noqa: BLE001 - not installed: every text keeps the universal layer only
-            _IDENT = False
-    return _IDENT
-
-
-def detect_language(text: str, min_chars: int = 30, min_prob: float = 0.7) -> str | None:
-    """The language of a text (ISO 639-1), or None when it is too short or the detector is not sure."""
-    text = (text or "").strip()
-    if len(text) < min_chars:
-        return None
-    ident = _identifier()
-    if not ident:
-        return None
-    lang, prob = ident.classify(text[:2000])
-    return lang if prob >= min_prob else None
-
-
-def stem_field(lang: str | None) -> str | None:
-    """The `stem_<code>` field for a language, or None when Elasticsearch has no rules for it (Chinese, Japanese, ...:
-    the universal layer alone)."""
-    if not lang or lang not in LANG_ANALYZERS:
-        return None
-    return f"stem_{LANG_FIELD.get(lang, lang)}"
 
 
 def passages(text: str, size: int = 1000, overlap: int = 100) -> list[str]:
@@ -224,6 +172,13 @@ def _coerce(value: Any, kind: str) -> Any:
     if isinstance(value, (dt.date, dt.datetime)):
         return value.isoformat()
     return str(value)
+
+
+def is_true(value: Any) -> bool:
+    """A true/false value as databases keep it: true, 1, "1", "true", "t", "yes", "y" (any case)."""
+    if isinstance(value, str):
+        return value.strip().lower() in ("1", "true", "t", "yes", "y")
+    return bool(value) and not isinstance(value, (list, dict))
 
 
 def _doc_id(*parts: Any) -> str:
@@ -351,18 +306,18 @@ class Sender:
 class Builder:
     """Turns rows and texts into search documents, as the job's settings say:
     include (None: every column not left out), exclude, types {column: text|integer|number|date|boolean},
-    language (auto or a code), key (the row id column), passage_chars, overlap, long_chars."""
+    key (the row id column), deleted (a true/false column: its value is kept on the row and its passages as
+    `deleted`, and searches leave such rows out), passage_chars, overlap, long_chars."""
 
     def __init__(self, job: dict):
         self.include = set(job["include"]) if job.get("include") is not None else None
         self.exclude = set(job.get("exclude") or [])
         self.types = dict(job.get("types") or {})
-        self.language = job.get("language") or "auto"
         self.key = job.get("key") or None
+        self.deleted = job.get("deleted") or None
         self.size = int(job.get("passage_chars") or DEFAULTS["passage_chars"])
         self.overlap = int(job.get("overlap") or DEFAULTS["overlap"])
         self.long = int(job.get("long_chars") or DEFAULTS["long_chars"])
-        self.langs: dict[str, int] = {}
         self.now = dt.datetime.now(dt.timezone.utc).isoformat()
 
     def wanted(self, name: str) -> bool:
@@ -372,24 +327,7 @@ class Builder:
             return name in self.include
         return not SECRET_NAME.search(name)
 
-    def lang_of(self, text: str, fallback: str | None) -> str | None:
-        if self.language != "auto":
-            return self.language
-        return detect_language(text) or fallback
-
-    def _count(self, lang: str | None) -> None:
-        k = lang or "-"
-        self.langs[k] = self.langs.get(k, 0) + 1
-
-    def _with_stem(self, doc: dict, lang: str | None, text: str) -> dict:
-        f = stem_field(lang)
-        if f and text:
-            doc[f] = text
-        doc["lang"] = lang
-        self._count(lang)
-        return doc
-
-    def rows(self, rows: Iterable[dict], where: dict, fallback_lang: str | None = None) -> Iterator[tuple[str, dict, str]]:
+    def rows(self, rows: Iterable[dict], where: dict) -> Iterator[tuple[str, dict, str]]:
         """→ (id, document, row id) for each row and each passage of its long texts. where: {item, file, uri}."""
         n = 0
         for raw in rows:
@@ -401,7 +339,7 @@ class Builder:
             if self.key and row.get(self.key) not in (None, "", []):
                 rid = str(row[self.key])
             rid = rid or f"{where.get('item')}#{n}"
-            c, long, texts, long_texts = {}, {}, [], []
+            c, long, long_texts = {}, {}, []
             for name, value in row.items():
                 if not self.wanted(name) or value in (None, "", []):
                     continue
@@ -419,29 +357,31 @@ class Builder:
                         long[field_name(name)] = s[:300]
                         long_texts.append((name, s))
                         continue
-                    texts.append(s)
                 c[field_name(name)] = v
-            joined = " · ".join(texts)
-            lang = self.lang_of(" ".join([joined, *(t[:1000] for _, t in long_texts)]), fallback_lang)
             doc = {"kind": "row", "row": rid, "item": where.get("item"), "c": c, "at": self.now}
+            gone = bool(self.deleted) and is_true(row.get(self.deleted))  # marked as deleted: kept, never found
+            if self.deleted:
+                doc["deleted"] = gone
             if where.get("file"):
                 doc.update(file=where["file"], uri=where.get("uri"))
             if long:
                 doc["long"] = long
-            yield _doc_id("r", rid), self._with_stem(doc, lang, joined), rid
+            yield _doc_id("r", rid), doc, rid
             for name, text in long_texts:
                 for i, part in enumerate(passages(text, self.size, self.overlap)):
                     p = {"kind": "passage", "row": rid, "col": field_name(name), "part": i + 1, "item": where.get("item"), "text": part, "at": self.now}
+                    if self.deleted:
+                        p["deleted"] = gone
                     if where.get("file"):
                         p.update(file=where["file"], uri=where.get("uri"))
-                    yield _doc_id("p", rid, field_name(name), i + 1), self._with_stem(p, self.lang_of(part, lang), part), rid
+                    yield _doc_id("p", rid, field_name(name), i + 1), p, rid
 
-    def text(self, text: str, where: dict, page: int | None = None, fallback_lang: str | None = None) -> Iterator[tuple[str, dict]]:
+    def text(self, text: str, where: dict, page: int | None = None) -> Iterator[tuple[str, dict]]:
         """The passages of a file's text (one page of a PDF, or a whole text file)."""
         for i, part in enumerate(passages(text, self.size, self.overlap)):
             p = {"kind": "passage", "row": None, "item": where.get("item"), "file": where.get("file"), "uri": where.get("uri"),
                  "page": page, "part": i + 1, "text": part, "at": self.now}
-            yield _doc_id("f", where.get("item"), page or 0, i + 1), self._with_stem(p, self.lang_of(part, fallback_lang), part)
+            yield _doc_id("f", where.get("item"), page or 0, i + 1), p
 
 
 def _ext(uri: str, key: str = "") -> str:
@@ -488,7 +428,7 @@ def index_item(item, p: dict, ctx) -> dict:
     b = Builder(job)
     uri = item.uri or ""
     key = item.key
-    stats = {"docs": 0, "rows": 0, "passages": 0, "pages": 0, "files": 0, "skipped": 0}
+    stats = {"docs": 0, "rows": 0, "passages": 0, "pages": 0, "files": 0, "skipped": 0, "deleted": 0}
     where = {"item": key}
     if job.get("kind") in ("folder", "files", "asset"):
         where.update(file=key, uri=uri)
@@ -499,10 +439,8 @@ def index_item(item, p: dict, ctx) -> dict:
             batch: list[dict] = []
 
             def send(batch_rows: list[dict]) -> None:
-                # rows too short to tell their language take the language of their neighbours
-                sample = " ".join(str(v) for r in batch_rows[:30] for v in (r.values() if isinstance(r, dict) else [r]) if isinstance(v, str))[:5000]
-                fallback = b.lang_of(sample, None) if b.language == "auto" else b.language
-                docs = list(b.rows(batch_rows, where, fallback))
+                docs = list(b.rows(batch_rows, where))
+                stats["deleted"] += sum(1 for _, d, _ in docs if d["kind"] == "row" and d.get("deleted"))
                 if job.get("mode") == "changes":  # changed rows: their old passages go first (a shorter text has fewer)
                     sender.flush()
                     sender.delete_passages(sorted({rid for _, d, rid in docs if d["kind"] == "row"}))
@@ -526,10 +464,9 @@ def index_item(item, p: dict, ctx) -> dict:
                 if not with_text:
                     stats.update(skipped=1, reason="scanned PDF (no text layer)")
                     return stats
-                fallback = b.lang_of(" ".join(pages[i] for i in with_text[:3])[:5000], None)
                 for i in with_text:
                     stats["pages"] += 1
-                    for doc_id, doc in b.text(pages[i], where, page=i + 1, fallback_lang=fallback):
+                    for doc_id, doc in b.text(pages[i], where, page=i + 1):
                         stats["passages"] += 1
                         stats["docs"] += 1
                         sender.add(doc_id, doc)
@@ -537,8 +474,7 @@ def index_item(item, p: dict, ctx) -> dict:
                 text = data.decode("utf-8", errors="replace")
                 if ext in (".html", ".htm", ".xml"):
                     text = _html_text(text)
-                fallback = b.lang_of(text[:5000], None)
-                for doc_id, doc in b.text(text, where, page=None, fallback_lang=fallback):
+                for doc_id, doc in b.text(text, where, page=None):
                     stats["passages"] += 1
                     stats["docs"] += 1
                     sender.add(doc_id, doc)
@@ -550,14 +486,14 @@ def index_item(item, p: dict, ctx) -> dict:
         raise
     except Exception as exc:  # noqa: BLE001 - an unreadable part is counted, the others go on
         sender.flush()
-        stats.update(skipped=1, reason=f"{type(exc).__name__}: {exc}"[:200])
+        # an item's fields keep only short texts (64 characters): a longer reason would be dropped
+        reason = f"{type(exc).__name__}: {exc}"
+        stats.update(skipped=1, reason=reason if len(reason) <= 64 else reason[:63] + "…")
     if sender.failed:
         stats["failed_docs"] = sender.failed
         stats["doc_error"] = sender.first_error[:60]
         if sender.failed >= sender.sent:  # nothing went in: the index refuses these documents
             raise SearchNodeError(f"the search node refused every document of {key}: {sender.first_error}")
-    top = sorted(b.langs.items(), key=lambda kv: -kv[1])[:6]
-    stats["langs"] = ",".join(f"{k}:{v}" for k, v in top)[:64]
     return stats
 
 
@@ -571,10 +507,17 @@ def _newer(a: Any, b: Any) -> bool:
         return str(a) > str(b)
 
 
+def _drop_files(node: "Node", index: str, rels: list[str]) -> None:
+    """Every document of these files (rows and passages: their `file` is the file's path in the folder)."""
+    for i in range(0, len(rels), 500):
+        node.call("POST", f"/{index}/_delete_by_query?conflicts=proceed&refresh=true", {"query": {"terms": {"file": rels[i:i + 500]}}})
+
+
 def list_parts(p: dict, ctx) -> Iterator:
     """The first step: one item per part of the dataset. A table: pages of `page_size` rows (only rows changed since
-    the last indexing, in mode "changes" with an "updated at" column); a storage folder or a file folder: its files;
-    an exported dataset: the items of its latest version."""
+    the last indexing, in mode "changes" with an "updated at" column); a storage folder or a file folder: its files
+    (in mode "changes" only the new and changed ones, `only`, after the documents of `remove` are dropped); an exported
+    dataset: the items of its latest version."""
     from flowsdk import NewItem
 
     from . import connectors
@@ -600,15 +543,23 @@ def list_parts(p: dict, ctx) -> Iterator:
         for i, part in enumerate(conn.partitions(spec)):
             yield NewItem(key=f"part-{i:06d}", uri=connectors.part_uri(job["datasource"], part), meta={"wm": until, "partition": i})
         return
+    # a folder by changes: the documents of removed and changed files go first, then only new and changed files
+    only = None
+    if kind in ("folder", "files") and job.get("mode") == "changes":
+        _drop_files(Node.of(ctx, job), job["index"], list(job.get("remove") or []))
+        only = set(job.get("only") or [])
     if kind == "folder":
         for f in ctx.storage.find(make_uri(job["backend"], job.get("prefix") or "")):
-            yield NewItem(key=f["rel"], uri=f["uri"], meta={"size": f["size"]}, fingerprint=f["fingerprint"])
+            if only is None or f["rel"] in only:
+                yield NewItem(key=f["rel"], uri=f["uri"], meta={"size": f["size"]}, fingerprint=f["fingerprint"])
         return
     if kind == "files":
         conn = ctx.datasource(job["datasource"])
         for f in conn.list_files(job.get("path") or ""):
-            yield NewItem(key=f.get("rel") or f["path"], uri=connectors.part_uri(job["datasource"], {"path": f["path"]}),
-                          meta={"size": f.get("size")}, fingerprint=f.get("fingerprint"))
+            rel = f.get("rel") or f["path"]
+            if only is None or rel in only:
+                yield NewItem(key=rel, uri=connectors.part_uri(job["datasource"], {"path": f["path"]}),
+                              meta={"size": f.get("size")}, fingerprint=f.get("fingerprint"))
         return
     if kind == "asset":
         skip = 0
@@ -688,7 +639,7 @@ def _columns(rows: list[dict], long_chars: int) -> list[dict]:
     return out
 
 
-DOCS_PER_SECOND = 800  # rows a worker CPU indexes in a second (with language detection), roughly
+DOCS_PER_SECOND = 1500  # rows a worker CPU indexes in a second, roughly
 BYTES_PER_SECOND = 1_500_000  # text bytes a worker CPU reads and indexes in a second, roughly
 START_SECONDS = 20  # starting the run on Ray
 
@@ -764,15 +715,21 @@ def estimate(req: dict) -> dict:
 
 
 def _rows_in_files(files: list[dict], storage, row_bytes: float) -> int:
-    """Rows in table files: Parquet tells (its footer), others by size over the sampled row size."""
+    """Rows in table files: Parquet and ORC tell (their footer), others by size over the sampled row size."""
     total = 0
     for i, f in enumerate(files):
-        if f["uri"].lower().endswith(".parquet") and i < 50:
+        name = f["uri"].lower()
+        if name.endswith((".parquet", ".orc")) and i < 50:
             try:
-                import pyarrow.parquet as pq
-
                 with storage.open(f["uri"], "rb") as fh:
-                    total += pq.ParquetFile(fh).metadata.num_rows
+                    if name.endswith(".orc"):
+                        from .records import orc_module
+
+                        total += orc_module().ORCFile(fh).nrows
+                    else:
+                        import pyarrow.parquet as pq
+
+                        total += pq.ParquetFile(fh).metadata.num_rows
                 continue
             except Exception:  # noqa: BLE001
                 pass
@@ -786,9 +743,24 @@ class _Ctx:
         self._datasources = datasources
 
 
-def fingerprint(src: dict, storage, datasources: dict, updated: str | None = None) -> dict:
-    """A cheap fingerprint of what a dataset holds now: {fp, rows?, newest?, files?}. A table: its row count and its
-    newest "updated at" value (or its pages, for connectors that cannot count); folders: file names, sizes and tags."""
+def _column_sig(conn, target) -> str | None:
+    """The table's column names, as a short signature: a column added or dropped needs a full indexing (the old rows
+    have no values for a new column, and a dropped one must leave the index). None when the sample fails or is empty."""
+    try:
+        rows = conn.sample({"target": target}, limit=20)
+    except Exception:  # noqa: BLE001 - the row count still tells about changes
+        return None
+    names = sorted({str(k) for r in rows or [] if isinstance(r, dict) for k in r})
+    return hashlib.sha1("\n".join(names).encode()).hexdigest()[:16] if names else None
+
+
+MAX_LISTED_FILES = 50_000  # a folder's file list kept for indexing by changes (more: always everything)
+
+
+def fingerprint(src: dict, storage, datasources: dict, updated: str | None = None, with_files: bool = False) -> dict:
+    """A cheap fingerprint of what a dataset holds now: {fp, rows?, newest?, cols?, files?, list?}. A table: its row count and
+    its newest "updated at" value (or its pages, for connectors that cannot count), and its column names apart (cols);
+    folders: file names, sizes and tags."""
     from . import connectors
 
     kind = src.get("kind")
@@ -798,14 +770,18 @@ def fingerprint(src: dict, storage, datasources: dict, updated: str | None = Non
         newest = None
         if updated and hasattr(conn, "max_watermark"):
             newest = conn.max_watermark({"target": src["target"], "watermark_field": updated})
+        cols = _column_sig(conn, src["target"])
         if rows is None:
             parts = conn.partitions({"target": src["target"], "page_size": 1000})
             sig = hashlib.sha1(json.dumps(parts, sort_keys=True, default=str).encode()).hexdigest()[:16]
-            return {"fp": f"parts:{len(parts)}:{sig}:{newest}", "rows": None, "newest": newest}
-        return {"fp": f"rows:{rows}:{newest}", "rows": rows, "newest": newest}
+            return {"fp": f"parts:{len(parts)}:{sig}:{newest}", "rows": None, "newest": newest, "cols": cols}
+        return {"fp": f"rows:{rows}:{newest}", "rows": rows, "newest": newest, "cols": cols}
     files = _source_files(src, storage, datasources)
     sig = hashlib.sha1("\n".join(f"{f['rel']}|{f.get('size')}|{f.get('fingerprint')}" for f in sorted(files, key=lambda f: f["rel"])).encode()).hexdigest()[:24]
-    return {"fp": f"files:{len(files)}:{sig}", "files": len(files)}
+    out = {"fp": f"files:{len(files)}:{sig}", "files": len(files)}
+    if with_files and len(files) <= MAX_LISTED_FILES:  # each file and what it was: the next indexing takes only changes
+        out["list"] = [[f["rel"], f"{f.get('size')}|{f.get('fingerprint')}"] for f in files]
+    return out
 
 
 def check(req: dict) -> dict:
@@ -816,7 +792,7 @@ def check(req: dict) -> dict:
     out = {}
     for d in req.get("datasets") or []:
         try:
-            out[d["urn"]] = fingerprint(d.get("source") or {}, storage, req.get("datasources") or {}, d.get("updated"))
+            out[d["urn"]] = fingerprint(d.get("source") or {}, storage, req.get("datasources") or {}, d.get("updated"), bool(d.get("files")))
         except Exception as exc:  # noqa: BLE001 - one unreachable source does not stop the others
             out[d["urn"]] = {"error": f"{type(exc).__name__}: {exc}"[:300]}
     return out

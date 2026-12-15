@@ -27,7 +27,7 @@ from typing import Any
 
 from .storage import uri_ext
 
-TABLE_EXTS = {".json", ".jsonl", ".ndjson", ".csv", ".tsv", ".parquet"}
+TABLE_EXTS = {".json", ".jsonl", ".ndjson", ".csv", ".tsv", ".parquet", ".orc"}
 UNIQUE_CAP = 5_000_000  # distinct values kept for `unique` (beyond: the check reports an error rather than eat memory)
 NEEDS_FIELD = {"not_null", "unique", "in_set", "range", "text_length", "chat_format", "max_empty"}
 TEXT_DEPTH = 8  # how deep max_pii looks for text inside lists and objects (chat messages, nested records)

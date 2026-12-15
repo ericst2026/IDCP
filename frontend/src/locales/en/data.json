@@ -939,7 +939,7 @@
   },
   "searchPage": {
     "title": "Search",
-    "intro": "Find datasets, their columns, flows, operators, check rules and docs pages. Every word you type must appear; the end of the last word may be missing.",
+    "intro": "Find datasets, their columns, flows, operators, check rules and docs pages, and the content of searchable datasets. Every word you type must appear; a word may be just its beginning (“invo” finds “invoice”) and a small spelling mistake is allowed.",
     "placeholder": "Search names, columns, descriptions, tags, owners…",
     "tabs": {
       "datasets": "Datasets",
@@ -966,8 +966,8 @@
       "check_rule": "Check rules",
       "doc": "Docs pages"
     },
-    "moreOther_one": "{{count}} more.",
-    "moreOther_other": "{{count}} more.",
+    "allTypes": "All",
+    "showAllType": "Show all {{count}}",
     "openList": "Open the list",
     "facets": {
       "kind": "Kind",
@@ -1188,10 +1188,10 @@
     "title": "Searchable content",
     "on": "on",
     "offLabel": "off",
-    "intro": "Make the rows and texts of this dataset searchable, here and on the Search page (Contents tab). IDCP keeps the index current: after a flow writes the dataset, and with a check for outside changes every hour.",
+    "intro": "Make the rows and texts of this dataset searchable, here and on the Search page (Contents tab). IDCP keeps the index current after a flow writes the dataset; a table also on its indexing schedule, a folder or exported dataset also with a check for outside changes every hour.",
     "turnOn": "Turn on…",
     "turnOff": "Turn off",
-    "change": "Columns & language…",
+    "change": "Columns…",
     "reindex": "Index again",
     "notConfigured": "Content search is unavailable: no search server is set up (Admin → Settings → Search).",
     "askOwner": "Its owners (or an admin) can turn it on.",
@@ -1210,17 +1210,15 @@
       "limit": "at most {{size}}",
       "skipped_one": "{{count}} file skipped",
       "skipped_other": "{{count}} files skipped",
-      "language": "Language",
-      "languageAuto": "detected per row or passage",
-      "languageSet": "set to {{lang}}",
       "columns": "Columns",
       "columnsAuto": "chosen automatically",
       "current": "Kept current",
       "changesOnly": "only the changed rows (by {{column}})",
       "everything": "everything again each time (no \"updated at\" column)",
       "latestVersion": "the latest version",
-      "files": "changed files are indexed again",
-      "runs": "Indexing runs"
+      "files": "only the new, changed and removed files (checked every hour)",
+      "runs": "Indexing runs",
+      "deletedBy": "rows with {{column}} = true are not found"
     },
     "states": {
       "ready": "ready",
@@ -1237,7 +1235,9 @@
       "done": "done",
       "failed": "failed",
       "cancelled": "cancelled",
-      "stats": "{{docs}} documents ({{rows}} rows, {{passages}} passages)"
+      "more": "Show more ({{count}} left)",
+      "stats_one": "{{docs}} document ({{rows}} rows, {{passages}} passages)",
+      "stats_other": "{{docs}} documents ({{rows}} rows, {{passages}} passages)"
     },
     "reasons": {
       "enabled": "turned on",
@@ -1245,7 +1245,8 @@
       "run": "after a run",
       "check": "outside change",
       "manual": "by hand",
-      "server": "new search server"
+      "server": "new search server",
+      "schedule": "on schedule"
     },
     "modes": {
       "full": "everything",
@@ -1273,14 +1274,18 @@
       "personal": "personal data",
       "secret": "looks like a secret",
       "automatic": "Back to the automatic choice",
-      "language": "Language",
-      "languageHelp": "Automatic: detected for each row or passage. Pick one if every text is in the same language.",
-      "auto": "automatic",
       "updated": "\"Updated at\" column",
       "noUpdated": "none: index everything each time",
       "updatedHelp": "With it (and a key), only changed rows are indexed again.",
       "confirmOn": "Turn on",
-      "confirmChange": "Save and index again"
+      "confirmChange": "Save and index again",
+      "searchColumns": "Search columns…",
+      "picked": "Searchable",
+      "pickedYes": "searchable",
+      "pickedNo": "left out",
+      "deleted": "\"Deleted\" column",
+      "noDeleted": "none (rows are really removed)",
+      "deletedHelp": "A true/false column that marks a row as deleted. Rows where it is true stay in the index but are never found. To delete a row, set it to true and update the \"updated at\" column, so the next indexing sees the change."
     },
     "search": {
       "title": "Search in this dataset",
@@ -1293,6 +1298,8 @@
       "found_other": "{{count}} results",
       "more": "Show more ({{count}})",
       "building": "Being indexed: search works when the first indexing is done.",
+      "gone": "Gone: the last scan of the data source did not find this table or folder. Nothing is found here until it is back; the index is kept.",
+      "tooShort": "Type at least 2 characters.",
       "notConfigured": "Content search is unavailable: no search server is set up.",
       "unavailable": "Content search is unavailable: the search server does not answer. Try again later."
     },
@@ -1316,6 +1323,14 @@
       "other": "not searchable"
     },
     "contents": {
+      "pick": "Pick datasets (all when none)",
+      "filters": "Filters",
+      "filtersSet": "Filters ({{count}})",
+      "foundIn": "Found in",
+      "only": "Search only {{name}}",
+      "moreFound": "+{{count}} more",
+      "fewer": "Fewer",
+      "andMore": "and {{count}} more",
       "in": "Search in",
       "all": "All ({{count}})",
       "none": "No dataset you may search has searchable content yet.",
@@ -1324,8 +1339,24 @@
       "why": {
         "no_column": "no such column",
         "building": "being indexed",
-        "not_allowed": "not allowed"
+        "not_allowed": "not allowed",
+        "gone": "gone"
       }
+    },
+    "schedule": {
+      "title": "Indexing schedule",
+      "on": "Only the changed rows, each time {{cron}} fires ({{zone}})",
+      "next": "next {{time}}",
+      "setBy": "set by {{who}}",
+      "off": "No schedule: indexed after runs that write it, or with Index again.",
+      "change": "Set schedule",
+      "turnOff": "Turn off",
+      "enabled": "Index the changed rows on a schedule",
+      "needUpdated": "the \"updated at\" column",
+      "needDeleted": "the \"deleted\" column",
+      "needKey": "a key column (primary key)",
+      "missing": "A schedule needs {{list}}: choose them in Columns…",
+      "rule": "Each time the schedule fires, only the rows changed since the last indexing are indexed: rows whose \"updated at\" is newer, and rows marked in the \"deleted\" column are hidden from search. So the table needs an \"updated at\" column, a true/false \"deleted\" column and a key. To change or delete a row, update \"updated at\" with it (delete = set \"deleted\" to true). Rows removed from the table for real, or changed without a newer \"updated at\", stay as they were until a full indexing: use Index again. A new or dropped column makes the next scheduled indexing a full one."
     }
   }
 }

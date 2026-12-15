@@ -541,7 +541,7 @@
         "cpus": "CPUs per indexing run",
         "cpusHelp": "Parts of a dataset indexed at once. Indexing runs at a lower priority than other runs.",
         "check": "Look for outside changes every",
-        "checkHelp": "A cheap check for datasets changed outside IDCP; changed ones are indexed again.",
+        "checkHelp": "A cheap check for folders and exported datasets changed outside IDCP: only their changed files are indexed again. Tables follow their owners' indexing schedules.",
         "passage": "Passage length",
         "passageHelp": "Long texts are cut into passages of about this many characters. Applies at the next full indexing.",
         "overlap": "Passage overlap",
@@ -573,7 +573,8 @@
           "indexing": "indexing",
           "queued": "waiting",
           "failed": "failed"
-        }
+        },
+        "searchDatasets": "Search datasets…"
       }
     }
   },

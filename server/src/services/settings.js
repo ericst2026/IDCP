@@ -50,19 +50,25 @@ export const DEFAULTS = () => ({
 const docs = () => col('settings');
 let cache = null;
 let cachedAt = 0;
-let tz = config.timezone;
+let tz = offsetOf(config.timezone) || 'UTC';
 
 /** The schedules' time zone in effect (kept up to date by settings()). */
 export const scheduleTimezone = () => tz;
 
-/** Is this a time zone the server knows? "UTC", a UTC offset such as "+09:00" (what Admin → Settings offers), or a zone name (older settings). */
+/** Is this a time zone the server takes? "UTC" or a UTC offset such as "+09:00" (what Admin → Settings offers). */
 export function validTimezone(name) {
-  if (/^[+-]\d\d:\d\d$/.test(String(name))) return /^[+-](0\d|1[0-4]):[0-5]\d$/.test(String(name)); // UTC-14:00 … UTC+14:00
+  return name === 'UTC' || /^[+-](0\d|1[0-4]):[0-5]\d$/.test(String(name)); // UTC-14:00 … UTC+14:00
+}
+
+/** A zone name kept by older settings or IDFP_TIMEZONE becomes its UTC offset today ("UTC", "+09:00"); else null. */
+export function offsetOf(name) {
+  if (validTimezone(name)) return name;
   try {
-    new Intl.DateTimeFormat('en', { timeZone: String(name) });
-    return Boolean(name);
+    const part = new Intl.DateTimeFormat('en', { timeZone: String(name), timeZoneName: 'longOffset' }).formatToParts(new Date()).find((p) => p.type === 'timeZoneName')?.value;
+    const off = String(part || '').replace(/^GMT/, '');
+    return off ? (validTimezone(off) ? off : null) : 'UTC';
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -81,7 +87,8 @@ export async function settings() {
   }
   out.updated_at = stored.updated_at || null;
   out.updated_by = stored.updated_by || null;
-  if (validTimezone(out.timezone)) tz = out.timezone;
+  out.timezone = offsetOf(out.timezone) || 'UTC';
+  tz = out.timezone;
   cache = out;
   cachedAt = Date.now();
   for (const fn of listeners) {

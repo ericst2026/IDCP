@@ -453,18 +453,39 @@ const words = (q) => String(q || '').trim().split(/\s+/).filter(Boolean).slice(0
 const SEARCHED = ['name^6', 'path^3', 'column_names^2', 'tags.text^3', 'source.text^2', 'schema.text^1.5', 'owner_names^2', 'description^1.5', 'steps^1.5', 'operators.text^1.5',
   'params', 'category.text', 'column_text', 'body'];
 const PREFIXES = ['name.prefix^2', 'column_names.prefix', 'tags.text', 'owner_names'];
+// the beginning of a word in any searched text ("lang" finds "language" in a description or a docs page)
+const PARTIAL = SEARCHED.map((f) => f.replace(/\^[\d.]+$/, ''));
+// a small spelling mistake: one changed letter from 4 letters on, two from 8 on; the first letter must be right
+export const FUZZY = { fuzziness: 'AUTO:4,8', prefix_length: 1, max_expansions: 50 };
 
 /**
- * The query for these words: every word must appear, in any searched field (names, columns, descriptions, ...); the
- * last word may be the beginning of one (as you type). An exact name scores highest. Drafts of docs pages: admins only.
+ * One word of a query: the whole word (best), the beginning of a word (as you type, and "invo" for "invoice"), or the
+ * word with a small spelling mistake (lowest). Shared by the metadata and the content search.
+ */
+export function wordQuery(w, fields, { exact, prefixFields = null, extra = {} } = {}) {
+  const any = [exact || { multi_match: { query: w, fields, operator: 'and', ...extra } }];
+  if (prefixFields) any.push({ multi_match: { query: w, fields: prefixFields, operator: 'and', boost: 0.8, ...extra } });
+  if (partialOk(w)) any.push({ multi_match: { query: w, type: 'bool_prefix', fields, operator: 'and', boost: 0.6, ...extra } });
+  if (fuzzyOk(w)) any.push({ multi_match: { query: w, fields, operator: 'and', boost: 0.3, ...FUZZY, ...extra } });
+  return { bool: { should: any, minimum_should_match: 1 } };
+}
+/** A word that may have a small spelling mistake: 4 letters or more, and no digit (1501 is not a typo of 1500, nor
+ *  SKU-77778 of SKU-77777: a number or a code must be right). */
+export const fuzzyOk = (w) => [...w].length >= 4 && !/\d/.test(w);
+/** A word long enough to stand for the beginnings of words: two letters, or one letter of a script written without
+ *  spaces (a Chinese or Japanese character is a word in itself). One Latin letter would match almost everything. */
+export const partialOk = (w) => [...w].length >= 2 || /[฀-໿က-႟ក-៿぀-ヿ㐀-䶿一-鿿豈-﫿]/.test(w);
+
+/**
+ * The query for these words: every word must appear, in any searched field (names, columns, descriptions, ...), whole,
+ * as the beginning of a word or with a small spelling mistake (ranked in that order). An exact name scores highest.
+ * Drafts of docs pages: admins only.
  */
 export function textQuery(q, user, { columns = true } = {}) {
   const ws = words(q);
   const bool = { must: [], should: [], filter: [], must_not: [] };
-  ws.forEach((w, i) => {
-    const any = [{ combined_fields: { query: w, fields: SEARCHED } }];
-    if (i === ws.length - 1) any.push({ multi_match: { query: w, fields: PREFIXES, operator: 'and' } });
-    bool.must.push({ bool: { should: any, minimum_should_match: 1 } });
+  ws.forEach((w) => {
+    bool.must.push(wordQuery(w, PARTIAL, { exact: { combined_fields: { query: w, fields: SEARCHED } }, prefixFields: PREFIXES }));
   });
   if (ws.length) {
     bool.should.push({ term: { 'name.keyword': { value: ws.join(' ').toLowerCase(), boost: 20 } } });
@@ -472,7 +493,7 @@ export function textQuery(q, user, { columns = true } = {}) {
     // which columns matched (shown on the hit), and a little higher for them
     if (columns) {
       bool.should.push({ nested: { path: 'columns', score_mode: 'max', ignore_unmapped: true,
-        query: { bool: { should: ws.map((w) => ({ multi_match: { query: w, fields: ['columns.name^2', 'columns.name.prefix', 'columns.description', 'columns.tags.text'] } })), minimum_should_match: 1 } },
+        query: { bool: { should: ws.map((w) => wordQuery(w, ['columns.name^2', 'columns.description', 'columns.tags.text'], { prefixFields: ['columns.name.prefix'] })), minimum_should_match: 1 } },
         inner_hits: { name: 'columns', size: 3, _source: ['columns.name', 'columns.type', 'columns.description'], highlight: { ...ES_HL,
           fields: { 'columns.name': { number_of_fragments: 0 }, 'columns.description': { fragment_size: 120, number_of_fragments: 1 } } } } } });
     }

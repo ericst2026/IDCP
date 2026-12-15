@@ -1,4 +1,4 @@
-"""Content search on the workers (idfp/content.py): passages, languages, rows and their passages, chosen and left-out
+"""Content search on the workers (idfp/content.py): passages, rows and their passages, chosen and left-out
 columns, file pages, the size limit, the search node's sign-in. No search node needed (a fake one)."""
 
 from __future__ import annotations
@@ -8,7 +8,7 @@ import zlib
 import pytest
 
 from idfp import content
-from idfp.content import Builder, IndexFull, Node, Sender, detect_language, field_name, flatten, passages, stem_field
+from idfp.content import Builder, IndexFull, Node, Sender, field_name, flatten, passages
 
 EN = "The invoices for the maintenance contract were sent on time and each invoice lists the hours worked. "
 FR = "Les factures du contrat de maintenance ont été envoyées à temps et chaque facture indique les heures. "
@@ -26,16 +26,10 @@ def test_passages_cover_the_text_with_a_little_overlap():
     assert passages("short text", 1000, 100) == ["short text"]
 
 
-def test_language_detection_and_stem_fields():
-    if content._identifier() is None:
-        pytest.skip("py3langid is not installed")
-    assert detect_language(EN * 2) == "en"
-    assert detect_language(FR * 2) == "fr"
-    assert detect_language(ZH * 2) == "zh"
-    assert detect_language("ok") is None  # too short to tell
-    assert stem_field("en") == "stem_en"
-    assert stem_field("zh") is None  # no stemming rules: the ICU layer finds Chinese words
-    assert stem_field(None) is None
+def test_documents_carry_no_language():
+    b = Builder({"key": "id"})
+    docs = [d for _, d, _ in b.rows([{"id": 1, "title": ZH, "body": FR * 40}], {"item": "p"})]
+    assert docs and all("lang" not in d and not any(k.startswith("stem_") for k in d) for d in docs)
 
 
 def test_field_names_and_flatten():
@@ -44,7 +38,7 @@ def test_field_names_and_flatten():
 
 
 def test_rows_long_texts_become_passages_linked_to_their_row():
-    b = Builder({"key": "id", "language": "auto"})
+    b = Builder({"key": "id"})
     rows = [{"id": "n-1", "title": "Ticket one", "body": EN * 40, "amount": 12.5, "api_key": "should-not-be-indexed"}]
     docs = list(b.rows(rows, {"item": "part-0"}))
     row = [d for _, d, _ in docs if d["kind"] == "row"]
@@ -55,19 +49,28 @@ def test_rows_long_texts_become_passages_linked_to_their_row():
     assert "api_key" not in row[0]["c"]  # named like a secret: left out unless picked
     assert all(p["row"] == "n-1" and p["col"] == "body" for p in parts)
     assert [p["part"] for p in parts] == list(range(1, len(parts) + 1))
-    if content._identifier() is not None:
-        assert parts[0]["lang"] == "en" and parts[0]["stem_en"] == parts[0]["text"]
 
 
-def test_picked_and_left_out_columns_and_the_language_override():
+def test_picked_and_left_out_columns():
     rows = [{"id": 1, "title": FR, "contact_email": "user1@example.com", "note": "x"}]
     left_out = Builder({"key": "id", "exclude": ["contact_email"]})
     doc = next(d for _, d, _ in left_out.rows(rows, {"item": "p"}))
     assert "contact_email" not in doc["c"]
-    picked = Builder({"key": "id", "include": ["title", "contact_email"], "language": "de"})
+    picked = Builder({"key": "id", "include": ["title", "contact_email"]})
     doc = next(d for _, d, _ in picked.rows(rows, {"item": "p"}))
     assert set(doc["c"]) == {"title", "contact_email"}  # the owner's pick: personal data too
-    assert doc["lang"] == "de" and "stem_de" in doc  # the owner's language, not the detected one
+
+
+def test_rows_marked_as_deleted_keep_the_flag_on_the_row_and_its_passages():
+    b = Builder({"key": "id", "deleted": "is_deleted"})
+    rows = [{"id": 1, "title": "kept", "is_deleted": False}, {"id": 2, "title": "gone", "body": EN * 40, "is_deleted": "true"},
+            {"id": 3, "title": "zero", "is_deleted": 0}]
+    docs = [d for _, d, _ in b.rows(rows, {"item": "p"})]
+    flag = {(d["row"], d["kind"]): d["deleted"] for d in docs}
+    assert flag[("1", "row")] is False and flag[("3", "row")] is False
+    assert flag[("2", "row")] is True
+    assert all(d["deleted"] is True for d in docs if d["row"] == "2")  # its passages too
+    assert all("deleted" not in d for _, d, _ in Builder({"key": "id"}).rows(rows, {"item": "p"}))  # no column chosen: no flag
 
 
 def test_numbers_and_dates_keep_their_types():
@@ -149,3 +152,56 @@ def test_the_node_comes_from_the_run_context_with_its_sign_in():
     assert plain.url == "http://search:9200" and plain.headers == {} and plain.ssl is None
     with pytest.raises(content.SearchNodeError):
         Node.of(object(), {})
+
+
+def test_column_signature_follows_added_and_dropped_columns():
+    from idfp.content import _column_sig
+
+    class Conn:
+        def __init__(self, rows):
+            self.rows = rows
+
+        def sample(self, spec, limit=20):
+            return self.rows
+
+    a = _column_sig(Conn([{"id": 1, "word": "x"}, {"id": 2, "word": None}]), "t")
+    assert a and a == _column_sig(Conn([{"word": "y", "id": 3}]), "t")  # the order of columns does not matter
+    assert a != _column_sig(Conn([{"id": 1, "word": "x", "extra": None}]), "t")  # added
+    assert a != _column_sig(Conn([{"id": 1}]), "t")  # dropped
+    assert _column_sig(Conn([]), "t") is None  # an empty table: unknown, never a change by itself
+
+    class Broken:
+        def sample(self, spec, limit=20):
+            raise RuntimeError("down")
+
+    assert _column_sig(Broken(), "t") is None
+
+
+def test_parquet_and_orc_files_are_read_row_by_row(tmp_path):
+    pa = pytest.importorskip("pyarrow")
+    import pyarrow.parquet as pq
+
+    from idfp.records import iter_rows, orc_module, read_rows
+    from idfp.scan import orc_columns
+    from idfp.storage import Storage
+
+    rows = [{"id": i, "note": f"pump {i} overheating", "at": None} for i in range(25)]
+    table = pa.Table.from_pylist(rows, schema=pa.schema([("id", pa.int64()), ("note", pa.string()), ("at", pa.timestamp("ms", tz="UTC"))]))
+    pq.write_table(table, tmp_path / "a.parquet", row_group_size=10)
+    orc_module().write_table(table, tmp_path / "b.orc")
+
+    class Ctx:
+        storage = Storage({"x": {"name": "x", "tier": "cold", "kind": "posix", "posix": {"path": str(tmp_path)}}})
+
+    class Item:
+        def __init__(self, uri):
+            self.uri = uri
+
+    for name in ("a.parquet", "b.orc"):
+        got = list(iter_rows(Item(f"idfp://x/{name}"), Ctx(), batch=7))
+        assert [r["id"] for r in got] == list(range(25)) and got[3]["note"] == "pump 3 overheating"
+        assert content._is_table(f"idfp://x/{name}")
+    assert len(read_rows((tmp_path / "b.orc").read_bytes())) == 25          # found by its first bytes, without a name
+    with open(tmp_path / "b.orc", "rb") as fh:
+        cols, n = orc_columns(fh, 50)
+    assert [c["name"] for c in cols] == ["id", "note", "at"] and n == 25

@@ -134,6 +134,22 @@ def test_folder_files_and_structured_rows(tmp_path):
         c.read_bytes("../outside.txt")
 
 
+def test_orc_files_are_tables_one_item_per_stripe(tmp_path):
+    pa = pytest.importorskip("pyarrow")
+    from idfp.records import orc_module
+
+    orc = orc_module()
+    root = tmp_path / "share"
+    root.mkdir()
+    orc.write_table(pa.Table.from_pylist(_rows(10)), root / "t.orc")
+    c = connectors.build({"name": "share", "connector": "folder", "settings": {"path": str(root)}})
+    parts = c.partitions({"path": ""})
+    assert parts and all(p["fmt"] == "orc" for p in parts)
+    rows = [r for p in parts for r in c.read(p)]
+    assert len(rows) == 10 and rows[0] == _rows(10)[0]
+    assert c.read({**parts[0], "c": ["id"], "limit": 3}) == [{"id": r["id"]} for r in _rows(3)]
+
+
 # ---------------------------------------------------------------- HTTP servers (REST, DataHub)
 
 class _Server:

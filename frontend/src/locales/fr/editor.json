@@ -45,6 +45,7 @@
     "runTip": "Exécuter la copie de travail (enregistrée d'abord) ou la dernière version publiée"
   },
   "readOnlyBanner": "Ce flux appartient à {{owner}}: vous pouvez le consulter, mais seul son propriétaire ou un administrateur peut le modifier ou l'exécuter. « Enregistrer une copie » crée votre propre flux à partir de celui-ci.",
+  "systemFlowBanner": "C’est un flux système : la plateforme l’utilise pour construire les index de recherche de contenu et le met à jour elle-même. Vous pouvez le consulter, ainsi que ses exécutions, mais il ne peut pas être modifié, lancé ni supprimé ici. Les administrateurs règlent l’indexation dans Administration → Paramètres → Recherche.",
   "nobody": "personne",
   "notices": {
     "cycle": "Relier {{source}} → {{target}} créerait un cycle.",
@@ -286,7 +287,7 @@
     "reuseUnchanged": "— réutiliser tout ce qui n'a pas changé —",
     "fromStep": "{{step}} (et tout ce qui suit)",
     "cache": "Cache",
-    "noCache": "ignorer le cache pour toutes les étapes",
+    "noCache": "recalculer chaque élément (ne pas réutiliser les résultats des exécutions précédentes)",
     "savePreset": {
       "title": "Enregistrer comme préréglage",
       "label": "Nom du préréglage",

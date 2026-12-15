@@ -1,0 +1,16 @@
+[Unit]
+Description=IDCP: MinIO cold (raw files)
+After=network-online.target 
+Wants=network-online.target
+
+[Service]
+User=idcp
+Group=idcp
+Environment=MINIO_ROOT_USER=idfp-cold MINIO_ROOT_PASSWORD=idfp-cold-secret
+LimitNOFILE=65536
+ExecStart=/opt/idcp/programs/minio/bin/minio server /var/lib/idcp/cold --address :9300 --console-address :9301
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

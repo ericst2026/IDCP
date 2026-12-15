@@ -10,15 +10,18 @@
  *     dataset's parts, `index` reads each part and sends its documents to the search node.
  *   - Jobs (content_jobs) are queued and started by the scheduler's tick, at most `concurrent` at a time (Admin →
  *     Settings → Search), each with a few CPUs at lower priority. A job starts when the flag is turned on, when the
- *     columns or the language change, when a published run of a flow wrote the dataset (at its end), when the hourly
- *     check sees the data changed outside IDCP, or on Re-index now.
+ *     columns or the "updated at" column change, when a published run of a flow wrote the dataset (at its end), on the
+ *     owner's indexing schedule (a table: only the changed rows, by its "updated at" and "deleted" columns), when the
+ *     hourly check sees a folder's files or an exported dataset's version changed outside IDCP, or on Re-index now.
+ *     Tables are not compared by the hourly check: their owners choose when they are indexed (a schedule, Index again).
  *
- *   datasets.search          {enabled, by, at, columns: null (automatic) | [names], language: auto | <code>, updated}
+ *   datasets.search          {enabled, by, at, columns: null (automatic) | [names], updated, deleted,
+ *                             schedule: {enabled, cron, set_by, set_at, last_at, next_at}}
  *   datasets.search_estimate the last estimate (rows or files, columns, index size, time)
  *   content_indexes          {_id: urn, alias, index (the live real index), status: building | ready | failed, docs,
- *                             bytes, languages, last_indexed_at, last_job, last_run_id, error, watermark, fingerprint,
+ *                             bytes, last_indexed_at, last_job, last_run_id, error, watermark, fingerprint,
  *                             fields, checked_at}
- *   content_jobs             {_id: 'cxj-…', urn, mode: full | changes, reason: enabled | settings | run | check | manual,
+ *   content_jobs             {_id: 'cxj-…', urn, mode: full | changes, reason: enabled | settings | run | schedule | check | manual,
  *                             status: queued | running | done | failed | cancelled, by, run_id, index, fingerprint,
  *                             created_at, started_at, finished_at, stats, error}
  *
@@ -28,6 +31,7 @@
  * their files' preview). Everyone else still finds the dataset in metadata search.
  */
 import crypto from 'node:crypto';
+import parser from 'cron-parser';
 import { col } from '../config/db.js';
 import { config } from '../config/env.js';
 import { audit, DataSource, Flow, FlowVersion, Run } from '../models/index.js';
@@ -36,9 +40,10 @@ import { mayManageDataset, producerOf } from './catalog.js';
 import { datasourceMap } from './connectors.js';
 import { launch } from './launcher.js';
 import { contentCheck, contentEstimate } from './python.js';
-import { es, ES_HL, marks, SearchDown } from './searchIndex.js';
+import { es, ES_HL, FUZZY, fuzzyOk, marks, partialOk, SearchDown, wordQuery } from './searchIndex.js';
 import { node, searchOn } from './searchNode.js';
-import { settings } from './settings.js';
+import { cronProblem } from './maintenance.js';
+import { scheduleTimezone, settings } from './settings.js';
 import { storageMap } from './storage.js';
 
 export const FLOW_ID = 'f-system-content-index';
@@ -48,17 +53,9 @@ const JOBS = () => col('content_jobs');
 const STATES = () => col('content_indexes');
 const MB = 1024 * 1024;
 const SECRET_NAME = /(password|passwd|secret|token|api_?key|private_?key|credential)/i; // the same as idfp/content.py
+// a true/false column that marks a row as deleted (the row stays in the table: a "soft delete")
+const DELETED_NAME = /^(is_?)?(deleted|removed)(_?flag)?$/i;
 const UPDATED_NAME = /^(updated|modified|changed|last_?modified|last_?updated|last_?changed|mtime)(_?at|_?on|_?time|_?date|_?ts)?$/i;
-
-// the languages Elasticsearch has rules for (word forms): one `stem_<code>` field each (idfp/content.py LANG_ANALYZERS)
-export const LANGS = {
-  ar: 'arabic', hy: 'armenian', eu: 'basque', bn: 'bengali', bg: 'bulgarian', ca: 'catalan', cs: 'czech', da: 'danish', nl: 'dutch',
-  en: 'english', et: 'estonian', fi: 'finnish', fr: 'french', gl: 'galician', de: 'german', el: 'greek', hi: 'hindi', hu: 'hungarian',
-  id: 'indonesian', ga: 'irish', it: 'italian', lv: 'latvian', lt: 'lithuanian', no: 'norwegian', fa: 'persian', pt: 'portuguese',
-  ro: 'romanian', ru: 'russian', sr: 'serbian', es: 'spanish', sv: 'swedish', tr: 'turkish', th: 'thai',
-};
-// languages people may set as a dataset's language (the override): those with rules, and a few the universal layer serves alone
-export const LANGUAGE_CHOICES = ['auto', ...Object.keys(LANGS), 'zh', 'ja', 'ko', 'vi'];
 
 export const CONTENT_DEFAULTS = { max_datasets: 300, max_index_mb: 2048, concurrent: 1, cpus: 1, check_minutes: 60, passage_chars: 1000, passage_overlap: 100,
   personal_tags: ['pii', 'personal', 'personal-data'] };
@@ -75,7 +72,8 @@ export const fieldOf = (name) => String(name).replace(/[.\s*?"\\,#]/g, '_').trim
 const TEXT = { type: 'text', analyzer: 'content_text' };
 const KW = { type: 'keyword' };
 const C_TEXT = { ...TEXT, copy_to: 'all', fields: { kw: { type: 'keyword', ignore_above: 256, normalizer: 'content_lower' } } };
-const C_TYPES = { text: C_TEXT, integer: { type: 'long' }, number: { type: 'double' }, boolean: { type: 'boolean' },
+// numbers are searchable as words too ("500" finds order 500): copied into `all` as they are written, besides the range filters
+const C_TYPES = { text: C_TEXT, integer: { type: 'long', copy_to: 'all' }, number: { type: 'double', copy_to: 'all' }, boolean: { type: 'boolean' },
   date: { type: 'date', format: 'strict_date_optional_time||epoch_millis||yyyy-MM-dd HH:mm:ss' } };
 
 /** The settings and mapping of a dataset's index: its known columns with their types, other columns as they come. */
@@ -83,14 +81,13 @@ export function indexBody(fields = []) {
   const c = {};
   for (const f of fields) if (f.chosen && C_TYPES[f.type]) c[f.field] = C_TYPES[f.type];
   const properties = {
-    kind: KW, row: KW, item: KW, col: KW, lang: KW, page: { type: 'integer' }, part: { type: 'integer' }, at: { type: 'date' },
+    kind: KW, row: KW, item: KW, col: KW, deleted: { type: 'boolean' }, page: { type: 'integer' }, part: { type: 'integer' }, at: { type: 'date' },
     file: { type: 'keyword', fields: { text: TEXT } }, uri: { type: 'keyword', index: false, doc_values: false },
     text: TEXT, // a passage
-    all: TEXT, // every text column of a row (copied from c.*)
+    all: TEXT, // every text and number column of a row (copied from c.*)
     long: { type: 'object', enabled: false }, // the start of a row's long texts (they are passages), to show
     c: { type: 'object', dynamic: true, properties: c },
   };
-  for (const [code, analyzer] of Object.entries(LANGS)) properties[`stem_${code}`] = { type: 'text', analyzer };
   return {
     settings: {
       number_of_shards: 1, number_of_replicas: 0, refresh_interval: '5s',
@@ -102,11 +99,10 @@ export function indexBody(fields = []) {
     },
     mappings: {
       dynamic: false, date_detection: false, numeric_detection: false,
-      _source: { excludes: ['stem_*'] }, // a second copy of the text, for searching only
       dynamic_templates: [
         { c_text: { path_match: 'c.*', match_mapping_type: 'string', mapping: C_TEXT } },
-        { c_long: { path_match: 'c.*', match_mapping_type: 'long', mapping: { type: 'double' } } }, // a later 1.5 must fit too
-        { c_double: { path_match: 'c.*', match_mapping_type: 'double', mapping: { type: 'double' } } },
+        { c_long: { path_match: 'c.*', match_mapping_type: 'long', mapping: { type: 'double', copy_to: 'all' } } }, // a later 1.5 must fit too
+        { c_double: { path_match: 'c.*', match_mapping_type: 'double', mapping: { type: 'double', copy_to: 'all' } } },
         { c_bool: { path_match: 'c.*', match_mapping_type: 'boolean', mapping: { type: 'boolean' } } },
       ],
       properties,
@@ -180,6 +176,10 @@ export async function columnsOf(d) {
 /** The "updated at" column: the owner's choice ('' none), else a date column named like updated_at. */
 const updatedOf = (d, cols) => (typeof d.search?.updated === 'string' ? d.search.updated || null
   : cols.find((c) => UPDATED_NAME.test(c.name) && (c.type === 'date' || c.type === 'text'))?.name || null);
+
+/** The "deleted" column: the owner's choice ('' none), else a true/false (or 0/1) column named like deleted or is_deleted. */
+const deletedOf = (d, cols) => (typeof d.search?.deleted === 'string' ? d.search.deleted || null
+  : cols.find((c) => DELETED_NAME.test(c.name) && (c.type === 'boolean' || c.type === 'integer'))?.name || null);
 
 /** The row key: a single primary key column a scan found, or MongoDB's _id. */
 const keyOf = (d, cols, connector) => {
@@ -262,7 +262,7 @@ export async function estimate(urn, user) {
   out.over_limit = r.index_bytes > out.max_index_bytes;
   await col('datasets').updateOne({ _id: d._id }, { $set: { search_estimate: out } });
   const cols = await columnsOf({ ...d, search_estimate: out });
-  return { ...out, columns: cols, updated: updatedOf(d, cols) };
+  return { ...out, columns: cols, updated: updatedOf(d, cols), deleted: d.kind === 'table' ? deletedOf(d, cols) : null };
 }
 
 // ---------------------------------------------------------------- the dataset's content search: state, settings
@@ -272,23 +272,64 @@ const stateOf = (urn) => STATES().findOne({ _id: urn });
 /** A dataset's content search, for its page: settings, columns, index state, recent jobs, and what this person may do. */
 export async function contentInfo(urn, user) {
   const d = await datasetOr404(urn);
-  const [cols, st, jobs, mayManage, mayRead, lim] = await Promise.all([columnsOf(d), stateOf(urn), JOBS().find({ urn }).sort({ created_at: -1 }).limit(10).toArray(),
+  const [cols, st, jobs, jobsTotal, mayManage, mayRead, lim] = await Promise.all([columnsOf(d), stateOf(urn), JOBS().find({ urn }, { projection: { fingerprint: 0 } }).sort({ created_at: -1 }).limit(10).toArray(), JOBS().countDocuments({ urn }),
     mayManageContent(user, d), mayReadContent(user, d), limits()]);
   let template = null;
   try { await sourceOf(d); } catch (e) { template = e.message; }
   return {
     urn, name: d.name, kind: d.kind, enabled: Boolean(d.search?.enabled), settings: d.search || null, estimate: d.search_estimate || null,
-    columns: cols, updated: updatedOf(d, cols), key: d.kind === 'table' ? keyOf(d, cols, (await DataSource.findOne({ name: d.system }, { connector: 1 }).lean())?.connector) : null,
-    state: st ? { ...st, ...(st.index && (await liveSizes(st.index))[st.index]), fingerprint: undefined } : null, jobs, may_manage: mayManage, may_search: mayRead, unsupported: template,
-    configured: searchOn(), languages: LANGUAGE_CHOICES, max_index_bytes: lim.max_index_mb * MB,
+    columns: cols, updated: updatedOf(d, cols), deleted: d.kind === 'table' ? deletedOf(d, cols) : null, key: d.kind === 'table' ? keyOf(d, cols, (await DataSource.findOne({ name: d.system }, { connector: 1 }).lean())?.connector) : null,
+    state: st ? { ...st, ...(st.index && (await liveSizes(st.index))[st.index]), fingerprint: undefined } : null, jobs, jobs_total: jobsTotal, may_manage: mayManage, may_search: mayRead, unsupported: template,
+    configured: searchOn(), max_index_bytes: lim.max_index_mb * MB,
   };
+}
+
+/** A page of a dataset's indexing jobs, newest first ("Show more" on the Search index panel). */
+export async function contentJobs(urn, { skip = 0, limit = 10 } = {}) {
+  await datasetOr404(urn);
+  const n = (v, d, max) => Math.min(max, Math.max(0, Number.parseInt(v, 10) || d));
+  return JOBS().find({ urn }, { projection: { fingerprint: 0 } }).sort({ created_at: -1 }).skip(n(skip, 0, 1e6)).limit(n(limit, 10, 100) || 10).toArray();
 }
 
 const cleanColumns = (v) => (v === null || v === undefined ? null : [...new Set((Array.isArray(v) ? v : []).map((x) => String(x).trim()).filter(Boolean))].slice(0, 500));
 
+/** The next time an indexing schedule fires (the schedules' time zone, like flows), or null. */
+const nextIndexAt = (cron, from = new Date()) => {
+  try {
+    return parser.parseExpression(cron, { currentDate: from, tz: scheduleTimezone() }).next().toDate();
+  } catch {
+    return null;
+  }
+};
+
+/** An indexing schedule from a request: {enabled, cron} → what is stored (null: none). */
+function scheduleOf(v, user) {
+  if (!v || typeof v !== 'object') return null;
+  const cron = String(v.cron ?? '').trim();
+  const enabled = v.enabled === true;
+  const bad = cronProblem(cron);
+  if (bad && (cron || enabled)) throw new HttpError(400, `schedule: ${bad}`);
+  return { enabled, cron, set_by: user.email, set_at: new Date(), last_at: null, next_at: enabled ? nextIndexAt(cron) : null };
+}
+
+/** An indexing schedule writes only the changed rows of a table: its owner must have chosen the "updated at" and the
+ *  "deleted" columns (removed rows are marked, never deleted), and the table needs a key to write rows again. */
+async function assertSchedulable(d) {
+  if (d.kind !== 'table') throw new HttpError(400, 'an indexing schedule is for tables: folders and exported datasets are checked every hour');
+  const cols = await columnsOf(d);
+  const missing = [];
+  if (!updatedOf(d, cols)) missing.push('the "updated at" column');
+  if (!deletedOf(d, cols)) missing.push('the "deleted" column');
+  if (missing.length) throw new HttpError(400, `choose ${missing.join(' and ')} first: a scheduled indexing writes only the rows changed since the last one`);
+  if (!keyOf(d, cols, (await DataSource.findOne({ name: d.system }, { connector: 1 }).lean())?.connector)) {
+    throw new HttpError(400, `${d.name} has no key column (primary key): changed rows cannot be told apart, so it cannot be indexed by changes`);
+  }
+}
+
 /**
- * Turn content search on or off, or change its columns, language or "updated at" column:
- * {enabled, columns: null | [names], language, updated}. On (or changed while on): a full indexing is queued.
+ * Turn content search on or off, or change its columns, "updated at" column, "deleted" column or indexing schedule:
+ * {enabled, columns: null | [names], updated, deleted, schedule: {enabled, cron}}. On (or a change of the columns while
+ * on): a full indexing is queued. The schedule queues nothing now: it indexes when it fires.
  */
 export async function setContent(urn, user, body = {}) {
   const d = await datasetOr404(urn);
@@ -302,12 +343,10 @@ export async function setContent(urn, user, body = {}) {
   await sourceOf(d); // a template table cannot be searched
   const next = { ...was };
   if ('columns' in body) next.columns = cleanColumns(body.columns);
-  if ('language' in body) {
-    const lang = String(body.language || 'auto');
-    if (!LANGUAGE_CHOICES.includes(lang)) throw new HttpError(400, `unknown language "${lang}"`);
-    next.language = lang;
-  }
   if ('updated' in body) next.updated = body.updated === null ? null : String(body.updated || '');
+  if ('deleted' in body) next.deleted = body.deleted === null ? null : String(body.deleted || '');
+  if ('schedule' in body) next.schedule = scheduleOf(body.schedule, user);
+  if (next.schedule?.enabled) await assertSchedulable({ ...d, search: next });
   const turningOn = body.enabled === true && !was.enabled;
   if (turningOn) {
     if (!searchOn()) throw new HttpError(503, 'content search is unavailable: no search node is set up');
@@ -322,15 +361,29 @@ export async function setContent(urn, user, body = {}) {
     await col('datasets').updateOne({ _id: urn }, { $set: { search: { ...next, enabled: false } } });
     return { enabled: false, settings: next };
   }
-  next.language ||= 'auto';
-  const changed = turningOn || JSON.stringify([was.columns ?? null, was.language || 'auto', was.updated ?? null]) !== JSON.stringify([next.columns ?? null, next.language, next.updated ?? null]);
+  delete next.language; // no longer used (one way of analysing text for every language)
+  const changed = turningOn || JSON.stringify([was.columns ?? null, was.updated ?? null, was.deleted ?? null]) !== JSON.stringify([next.columns ?? null, next.updated ?? null, next.deleted ?? null]);
   await col('datasets').updateOne({ _id: urn }, { $set: { search: next } });
   if (changed) {
     await STATES().updateOne({ _id: urn }, { $setOnInsert: { alias: aliasOf(urn), status: 'building', created_at: new Date() } }, { upsert: true });
     await queueJob(urn, { mode: 'full', reason: turningOn ? 'enabled' : 'settings', by: user.email });
   }
-  await audit(user.email, turningOn ? 'dataset.content_on' : 'dataset.content_settings', urn, { columns: next.columns ?? 'auto', language: next.language });
+  await audit(user.email, turningOn ? 'dataset.content_on' : 'dataset.content_settings', urn, { columns: next.columns ?? 'auto',
+    ...('schedule' in body && { schedule: next.schedule?.enabled ? next.schedule.cron : 'off' }) });
   return { enabled: true, settings: next, queued: changed };
+}
+
+/**
+ * Content search on, without asking the search node first: for the seed's example datasets, which are made before the
+ * search node may be up. The first indexing waits in the queue until the node answers (startJob).
+ */
+export async function seedContent(urn, by) {
+  const d = await col('datasets').findOne({ _id: urn }, { projection: { search: 1 } });
+  if (!d || d.search?.enabled) return false;
+  await col('datasets').updateOne({ _id: urn }, { $set: { search: { enabled: true, by, at: new Date() } } });
+  await STATES().updateOne({ _id: urn }, { $setOnInsert: { alias: aliasOf(urn), status: 'building', created_at: new Date() } }, { upsert: true });
+  await queueJob(urn, { mode: 'full', reason: 'enabled', by });
+  return true;
 }
 
 /** Re-index now: a full indexing, queued. */
@@ -475,6 +528,20 @@ export async function ensureFlow() {
   return flowReady;
 }
 
+const MAX_FILE_CHANGES = 2000; // more new, changed or removed files at once: everything again (a smaller run list)
+
+/** A folder's files new or changed since the last indexing, and the documents to drop first (removed and changed
+ *  files): {only, remove}, or null when it cannot be told (no file list kept) or too much changed. */
+export function fileChanges(before, now) {
+  if (!Array.isArray(before?.list) || !Array.isArray(now?.list)) return null;
+  const was = new Map(before.list);
+  const is = new Map(now.list);
+  const only = [...is].filter(([rel, sig]) => was.get(rel) !== sig).map(([rel]) => rel);
+  const gone = [...was.keys()].filter((rel) => !is.has(rel));
+  if (only.length + gone.length > MAX_FILE_CHANGES) return null;
+  return { only, remove: [...gone, ...only.filter((rel) => was.has(rel))] };
+}
+
 /** Start one queued job: create the new index (full) or write into the live one (changes), start the run. */
 async function startJob(job) {
   const d = await col('datasets').findOne({ _id: job.urn });
@@ -494,13 +561,19 @@ async function startJob(job) {
     const ds = src.datasource ? await DataSource.findOne({ name: src.datasource }, { connector: 1 }).lean() : null;
     const updated = d.kind === 'table' ? updatedOf(d, cols) : null;
     const key = d.kind === 'table' ? keyOf(d, cols, ds?.connector) : null;
+    const deleted = d.kind === 'table' ? deletedOf(d, cols) : null; // kept on each document as `deleted`: searches leave those out
     // only the changes: a table with an "updated at" column and a key, indexed before (its watermark known)
-    const canChange = d.kind === 'table' && updated && key && st.watermark !== undefined && st.watermark !== null && live.length > 0;
-    const mode = job.mode === 'changes' || job.mode === 'auto' ? (canChange ? 'changes' : 'full') : 'full';
-    // what the data looks like now (the hourly check compares with it later)
+    // what the data looks like now (the hourly check of folders compares with it later; a table's column names tell
+    // whether only the changed rows are enough)
     let fingerprint = null;
     if (d.kind === 'asset') fingerprint = { fp: `version:${(await assetItemsOf(src.asset)).version}` };
-    else fingerprint = (await contentCheck({ ...(await helperRequest(src)), datasets: [{ urn: d._id, source: src, updated }] }).catch((e) => ({ [d._id]: { error: e.message } })))[d._id];
+    else fingerprint = (await contentCheck({ ...(await helperRequest(src)), datasets: [{ urn: d._id, source: src, updated, files: true }] }).catch((e) => ({ [d._id]: { error: e.message } })))[d._id];
+    // a column added or dropped since the last indexing: every row again (old rows have no values for a new column)
+    const columnsChanged = Boolean(fingerprint?.cols && st.fingerprint?.cols && fingerprint.cols !== st.fingerprint.cols);
+    const canChange = d.kind === 'table' && updated && key && st.watermark !== undefined && st.watermark !== null && live.length > 0 && !columnsChanged;
+    // a folder: the files new or changed since the last indexing (names, sizes, tags), and those removed; no rule needed
+    const files = (job.mode === 'changes' || job.mode === 'auto') && (d.kind === 'folder' || d.kind === 'files') && live.length > 0 ? fileChanges(st.fingerprint, fingerprint) : null;
+    const mode = job.mode === 'changes' || job.mode === 'auto' ? (canChange || files ? 'changes' : 'full') : 'full';
     if (mode === 'full') {
       index = `${alias}-${stamp()}`;
       await es('PUT', `/${index}`, indexBody(cols));
@@ -512,35 +585,36 @@ async function startJob(job) {
       include: picked ? cols.filter((c) => c.chosen).map((c) => c.name) : null,
       exclude: cols.filter((c) => !c.chosen).map((c) => c.name),
       types: Object.fromEntries(cols.filter((c) => c.chosen && c.type !== 'other').map((c) => [c.name, c.type])),
-      language: d.search.language || 'auto', updated, key, since: mode === 'changes' ? st.watermark : null, max_bytes: lim.max_index_mb * MB,
+      updated, key, deleted, since: mode === 'changes' ? st.watermark : null, max_bytes: lim.max_index_mb * MB,
+      ...(files && mode === 'changes' && { only: files.only, remove: files.remove }),
     };
     const { createRun } = await import('./runs.js');
     const run = await createRun(FLOW_ID, 'content-index@scheduler', { params: { job: jobParams, datasource: src.datasource || '' }, trigger: 'search' });
     // limited CPUs: each part one CPU, at most `cpus` parts at a time (and lower priority: the step's setup)
     await Run.collection.updateOne({ _id: run._id }, { $set: { system: true, content_urn: d._id, content_job: job._id,
       'lock.steps.index.resources.num_cpus': 1, 'lock.steps.index.max_in_flight': Math.max(1, lim.cpus), 'lock.steps.parts.resources.num_cpus': 1 } });
-    await JOBS().updateOne({ _id: job._id }, { $set: { status: 'running', mode, run_id: run._id, index: index || alias, started_at: new Date(), fingerprint, updated, key } });
+    await JOBS().updateOne({ _id: job._id }, { $set: { status: 'running', mode, run_id: run._id, index: index || alias, started_at: new Date(), fingerprint, updated, key, deleted } });
     await STATES().updateOne({ _id: d._id }, { $set: { alias, running_job: job._id }, $setOnInsert: { status: 'building', created_at: new Date() } }, { upsert: true });
     await launch(run._id);
   } catch (e) {
     if (index) await es('DELETE', `/${index}`, undefined, { okStatus: [404] }).catch(() => {});
+    if (e instanceof SearchDown) { // the search node is not up (yet): the job waits in the queue, and is tried again
+      await JOBS().updateOne({ _id: job._id }, { $set: { status: 'queued' }, $unset: { claimed_at: '' } });
+      throw e;
+    }
     await JOBS().updateOne({ _id: job._id }, { $set: { status: 'failed', finished_at: new Date(), error: e.message } });
     await STATES().updateOne({ _id: d._id }, { $set: { error: e.message, error_at: new Date() }, $unset: { running_job: '' } });
     console.warn(`[content] could not start indexing ${d._id}: ${e.message}`);
   }
 }
 
-/** Sums of the index step's results: docs, rows, passages, pages, files, skipped, languages, a few skip reasons. */
+/** Sums of the index step's results: docs, rows, passages, pages, files, skipped, a few skip reasons. */
 async function statsOf(runId) {
   const items = await col('work_items').find({ run_id: runId, step_id: 'index', status: 'done' }, { projection: { fields: 1, key: 1 } }).toArray();
-  const out = { docs: 0, rows: 0, passages: 0, pages: 0, files: 0, skipped: 0, failed_docs: 0, parts: items.length, languages: {}, skipped_examples: [] };
+  const out = { docs: 0, rows: 0, passages: 0, pages: 0, files: 0, skipped: 0, deleted: 0, failed_docs: 0, parts: items.length, skipped_examples: [] };
   for (const it of items) {
     const f = it.fields || {};
-    for (const k of ['docs', 'rows', 'passages', 'pages', 'files', 'skipped', 'failed_docs']) out[k] += Number(f[k] || 0);
-    for (const pair of String(f.langs || '').split(',').filter(Boolean)) {
-      const [l, n] = pair.split(':');
-      out.languages[l] = (out.languages[l] || 0) + Number(n || 0);
-    }
+    for (const k of ['docs', 'rows', 'passages', 'pages', 'files', 'skipped', 'deleted', 'failed_docs']) out[k] += Number(f[k] || 0);
     if (f.skipped && out.skipped_examples.length < 5) out.skipped_examples.push({ item: it.key, reason: f.reason || '' });
   }
   return out;
@@ -600,10 +674,9 @@ async function finishJob(job, run) {
   const info = await es('GET', `/_cat/indices/${alias}?format=json&bytes=b&h=index,docs.count,store.size`, undefined, { okStatus: [404] });
   const row = Array.isArray(info.data) ? info.data[0] : null;
   const fields = await columnsOf((await col('datasets').findOne({ _id: job.urn })) || {}).catch(() => []);
-  const languages = job.mode === 'full' ? stats.languages : mergeCounts(st.languages || {}, stats.languages);
   await STATES().updateOne({ _id: job.urn }, {
-    $set: { alias, index: row?.index || job.index, status: 'ready', docs: Number(row?.['docs.count'] || 0), bytes: Number(row?.['store.size'] || 0), languages,
-      last_indexed_at: new Date(), last_job: job._id, last_run_id: run._id, fingerprint: job.fingerprint || null, watermark, error: null, key: job.key, updated: job.updated,
+    $set: { alias, index: row?.index || job.index, status: 'ready', docs: Number(row?.['docs.count'] || 0), bytes: Number(row?.['store.size'] || 0),
+      last_indexed_at: new Date(), last_job: job._id, last_run_id: run._id, fingerprint: job.fingerprint || null, watermark, error: null, key: job.key, updated: job.updated, deleted: job.deleted ?? null,
       fields: fields.filter((c) => c.chosen).map((c) => ({ name: c.name, field: c.field, type: c.type })), skipped: stats.skipped, skipped_examples: stats.skipped_examples },
     $unset: { running_job: '' },
   }, { upsert: true });
@@ -617,12 +690,6 @@ export function highest(vals) {
   const num = list.every((v) => typeof v === 'number' || (typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v)));
   return list.reduce((a, b) => (num ? Number(b) > Number(a) : String(b) > String(a)) ? b : a);
 }
-
-const mergeCounts = (a, b) => {
-  const out = { ...a };
-  for (const [k, v] of Object.entries(b)) out[k] = (out[k] || 0) + v;
-  return out;
-};
 
 /** Start queued jobs while fewer than `concurrent` run (oldest first). */
 export async function startJobs() {
@@ -645,16 +712,17 @@ export async function startJobs() {
 let checking = null;
 
 /**
- * Compare each searchable dataset with what was indexed (row count and newest "updated at" of a table, file names,
- * sizes and tags of a folder, the latest version of an exported dataset) and queue an indexing where it changed.
- * → {checked, changed: [urn], errors}.
+ * Compare each searchable folder and exported dataset with what was indexed (file names, sizes and tags of a folder, the
+ * latest version of an exported dataset) and queue an indexing where it changed. Tables are not compared (no row
+ * counts): their owners keep them current with an indexing schedule or Index again. → {checked, changed: [urn], errors}.
  */
 export function checkNow() {
   checking ||= (async () => {
     const out = { checked: 0, changed: [], errors: {} };
     try {
       const busy = new Set(await JOBS().distinct('urn', { status: { $in: ['queued', 'starting', 'running', 'finishing'] } }));
-      const list = await col('datasets').find({ 'search.enabled': true }).toArray();
+      // a Gone folder is not checked: its index stays as it was, and the first check after it is back brings it up to date
+      const list = await col('datasets').find({ 'search.enabled': true, kind: { $ne: 'table' }, gone_since: { $exists: false } }).toArray();
       const states = new Map((await STATES().find({ _id: { $in: list.map((d) => d._id) } }).toArray()).map((s) => [s._id, s]));
       const todo = [];
       for (const d of list) {
@@ -680,14 +748,12 @@ export function checkNow() {
           await STATES().updateOne({ _id: x.d._id }, { $set: { checked_at: new Date(), check_error: r.error || null } });
           if (r.error) { out.errors[x.d._id] = r.error; continue; }
           if (r.fp === x.st.fingerprint?.fp) continue;
-          // only the changes when rows were added or changed (not removed: a full one drops removed rows)
-          const fewer = r.rows !== null && r.rows !== undefined && x.st.fingerprint?.rows !== undefined && x.st.fingerprint?.rows !== null && r.rows < x.st.fingerprint.rows;
           out.changed.push(x.d._id);
-          await queueJob(x.d._id, { mode: fewer ? 'full' : 'auto', reason: 'check' });
+          await queueJob(x.d._id, { mode: 'auto', reason: 'check' }); // only the new, changed and removed files when it can
         }
       }
       await col('search_state').updateOne({ _id: 'content_check' }, { $set: { at: new Date(), checked: out.checked, changed: out.changed.length, errors: Object.keys(out.errors).length } }, { upsert: true });
-      if (out.changed.length) console.log(`[content] the hourly check found ${out.changed.length} changed dataset(s): indexing them again`);
+      if (out.changed.length) console.log(`[content] the hourly check found ${out.changed.length} changed folder(s) or exported dataset(s): indexing them again`);
     } finally {
       checking = null;
     }
@@ -713,7 +779,30 @@ export async function nodeMoved(by = null) {
 /** The node was turned on again (same address): changes made meanwhile are looked for at the next tick. */
 export const nodeBack = () => col('search_state').updateOne({ _id: 'content_check' }, { $set: { at: new Date(0) } }, { upsert: true });
 
-/** Every scheduler tick (the leader): finish ended jobs, start queued ones, the check when due. Never throws. */
+/** The owners' indexing schedules that are due: queue an indexing (a table: only the changed rows when it can). */
+async function scheduledJobs() {
+  const now = new Date();
+  // a Gone dataset is not indexed: its table is not there (the schedule goes on, so indexing starts again when it is back)
+  for (const d of await col('datasets').find({ 'search.enabled': true, 'search.schedule.enabled': true, gone_since: { $exists: false } }, { projection: { 'search.schedule': 1 } }).toArray()) {
+    const s = d.search.schedule;
+    const next = s.next_at ? new Date(s.next_at) : nextIndexAt(s.cron);
+    if (!next || next > now) continue;
+    // fire once: claim this firing first (several API instances), then queue
+    const claimed = await col('datasets').updateOne({ _id: d._id, 'search.schedule.next_at': s.next_at ?? null },
+      { $set: { 'search.schedule.last_at': now, 'search.schedule.next_at': nextIndexAt(s.cron, now) } });
+    if (!claimed.modifiedCount) continue;
+    const full = await col('datasets').findOne({ _id: d._id });
+    try {
+      await assertSchedulable(full);
+    } catch (e) {
+      console.warn(`[content] ${d._id}: scheduled indexing not started: ${e.message}`);
+      continue;
+    }
+    await queueJob(d._id, { mode: 'changes', reason: 'schedule', by: s.set_by });
+  }
+}
+
+/** Every scheduler tick (the leader): finish ended jobs, start queued ones, the schedules and the check when due. Never throws. */
 export async function contentTick() {
   if (!searchOn()) return;
   try {
@@ -722,6 +811,7 @@ export async function contentTick() {
     await JOBS().updateMany({ status: 'starting', claimed_at: { $lt: stale } }, { $set: { status: 'queued' } });
     await JOBS().updateMany({ status: 'finishing', claimed_at: { $lt: stale } }, { $set: { status: 'running' } });
     await finishJobs();
+    await scheduledJobs();
     await startJobs();
     await sweepOrphans().catch(() => {});
     const lim = await limits();
@@ -735,43 +825,32 @@ export async function contentTick() {
 
 // ---------------------------------------------------------------- searching
 
-const HIT_SOURCE = ['kind', 'row', 'item', 'file', 'uri', 'page', 'part', 'col', 'lang', 'c', 'long', 'text'];
+const HIT_SOURCE = ['kind', 'row', 'item', 'file', 'uri', 'page', 'part', 'col', 'c', 'long', 'text'];
 const words = (q) => String(q || '').trim().slice(0, 500);
-const analyzeCache = new Map();
+// rows marked as deleted (their "deleted" column true) stay in the index but are never found
+const NOT_DELETED = { bool: { must_not: { term: { deleted: true } } } };
 
-/** The word forms of a query in a language (for highlights of the second layer: "invoice" marks "invoices"). */
-async function stemsOf(q, langs) {
-  const out = new Set();
-  for (const l of langs.slice(0, 3)) {
-    const k = `${l}|${q}`;
-    if (!analyzeCache.has(k)) {
-      if (analyzeCache.size > 2000) analyzeCache.clear();
-      const r = await es('POST', '/_analyze', { analyzer: LANGS[l], text: q }).catch(() => null);
-      analyzeCache.set(k, (r?.data?.tokens || []).map((t) => t.token).filter((t) => t.length >= 3));
-    }
-    for (const t of analyzeCache.get(k)) out.add(t);
-  }
-  return [...out].slice(0, 12);
-}
-
-const escapeQs = (s) => s.replace(/[+\-=&|><!(){}[\]^"~*?:\\/]/g, '\\$&');
+/** The words of a query (at most 8): each must appear in the row or passage. */
+const queryWords = (text) => text.split(/\s+/).filter(Boolean).slice(0, 8);
 
 /**
- * The query: both layers (ICU words over every text column and passage; the word forms of the detected languages),
- * every word must appear; a column (by field) narrows it to that column; filters: [{column, field, type, op, value}].
+ * The query: every word must appear (ICU words, the same for every language, over every text column and passage),
+ * whole, as the beginning of a word ("invo" finds "invoice") or with a small spelling mistake (ranked in that order); the whole phrase ranks highest. A column (by field) narrows it to that column (its cells and
+ * its long texts' passages); filters: [{column, field, type, op, value}]. Partial words and spelling mistakes are
+ * matched when searching, so the indexes need nothing extra (no larger index, no re-indexing).
  */
 export function contentQuery(q, { field = null, filters = [] } = {}) {
   const must = [];
-  const filter = [];
+  const filter = [NOT_DELETED];
+  const should = [];
   const text = words(q);
   if (text) {
-    const l1 = field ? [`c.${field}`] : ['all', 'text', 'file.text'];
-    const layer1 = { multi_match: { query: text, fields: l1, operator: 'and', lenient: true } }; // lenient: a word against a number or date column matches nothing (no error)
-    const layer2 = { multi_match: { query: text, fields: ['stem_*'], operator: 'and', lenient: true } };
-    const inPassage = field ? { bool: { filter: [{ term: { col: field } }], must: [{ match: { text: { query: text, operator: 'and' } } }] } } : null;
-    const stemIn = field ? { bool: { must: [layer2], should: [{ exists: { field: `c.${field}` } }, { term: { col: field } }], minimum_should_match: 1 } } : layer2;
-    must.push({ bool: { should: [layer1, stemIn, ...(inPassage ? [inPassage] : []),
-      { multi_match: { query: text, type: 'phrase', fields: [field ? `c.${field}` : 'all'], boost: 2, lenient: true } }, ...(field ? [] : [{ match_phrase: { text: { query: text, boost: 2 } } }])], minimum_should_match: 1 } });
+    // lenient: a word against a number or date column matches nothing (no error)
+    const inCells = (w) => wordQuery(w, field ? [`c.${field}`] : ['all', 'text', 'file.text'], { extra: { lenient: true } });
+    const inPassages = (w) => ({ bool: { filter: [{ term: { col: field } }], must: [wordQuery(w, ['text'], { extra: { lenient: true } })] } });
+    for (const w of queryWords(text)) must.push(field ? { bool: { should: [inCells(w), inPassages(w)], minimum_should_match: 1 } } : inCells(w));
+    should.push({ multi_match: { query: text, type: 'phrase', fields: [field ? `c.${field}` : 'all'], boost: 2, lenient: true } });
+    if (!field) should.push({ match_phrase: { text: { query: text, boost: 2 } } });
   } else must.push({ match_all: {} });
   for (const f of filters) {
     const path = `c.${f.field}`;
@@ -783,16 +862,19 @@ export function contentQuery(q, { field = null, filters = [] } = {}) {
     } else if (f.type === 'boolean') filter.push({ term: { [path]: f.value === true || f.value === 'true' } });
     else if (f.value !== undefined && f.value !== '') filter.push({ match: { [path]: { query: String(f.value), operator: 'and', lenient: true } } });
   }
-  return { bool: { must, filter } };
+  return { bool: { must, filter, ...(should.length && { should }) } };
 }
 
-async function highlightOf(q, field, langs) {
+function highlightOf(q, field) {
   const text = words(q);
   if (!text) return undefined;
-  const stems = await stemsOf(text, langs);
   const fields = field ? [`c.${field}`, 'text'] : ['c.*', 'text', 'file.text'];
   const should = [{ multi_match: { query: text, fields, lenient: true } }];
-  if (stems.length) should.push({ query_string: { query: stems.map((t) => `${escapeQs(t)}*`).join(' OR '), fields, analyze_wildcard: false, lenient: true } });
+  // the beginnings of words and small spelling mistakes are marked too
+  for (const w of queryWords(text)) {
+    if (partialOk(w)) should.push({ multi_match: { query: w, type: 'bool_prefix', fields, lenient: true } });
+    if (fuzzyOk(w)) should.push({ multi_match: { query: w, fields, lenient: true, ...FUZZY } });
+  }
   return { ...ES_HL, require_field_match: false, highlight_query: { bool: { should } },
     fields: Object.fromEntries(fields.map((f) => [f, f === 'text' ? { fragment_size: 240, number_of_fragments: 2 } : { fragment_size: 160, number_of_fragments: 1 }])) };
 }
@@ -806,7 +888,7 @@ function hitOf(h, ds) {
   const columns = Object.entries(hl).filter(([k]) => k.startsWith('c.') && !k.endsWith('.kw')).map(([k, v]) => ({ column: name(k.slice(2)), text: marks(v[0]) }));
   return {
     id: h._id, urn: ds.urn, dataset: ds.name, kind: s.kind, row: s.row, item: s.item, file: s.file || null, uri: s.uri || null, page: s.page ?? null, part: s.part ?? null,
-    column: s.col ? name(s.col) : null, lang: s.lang || null, score: h._score,
+    column: s.col ? name(s.col) : null, score: h._score,
     values: s.kind === 'row' ? Object.fromEntries(Object.entries(s.c || {}).slice(0, 40).map(([k, v]) => [name(k), v])) : undefined,
     long: s.long ? Object.fromEntries(Object.entries(s.long).map(([k, v]) => [name(k), v])) : undefined,
     text: s.kind === 'passage' ? (hl.text ? hl.text.map(marks).join(' … ') : String(s.text || '').slice(0, 300)) : undefined,
@@ -834,14 +916,15 @@ export async function searchDataset(urn, user, { q = '', column = '', filters = 
   const st = await stateOf(urn);
   if (!st?.index) return { ...unavailable('building'), available: true, building: true };
   const fields = st.fields || [];
+  // its table is no longer there (a scan marked it Gone): nothing is found until the table is back; the index is kept
+  if (d.gone_since) return { available: true, gone: true, gone_since: d.gone_since, total: 0, hits: [], fields };
   const col_ = column ? fields.find((f) => f.name === column) : null;
   if (column && !col_) throw new HttpError(400, `${d.name} has no searchable column "${column}"`);
   const fl = resolveFilters(filters, fields);
   if (fl.some((x) => !x)) throw new HttpError(400, `${d.name} has no searchable column for one of the filters`);
-  const langs = Object.entries(st.languages || {}).filter(([l]) => LANGS[l]).sort((a, b) => b[1] - a[1]).map(([l]) => l);
   try {
     const body = { query: contentQuery(q, { field: col_?.field, filters: fl }), from, size, track_total_hits: true, _source: HIT_SOURCE,
-      highlight: await highlightOf(q, col_?.field, langs) };
+      highlight: highlightOf(q, col_?.field) };
     const { data } = await es('POST', `/${st.alias}/_search`, body, { timeout: Math.max(node().timeout_ms, 8000) });
     const ds = { urn, name: d.name, fields };
     return { available: true, total: data.hits.total.value, hits: data.hits.hits.map((h) => hitOf(h, ds)), fields };
@@ -856,9 +939,9 @@ export async function rowOf(urn, user, row) {
   const d = await datasetOr404(urn);
   if (!(await mayReadContent(user, d))) throw new HttpError(403, `you may not search the content of ${d.name}: only people who may use its data source can`);
   const st = await stateOf(urn);
-  if (!st?.alias) throw new HttpError(404, 'row not found');
+  if (!st?.alias || d.gone_since) throw new HttpError(404, 'row not found');
   try {
-    const { data } = await es('POST', `/${st.alias}/_search`, { size: 1, query: { bool: { filter: [{ term: { row: String(row) } }, { term: { kind: 'row' } }] } }, _source: HIT_SOURCE });
+    const { data } = await es('POST', `/${st.alias}/_search`, { size: 1, query: { bool: { filter: [{ term: { row: String(row) } }, { term: { kind: 'row' } }, NOT_DELETED] } }, _source: HIT_SOURCE });
     const h = data.hits.hits[0];
     if (!h) throw new HttpError(404, 'row not found');
     return hitOf(h, { urn, name: d.name, fields: st.fields || [] });
@@ -868,15 +951,16 @@ export async function rowOf(urn, user, row) {
   }
 }
 
-/** The searchable datasets a person may search (the Contents tab's choice): [{urn, name, kind, docs, status, fields}]. */
+/** The searchable datasets a person may search (the Contents tab's choice): [{urn, name, kind, docs, status, fields}].
+ *  status: ready, building, or gone (a scan no longer finds its table or folder: left out of searches until it is back). */
 export async function searchableFor(user) {
-  const list = await col('datasets').find({ 'search.enabled': true }, { projection: { name: 1, kind: 1, system: 1, owners: 1 } }).sort({ name: 1 }).toArray();
+  const list = await col('datasets').find({ 'search.enabled': true }, { projection: { name: 1, kind: 1, system: 1, owners: 1, gone_since: 1 } }).sort({ name: 1 }).toArray();
   const states = new Map((await STATES().find({ _id: { $in: list.map((d) => d._id) } }, { projection: { status: 1, docs: 1, fields: 1, index: 1 } }).toArray()).map((s) => [s._id, s]));
   const out = [];
   for (const d of list) {
     if (!(await mayReadContent(user, d))) continue;
     const s = states.get(d._id) || {};
-    out.push({ urn: d._id, name: d.name, kind: d.kind, docs: s.docs || 0, status: s.index ? 'ready' : s.status || 'building', fields: s.fields || [] });
+    out.push({ urn: d._id, name: d.name, kind: d.kind, docs: s.docs || 0, status: d.gone_since ? 'gone' : s.index ? 'ready' : s.status || 'building', fields: s.fields || [] });
   }
   return out;
 }
@@ -884,7 +968,7 @@ export async function searchableFor(user) {
 /**
  * The Contents tab: search several datasets at once. {q, datasets: [urn] | ['*'] (all the person may search), column,
  * filters, from, size} → {total, hits (each labelled with its dataset), counts: [{urn, name, count}], left_out: [{urn,
- * name, reason: no_column | building | not_allowed}]}. A column (or a filter's column) applies to the datasets that
+ * name, reason: no_column | building | not_allowed | gone}]}. A column (or a filter's column) applies to the datasets that
  * have it; the others are left out, with a note.
  */
 export async function searchMany(user, { q = '', datasets = ['*'], column = '', filters = [], from = 0, size = 20 } = {}) {
@@ -895,24 +979,26 @@ export async function searchMany(user, { q = '', datasets = ['*'], column = '', 
   const leftOut = all ? [] : datasets.filter((u) => !mine.some((d) => d.urn === u)).map((urn) => ({ urn, name: urn, reason: 'not_allowed' }));
   const states = new Map((await STATES().find({ _id: { $in: wanted.map((d) => d.urn) } }).toArray()).map((s) => [s._id, s]));
   const used = [];
-  const queries = [];
+  const byQuery = new Map(); // one query, the indexes it applies to
   for (const d of wanted) {
     const st = states.get(d.urn);
+    if (d.status === 'gone') { leftOut.push({ urn: d.urn, name: d.name, reason: 'gone' }); continue; }
     if (!st?.index) { leftOut.push({ urn: d.urn, name: d.name, reason: 'building' }); continue; }
     const fields = st.fields || [];
     const c = column ? fields.find((f) => f.name === column) : null;
     const fl = resolveFilters(filters, fields);
     if ((column && !c) || fl.some((x) => !x)) { leftOut.push({ urn: d.urn, name: d.name, reason: 'no_column' }); continue; }
     used.push({ ...d, st, fields });
-    // each dataset's own query (its column's field, its filters' types), limited to its index
-    queries.push({ bool: { filter: [{ term: { _index: st.index } }], must: [contentQuery(q, { field: c?.field, filters: fl })] } });
+    // each dataset's own query (its column's field, its filters' types); datasets with the same query share one clause
+    const query = JSON.stringify(contentQuery(q, { field: c?.field, filters: fl }));
+    byQuery.set(query, [...(byQuery.get(query) || []), st.index]);
   }
+  const queries = [...byQuery].map(([query, indexes]) => ({ bool: { filter: [{ terms: { _index: indexes } }], must: [JSON.parse(query)] } }));
   if (!used.length) return { available: true, total: 0, hits: [], counts: [], left_out: leftOut };
   try {
-    const langs = [...new Set(used.flatMap((d) => Object.entries(d.st.languages || {}).filter(([l]) => LANGS[l]).sort((a, b) => b[1] - a[1]).map(([l]) => l)))];
     const field = column ? used[0].fields.find((f) => f.name === column)?.field : null;
     const body = { query: { bool: { should: queries, minimum_should_match: 1 } }, from, size, track_total_hits: true, _source: HIT_SOURCE,
-      highlight: await highlightOf(q, field, langs), aggs: { by: { terms: { field: '_index', size: 1000 } } } };
+      highlight: highlightOf(q, field), aggs: { by: { terms: { field: '_index', size: 1000 } } } };
     const { data } = await es('POST', `/${PREFIX()}-*/_search?ignore_unavailable=true`, body, { timeout: Math.max(node().timeout_ms, 10000) });
     const byIndex = new Map(used.map((d) => [d.st.index, d]));
     const hits = data.hits.hits.map((h) => { const d = byIndex.get(h._index); return d ? hitOf(h, { urn: d.urn, name: d.name, fields: d.fields }) : null; }).filter(Boolean);

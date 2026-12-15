@@ -13,6 +13,8 @@ dependencies = [
   "fsspec>=2024.6",
   "s3fs>=2024.6",
   "pymongo>=4.8",
+  # ORC files: the time zone files its library needs, where the system has none (Windows)
+  "tzdata",
 ]
 
 [project.optional-dependencies]

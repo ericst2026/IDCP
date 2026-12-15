@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import i18next from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { api } from './api.js';
+import { api, dayPattern, dayToIso, getDateFormat, isoToDay } from './api.js';
 import { useAuth } from './auth.jsx';
 
 /** A coloured status word; without children, the status itself in the reader's language (common:status.*). */
@@ -76,6 +76,7 @@ const ICONS = {
   lineage: 'M4 3.5a1.5 1.5 0 1 0 0 .1M4 12.5a1.5 1.5 0 1 0 0 .1M12 8a1.5 1.5 0 1 0 0 .1M5.5 3.6c3 0 2.5 4.4 5 4.4M5.5 12.4c3 0 2.5-4.4 5-4.4',
   datasets: 'M2.5 3.5h8M2.5 6.5h8M2.5 9.5h4M11 8.6a2.1 2.1 0 1 0 0 4.2 2.1 2.1 0 1 0 0-4.2zM12.5 12.3l1.7 1.7',
   tables: 'M2 2.5h12v11H2zM2 6h12M2 9.75h12M6.5 6v7.5', // a grid (what a scan found)
+  calendar: 'M2.5 3.5h11v10h-11zM2.5 6.5h11M5.5 2v3M10.5 2v3',
   related: 'M3.5 2.5v5.2a2.3 2.3 0 0 0 2.3 2.3h4.7M3.5 2.5a1.4 1.4 0 1 0 0 .1M12.5 10a1.5 1.5 0 1 0 0 .1M3.5 7.7v5.8M3.5 13.5a1.4 1.4 0 1 0 0 .1',
 };
 
@@ -84,6 +85,37 @@ export function Icon({ name, size = 18 }) {
     <svg viewBox="0 0 16 16" width={size} height={size} aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
       <path d={ICONS[name] || ''} />
     </svg>
+  );
+}
+
+/**
+ * A day typed in the person's date format (Preferences), with a calendar button. `value` and `onChange` use
+ * "yyyy-mm-dd" ('' when empty); a day that is not real is marked and not passed on.
+ */
+export function DateInput({ value = '', onChange, placeholder, width = 130 }) {
+  const { t } = useTranslation('common');
+  const f = getDateFormat();
+  const [text, setText] = useState(isoToDay(value, f));
+  const [bad, setBad] = useState(false);
+  const sent = useRef(value);
+  const picker = useRef(null);
+  useEffect(() => { if (value !== sent.current) { sent.current = value; setText(isoToDay(value, f)); setBad(false); } }, [value, f]);
+  const send = (iso) => { sent.current = iso; onChange(iso); };
+  const typed = (v) => {
+    setText(v);
+    const iso = v.trim() ? dayToIso(v, f) : '';
+    setBad(iso === null);
+    if (iso !== null && iso !== sent.current) send(iso);
+  };
+  return (
+    <span className="date-input">
+      <input value={text} placeholder={placeholder || dayPattern(f)} title={dayPattern(f)} aria-invalid={bad || undefined} className={bad ? 'bad' : ''} style={{ width }}
+        onChange={(e) => typed(e.target.value)} onBlur={() => !bad && setText(isoToDay(sent.current, f))} />
+      <button type="button" className="date-pick" aria-label={t('pickDay')} title={t('pickDay')}
+        onClick={() => { try { picker.current.showPicker(); } catch { picker.current.focus(); } }}><Icon name="calendar" size={15} /></button>
+      <input ref={picker} type="date" tabIndex={-1} aria-hidden="true" className="date-native" value={sent.current || ''}
+        onChange={(e) => { setText(isoToDay(e.target.value, f)); setBad(false); send(e.target.value); }} />
+    </span>
   );
 }
 

@@ -1,0 +1,70 @@
+# The API (the server the web app talks to) and the seed (runs once: operators, flows, demo data, accounts).
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+spec:
+  selector: { app: api }
+  ports: [{ name: http, port: 8000 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  # 2 or more keeps IDCP working if one stops; only one of them runs schedules at a time
+  replicas: 1
+  selector:
+    matchLabels: { app: api }
+  template:
+    metadata:
+      labels: { app: api }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: api
+          image: idcp-api:dev
+          imagePullPolicy: IfNotPresent
+          command: ["node", "src/index.js"]
+          env:
+            - { name: NODE_ENV, value: production }
+          envFrom:
+            - configMapRef: { name: idcp-config }
+            - secretRef: { name: idcp-secrets }
+          ports: [{ containerPort: 8000 }]
+          volumeMounts: [{ name: hot, mountPath: /data/hot }]
+          readinessProbe:
+            httpGet: { path: /api/health, port: 8000 }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /api/health, port: 8000 }
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            failureThreshold: 5
+          resources:
+            requests: { cpu: 500m, memory: 1Gi }
+      volumes:
+        - { name: hot, persistentVolumeClaim: { claimName: idcp-hot } }
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: seed
+spec:
+  backoffLimit: 6
+  template:
+    spec:
+      enableServiceLinks: false
+      restartPolicy: OnFailure
+      containers:
+        - name: seed
+          image: idcp-api:dev
+          imagePullPolicy: IfNotPresent
+          command: ["node", "src/scripts/seed.js"]
+          envFrom:
+            - configMapRef: { name: idcp-config }
+            - secretRef: { name: idcp-secrets }
+          volumeMounts: [{ name: hot, mountPath: /data/hot }]
+      volumes:
+        - { name: hot, persistentVolumeClaim: { claimName: idcp-hot } }

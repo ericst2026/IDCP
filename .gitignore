@@ -5,6 +5,11 @@ __pycache__/
 .pytest_cache/
 *.egg-info/
 data/
+# the example table files the seed installs are part of the project
+!runtime/seed/data/
 frontend/dist/
 .env
 runtime/tests/cloud.env
+
+# exports downloaded from Backup & transfer
+idfp-export-*.zip

@@ -168,12 +168,47 @@ button.link:hover:not(:disabled) { background: none; text-decoration: underline;
 button.small, .small button { padding: 3px 10px; font-size: 13px; border-radius: 7px; }
 input, select, textarea { font: inherit; border: 1px solid color-mix(in srgb, var(--border) 70%, var(--muted)); border-radius: 8px; padding: 6px 10px; background: var(--panel); color: var(--text); max-width: 100%; }
 input:focus, select:focus, textarea:focus { outline: 3px solid var(--accent-soft); border-color: var(--accent); }
-input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); }
+input[type='radio'] { accent-color: var(--accent); }
+/* checkboxes: one drawn box for the whole app (the browser's own box looked different in every theme and took the
+   text inputs' padding). The size is !important so the rules that stretch a form's inputs never stretch a box. */
+input[type='checkbox'] {
+  appearance: none; -webkit-appearance: none; display: inline-grid; place-content: center; vertical-align: middle;
+  flex: none !important; box-sizing: border-box; width: 18px !important; height: 18px !important; min-width: 18px; max-width: 18px;
+  margin: 0; padding: 0 !important; border: 1.5px solid color-mix(in srgb, var(--muted) 75%, var(--border)); border-radius: 5px;
+  background: var(--panel); cursor: pointer; transition: background-color 0.12s, border-color 0.12s, box-shadow 0.12s;
+}
+input[type='checkbox']::before {
+  content: ''; width: 10px; height: 10px; background: #fff; transform: scale(0); transition: transform 0.12s ease-out;
+  clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%); /* a tick */
+}
+input[type='checkbox']:checked, input[type='checkbox']:indeterminate { background: var(--btn-bg); border-color: var(--btn-bg); }
+input[type='checkbox']:checked::before { transform: scale(1); }
+input[type='checkbox']:indeterminate::before { transform: scale(1); height: 2px; clip-path: none; }
+input[type='checkbox']:hover:not(:disabled) { border-color: var(--accent); }
+input[type='checkbox']:focus { outline: none; }
+input[type='checkbox']:focus-visible { box-shadow: 0 0 0 3px var(--accent-soft); border-color: var(--accent); }
+input[type='checkbox']:disabled { opacity: 0.5; cursor: not-allowed; }
+label:has(> input[type='checkbox']:not(:disabled)) { cursor: pointer; }
+/* a day typed in the person's date format (DateInput): the text box, a calendar button, the browser's picker hidden behind it */
+.date-input { position: relative; display: inline-flex; align-items: center; gap: 2px; vertical-align: middle; }
+.date-input input.bad { border-color: var(--danger); }
+.date-input .date-pick { padding: 4px 6px; line-height: 0; background: transparent; border-color: transparent; color: var(--muted); }
+.date-input .date-pick:hover { color: var(--text); }
+.date-input .date-native { position: absolute; right: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
+/* panels and blocks one under another, with the same space between them */
+.stack { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+/* the content of an open details.section: tighter gaps, room before its bottom border */
+.stack.section-body { gap: 10px; padding-bottom: 10px; }
+/* a content search hit: badge, place and a row's values on one line (wrapping when long) */
+.hit-line { gap: 6px; flex-wrap: wrap; align-items: baseline; }
+.hit-line .hit-values { flex: 1 1 300px; min-width: 0; }
+.hit-line .hit-open { margin-left: auto; }
+.stack.section-body > label.check, .stack.section-body > label.field { margin: 0; }
 textarea { width: 100%; font-family: ui-monospace, Consolas, monospace; font-size: 13.5px; }
 textarea.prose { font-family: inherit; font-size: 14px; resize: vertical; }
 label.field, div.field { display: flex; flex-direction: column; gap: 3px; margin-bottom: 10px; font-size: 13px; color: var(--muted); font-weight: 600; }
 label.field input, label.field select, label.field textarea { color: var(--text); font-size: 14px; font-weight: normal; }
-label.check { display: flex; gap: 8px; align-items: center; font-size: 14px; margin-bottom: 10px; flex-wrap: wrap; }
+label.check { display: flex; gap: 8px; align-items: center; line-height: 1.35; font-size: 14px; margin-bottom: 10px; flex-wrap: wrap; }
 label.check .help { flex-basis: 100%; margin-left: 24px; }
 
 .card { background: var(--panel); border: 1px solid var(--border); box-shadow: var(--card-shadow, none); border-radius: var(--radius); padding: 16px 18px; min-width: 0; }
@@ -632,6 +667,8 @@ input.content-q { max-width: 520px; }
 .form-label { display: flex; flex-direction: column; gap: 1px; padding-top: 6px; min-width: 0; overflow-wrap: anywhere; }
 .form-control { min-width: 0; }
 .form-control > input:not([type='checkbox']), .form-control > select { box-sizing: border-box; }
+/* a box in a form row: as tall as a text box, so it lines up with the row's label */
+.form-grid .form-control > label.check { min-height: 34px; margin: 0; }
 .form-rule { grid-column: 1 / -1; border-top: 1px solid var(--border); }
 .preset-line { display: flex; align-items: center; gap: 6px; }
 .preset-line .preset-select { flex: 1; min-width: 0; width: auto; }

@@ -244,6 +244,7 @@
     "{0} item(s) failed, {1} skipped because an input failed": ["{0} 项失败，{1} 项因输入失败而跳过", "{0} élément(s) en échec, {1} ignoré(s) car une entrée a échoué"],
     "{0} item(s) failed, {1} skipped because an input failed (step {2}: {3} of {4} item(s), {5} %; tolerated: {6} %)": ["{0} 项失败，{1} 项因输入失败而跳过（步骤 {2}：{4} 项中有 {3} 项，{5} %；容许：{6} %）", "{0} élément(s) en échec, {1} ignoré(s) car une entrée a échoué (étape {2} : {3} sur {4} élément(s), {5} % ; toléré : {6} %)"],
     "{0} item(s) failed, {1} skipped because an input failed (most in step {2}: {3} of {4} item(s))": ["{0} 项失败，{1} 项因输入失败而跳过（最多在步骤 {2}：{4} 项中有 {3} 项）", "{0} élément(s) en échec, {1} ignoré(s) car une entrée a échoué (surtout à l’étape {2} : {3} sur {4} élément(s))"],
+    "{0} item(s) failed, {1} skipped because an input failed (failed in step {2}: {3} of {4} item(s); most in step {5}: {6} of {7} item(s))": ["{0} 项失败，{1} 项因输入失败而跳过（失败于步骤 {2}：{4} 项中有 {3} 项；最多在步骤 {5}：{7} 项中有 {6} 项）", "{0} élément(s) en échec, {1} ignoré(s) car une entrée a échoué (échec à l’étape {2} : {3} sur {4} élément(s) ; surtout à l’étape {5} : {6} sur {7} élément(s))"],
     "{0} item(s) failed, {1} skipped because an input failed (at most {2} % of a step's items, in step {3}; tolerated: {4} %)": ["{0} 项失败，{1} 项因输入失败而跳过（单个步骤中最多 {2} % 的数据项，在步骤 {3}；容许：{4} %）", "{0} élément(s) en échec, {1} ignoré(s) car une entrée a échoué (au plus {2} % des éléments d’une étape, à l’étape {3} ; toléré : {4} %)"],
     "quality check(s) failed: {0}": ["质量检查未通过：{0}", "contrôle(s) qualité en échec : {0}"],
     "checks must be a list": ["checks 必须是列表", "checks doit être une liste"],
@@ -403,7 +404,6 @@
     "a {0} has no content search": ["{0} 没有内容搜索", "un {0} n’a pas de recherche de contenu"],
     "the exported dataset has no version yet: nothing to index": ["导出的数据集还没有版本：没有可索引的内容", "le jeu de données exporté n’a pas encore de version : rien à indexer"],
     "could not read {0}: {1}": ["无法读取 {0}：{1}", "impossible de lire {0} : {1}"],
-    "unknown language \"{0}\"": ["未知语言“{0}”", "langue inconnue « {0} »"],
     "content search is unavailable: no search node is set up": ["内容搜索不可用：未设置搜索节点", "la recherche de contenu n’est pas disponible : aucun nœud de recherche n’est configuré"],
     "content search is unavailable: the search node is not reachable": ["内容搜索不可用：无法连接搜索节点", "la recherche de contenu n’est pas disponible : le nœud de recherche est injoignable"],
     "{0} datasets are searchable already, the most allowed (Admin → Settings → Search): turn one off first, or ask an admin for a higher limit": ["已有 {0} 个数据集可搜索内容，已达上限（管理 → 设置 → 搜索）：请先关闭一个，或请管理员提高上限", "{0} jeux de données sont déjà cherchables, le maximum permis (Administration → Paramètres → Recherche) : désactivez-en un d’abord, ou demandez une limite plus haute à un administrateur"],
@@ -413,6 +413,10 @@
     "{0} has no searchable column \"{1}\"": ["{0} 没有可搜索的列“{1}”", "{0} n’a pas de colonne cherchable « {1} »"],
     "{0} has no searchable column for one of the filters": ["{0} 没有某个筛选条件所需的可搜索列", "{0} n’a pas de colonne cherchable pour l’un des filtres"],
     "row not found": ["未找到该行", "ligne introuvable"],
-    "the index is already being rebuilt": ["索引已在重建中", "l’index est déjà en cours de reconstruction"]
+    "the index is already being rebuilt": ["索引已在重建中", "l’index est déjà en cours de reconstruction"],
+    "this is a system flow: the platform runs and updates it, so it cannot be changed, run or deleted here": ["这是系统流程：由平台运行和更新，因此不能在此修改、运行或删除", "c’est un flux système : la plateforme l’exécute et le met à jour, il ne peut donc pas être modifié, lancé ni supprimé ici"],
+    "{0} has no key column (primary key): changed rows cannot be told apart, so it cannot be indexed by changes": ["{0} 没有键列（主键）：无法区分更改的行，因此不能按更改索引", "{0} n’a pas de colonne clé (clé primaire) : les lignes modifiées ne peuvent pas être distinguées, il ne peut donc pas être indexé par changements"],
+    "choose {0} first: a scheduled indexing writes only the rows changed since the last one": ["请先选择{0}：定时索引只写入自上次以来更改的行", "choisissez d’abord {0} : une indexation planifiée n’écrit que les lignes modifiées depuis la dernière"],
+    "an indexing schedule is for tables: folders and exported datasets are checked every hour": ["定时索引仅用于表：文件夹和导出数据集每小时检查一次", "une indexation planifiée est pour les tables : les dossiers et les jeux de données exportés sont vérifiés toutes les heures"]
   }
 }

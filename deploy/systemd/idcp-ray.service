@@ -1,0 +1,21 @@
+[Unit]
+Description=IDCP: Ray (runs the flows)
+After=network-online.target 
+Wants=network-online.target
+
+[Service]
+User=idcp
+Group=idcp
+WorkingDirectory=/opt/idcp/IDCP/runtime
+# the keys in /etc/idcp/idcp.env are for the API only: Ray never sees them
+Environment=PATH=/opt/idcp/IDCP/runtime/.venv/bin:/usr/local/bin:/usr/bin:/bin
+Environment=PYTHONPATH=/opt/idcp/IDCP/runtime
+Environment=IDFP_PACKAGE_CACHE=/var/lib/idcp/ray/packages IDFP_CACHE_DIR=/var/lib/idcp/ray/inputs
+LimitNOFILE=65536
+# one machine: this Ray does the work itself. For workers on more machines see install/centos.md (More workers)
+ExecStart=/opt/idcp/IDCP/runtime/.venv/bin/ray start --head --port=6379 --dashboard-host=0.0.0.0 --dashboard-port=8265 --block
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

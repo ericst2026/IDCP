@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { api, fmtBytes, fmtTime } from '../api.js';
 import { Badge, dialog, useAsync, usePoll } from '../components.jsx';
+import { DataTable, optionsOf } from '../DataTable.jsx';
 import { useAuth } from '../auth.jsx';
 import { CronField } from './AdminSettings.jsx';
 
@@ -228,7 +229,7 @@ function ContentSearch({ v, def, setIn }) {
         <Field label={t(k('passage'))} help={t(k('passageHelp'))} def={t(k('chars'), { count: def.passage_chars })}>{n('passage_chars', 200, 10000, 100, t(k('charsUnit')))}</Field>
         <Field label={t(k('overlap'))} help={t(k('overlapHelp'))} def={t(k('chars'), { count: def.passage_overlap })}>{n('passage_overlap', 0, 2000, 100, t(k('charsUnit')))}</Field>
         <Field label={t(k('personal'))} help={t(k('personalHelp'))} def={(def.personal_tags || []).join(', ')}>
-          <input value={tags} onChange={(e) => { setTags(e.target.value); setIn('content_search', 'personal_tags', e.target.value.split(',').map((x) => x.trim()).filter(Boolean)); }} />
+          <input value={tags} onChange={(e) => { setTags(e.target.value); setIn('content_search', 'personal_tags', e.target.value.split(',').map((x) => x.trim()).filter(Boolean)); }} style={{ width: '100%' }} />
         </Field>
       </tbody></table>
       <SearchableDatasets />
@@ -269,22 +270,25 @@ function SearchableDatasets() {
       {error && <p className="error small">{error}</p>}
       {d && !d.datasets.length && <p className="muted small">{t(k('none'))}</p>}
       {d && d.datasets.length > 0 && (
-        <table className="small">
-          <thead><tr><th>{t(k('dataset'))}</th><th>{t(k('status'))}</th><th className="num">{t(k('docs'))}</th><th className="num">{t(k('size'))}</th><th>{t(k('lastIndexed'))}</th><th>{t(k('owners'))}</th><th /></tr></thead>
-          <tbody>{d.datasets.map((x) => (
-            <tr key={x.urn}>
-              <td><Link to={`/datasets/${x.urn}`}>{x.name}</Link></td>
-              <td><Badge s={x.status === 'ready' ? 'up' : x.status === 'failed' ? 'down' : 'warn'}>{t(k(`states.${x.status}`), { defaultValue: x.status })}</Badge>
+        <DataTable id="admin-searchable" compact rows={d.datasets} rowKey={(x) => x.urn} searchPlaceholder={t(k('searchDatasets'))}
+          filters={[
+            { key: 'status', label: t(k('status')), options: optionsOf(d.datasets, (x) => x.status, (v) => t(k(`states.${v}`), { defaultValue: v })), test: (x, v) => x.status === v },
+            { key: 'owner', label: t(k('owners')), options: optionsOf(d.datasets.flatMap((x) => (x.owners || []).map((o) => ({ o }))), (r) => r.o, nameOf), test: (x, v) => (x.owners || []).includes(v) },
+          ]}
+          columns={[
+            { key: 'name', label: t(k('dataset')), render: (x) => <Link to={`/datasets/${x.urn}`}>{x.name}</Link> },
+            { key: 'status', label: t(k('status')), render: (x) => (
+              <><Badge s={x.status === 'ready' ? 'up' : x.status === 'failed' ? 'down' : 'warn'}>{t(k(`states.${x.status}`), { defaultValue: x.status })}</Badge>
                 {x.run_id && <> <Link className="small" to={`/runs/${x.run_id}`}>{t(k('run'))}</Link></>}
-                {x.error && <div className="error small">{String(x.error).slice(0, 200)}</div>}</td>
-              <td className="num">{x.docs}</td>
-              <td className="num">{fmtBytes(x.bytes)}</td>
-              <td>{x.last_indexed_at ? fmtTime(x.last_indexed_at) : '—'}</td>
-              <td className="small">{(x.owners || []).map(nameOf).join(', ') || '—'}</td>
-              <td className="actions"><button className="small danger" onClick={() => off(x)}>{t(k('turnOff'))}</button></td>
-            </tr>
-          ))}</tbody>
-        </table>
+                {x.error && <div className="error small">{String(x.error).slice(0, 200)}</div>}</>
+            ) },
+            { key: 'docs', label: t(k('docs')), className: 'num' },
+            { key: 'bytes', label: t(k('size')), className: 'num', render: (x) => fmtBytes(x.bytes) },
+            { key: 'last_indexed_at', label: t(k('lastIndexed')), render: (x) => (x.last_indexed_at ? fmtTime(x.last_indexed_at) : '—') },
+            { key: 'owners', label: t(k('owners')), className: 'small', sort: (x) => (x.owners || []).map(nameOf).join(', '), search: (x) => (x.owners || []).map(nameOf).join(' '),
+              render: (x) => (x.owners || []).map(nameOf).join(', ') || '—' },
+            { key: 'actions', label: '', sortable: false, className: 'actions', render: (x) => <button className="small danger" onClick={() => off(x)}>{t(k('turnOff'))}</button> },
+          ]} />
       )}
     </>
   );

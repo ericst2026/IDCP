@@ -8,10 +8,15 @@ RUN apt-get update \
  && pip3 install --no-cache-dir --break-system-packages "fsspec>=2024.6" "pyyaml>=6"
 
 # data source drivers: Test, Browse and Preview run here
+# (on a slow connection pip waits up to two minutes for data and tries more often; these two are used only while building)
+ARG PIP_DEFAULT_TIMEOUT=120
+ARG PIP_RETRIES=10
 ARG EXTRA_CONNECTORS=1
 COPY runtime/requirements-connectors.txt runtime/requirements-connectors-extra.txt /tmp/req/
-RUN pip3 install --no-cache-dir --break-system-packages -r /tmp/req/requirements-connectors.txt \
- && if [ "$EXTRA_CONNECTORS" = "1" ]; then       for pkg in $(grep -vE '^[[:space:]]*(#|$)' /tmp/req/requirements-connectors-extra.txt); do         pip3 install --no-cache-dir --break-system-packages "$pkg" || echo "WARNING: $pkg not installed (version conflict)"; done; fi
+# pip's downloads are kept in a build cache, not in the image: a build that stopped on a slow connection goes on where it was
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip3 install --break-system-packages -r /tmp/req/requirements-connectors.txt \
+ && if [ "$EXTRA_CONNECTORS" = "1" ]; then       for pkg in $(grep -vE '^[[:space:]]*(#|$)' /tmp/req/requirements-connectors-extra.txt); do         pip3 install --break-system-packages "$pkg" || echo "WARNING: $pkg not installed (version conflict)"; done; fi
 
 WORKDIR /app/server
 COPY server/package.json server/package-lock.json ./

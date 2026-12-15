@@ -1,0 +1,85 @@
+# Ray: one head (it only coordinates; run drivers live here) and the workers that do the work.
+# More workers:   kubectl -n idcp scale deployment ray-worker --replicas=4
+apiVersion: v1
+kind: Service
+metadata:
+  name: ray-head
+spec:
+  type: NodePort
+  selector: { app: ray-head }
+  ports:
+    - { name: gcs, port: 6379 }
+    - { name: dashboard, port: 8265, nodePort: 30266 }   # the Ray dashboard in a browser: http://<a node>:30266
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ray-head
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: ray-head }
+  template:
+    metadata:
+      labels: { app: ray-head }
+    spec:
+      enableServiceLinks: false
+      securityContext: { fsGroup: 100 }
+      containers:
+        - name: ray
+          image: idcp-ray:dev
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/bash", "-c"]
+          args: ["ray start --head --num-cpus=0 --port=6379 --dashboard-host=0.0.0.0 --dashboard-port=8265 --node-ip-address=$(POD_IP) --block"]
+          env:
+            - { name: POD_IP, valueFrom: { fieldRef: { fieldPath: status.podIP } } }
+            - { name: PYTHONPATH, value: /app/runtime }
+          ports: [{ containerPort: 6379 }, { containerPort: 8265 }]
+          volumeMounts:
+            - { name: hot, mountPath: /data/hot }
+            - { name: shm, mountPath: /dev/shm }
+          readinessProbe:
+            httpGet: { path: /api/version, port: 8265 }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 500m, memory: 2Gi }
+            limits: { memory: 4Gi }
+      volumes:
+        - { name: hot, persistentVolumeClaim: { claimName: idcp-hot } }
+        - { name: shm, emptyDir: { medium: Memory, sizeLimit: 2Gi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ray-worker
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: ray-worker }
+  template:
+    metadata:
+      labels: { app: ray-worker }
+    spec:
+      enableServiceLinks: false
+      securityContext: { fsGroup: 100 }
+      containers:
+        - name: ray
+          image: idcp-ray:dev
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/bash", "-c"]
+          # --num-cpus is how many steps this worker runs at once; keep it equal to the CPU limit below
+          args: ["ray start --address=ray-head:6379 --num-cpus=4 --node-ip-address=$(POD_IP) --block"]
+          env:
+            - { name: POD_IP, valueFrom: { fieldRef: { fieldPath: status.podIP } } }
+            - { name: PYTHONPATH, value: /app/runtime }
+          volumeMounts:
+            - { name: hot, mountPath: /data/hot }
+            - { name: shm, mountPath: /dev/shm }
+          resources:
+            requests: { cpu: "1", memory: 4Gi }
+            limits: { cpu: "4", memory: 8Gi }
+      volumes:
+        - { name: hot, persistentVolumeClaim: { claimName: idcp-hot } }
+        - { name: shm, emptyDir: { medium: Memory, sizeLimit: 2Gi } }

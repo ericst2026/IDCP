@@ -156,9 +156,9 @@ See **Which methods to write** and **One example per shape** below.
 | `file` | an `Item` handle: nothing is read until you ask | binary files (PDF, images, zip), huge files, files you only copy | read with `item.open()` or `item.rows()` to stream; `item.read_bytes()` loads the whole file |
 | `text` | the file decoded as UTF-8 (`str`) | text and Markdown | the whole file is in memory; a non-UTF-8 file fails the item |
 | `json` | the parsed JSON (`dict` or `list`) | results of earlier steps (most of them are JSON) | the whole file is in memory |
-| `records` | a `list` of row dicts | small and medium tables (JSON, JSON Lines, CSV, Parquet, database pages) | the whole table is in memory; CSV values arrive as text. For big tables use `file` + `item.rows()` |
+| `records` | a `list` of row dicts | small and medium tables (JSON, JSON Lines, CSV, Parquet, ORC, database pages) | the whole table is in memory; CSV values arrive as text. For big tables use `file` + `item.rows()` |
 
-With `records`, the format is taken from the file extension; without one, Parquet is recognised by its first bytes, then JSON, then JSON Lines, then CSV (the delimiter is guessed: `,` `;` tab `|`).
+With `records`, the format is taken from the file extension; without one, Parquet and ORC are recognised by their first bytes, then JSON, then JSON Lines, then CSV (the delimiter is guessed: `,` `;` tab `|`).
 
 ### output_ext
 
@@ -329,7 +329,7 @@ With `input_kind = "file"` you get an `Item`:
 | `item.meta`, `item.fields` | small facts from earlier steps (size, extension, row count, …) |
 | `item.read_bytes()`, `item.read_text()`, `item.read_json()` | the whole content |
 | `item.open("rb")` | a file object, to stream bytes |
-| `item.rows()` | the rows of a table, streamed (CSV, JSON Lines, Parquet, JSON, database pages): tables larger than memory are fine |
+| `item.rows()` | the rows of a table, streamed (CSV, JSON Lines, Parquet, ORC, JSON, database pages): tables larger than memory are fine |
 | `item.local_path()` | a local file path (downloaded to the node when needed) |
 
 Aggregates get a `Group` (`group.key`, `group.count`, `group.by`, `group.value`): `group.items()` gives each member as an `Item`, `group.values()` each member read as your `input_kind`, `group.records()` every row of every member, streamed. In `combine`, `parts.states()` gives each slice's result.

@@ -541,7 +541,7 @@
         "cpus": "CPU par indexation",
         "cpusHelp": "Parties d’un jeu de données indexées à la fois. L’indexation passe après les autres exécutions.",
         "check": "Chercher les changements externes toutes les",
-        "checkHelp": "Une vérification légère des jeux de données modifiés hors d’IDCP ; ceux qui ont changé sont indexés de nouveau.",
+        "checkHelp": "Une vérification légère des dossiers et des jeux de données exportés modifiés hors d’IDCP : seuls leurs fichiers modifiés sont indexés de nouveau. Les tables suivent l’indexation planifiée de leurs propriétaires.",
         "passage": "Longueur des passages",
         "passageHelp": "Les textes longs sont coupés en passages d’environ ce nombre de caractères. S’applique à la prochaine indexation complète.",
         "overlap": "Chevauchement des passages",
@@ -573,7 +573,8 @@
           "indexing": "indexation",
           "queued": "en attente",
           "failed": "échec"
-        }
+        },
+        "searchDatasets": "Rechercher des jeux de données…"
       }
     }
   },

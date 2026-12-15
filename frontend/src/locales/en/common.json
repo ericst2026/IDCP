@@ -1,6 +1,7 @@
 {
   "loading": "Loading…",
   "noMatch": "No match.",
+  "pickDay": "Pick a day",
   "pageNotFound": "Page not found.",
   "brand": {
     "subtitle": "Integrated Data Curation Platform",

@@ -1,6 +1,7 @@
 {
   "loading": "加载中…",
   "noMatch": "没有匹配项。",
+  "pickDay": "选择日期",
   "pageNotFound": "页面不存在。",
   "brand": {
     "subtitle": "集成数据整理平台",

@@ -1,0 +1,17 @@
+[Unit]
+Description=IDCP: the API (the server the web app talks to)
+After=network-online.target idcp-mongo.service idcp-ray.service idcp-minio-cold.service idcp-minio-warm.service
+Wants=network-online.target
+
+[Service]
+User=idcp
+Group=idcp
+EnvironmentFile=/etc/idcp/idcp.env
+WorkingDirectory=/opt/idcp/IDCP/server
+Environment=PATH=/opt/idcp/programs/node/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/opt/idcp/programs/node/bin/node src/index.js
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

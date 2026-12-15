@@ -1,6 +1,6 @@
 /**
  * Content search (services/contentIndex.js): who may search and change it, the limits, the queries (words in any
- * language, "invoice" finds "invoices", columns, ranges), several datasets at once (a column applies only to datasets
+ * script, word beginnings: "invoice" finds "invoices", small spelling mistakes, columns, ranges), several datasets at once (a column applies only to datasets
  * that have it), turning it off and deleting the dataset drop the index. The indexes are filled here directly (the
  * indexing itself runs on Ray: runtime/tests/test_content.py). Needs MongoDB and the search node (IDFP_TEST_SEARCH,
  * default the docker one on 127.0.0.1:9201); the parts that need the node are skipped when it does not answer. Uses
@@ -47,13 +47,13 @@ async function call(who, method, p, body) {
 const enc = encodeURIComponent;
 
 /** An index as an indexing run leaves it: created with the dataset's columns, filled, behind its alias, its state stored. */
-async function fill(urn, fields, docs, languages) {
+async function fill(urn, fields, docs) {
   const alias = ci.aliasOf(urn);
   const index = `${alias}-1`;
   await es('PUT', `/${index}`, { ...ci.indexBody(fields), aliases: { [alias]: {} } });
   const lines = docs.flatMap(([id, d]) => [JSON.stringify({ index: { _id: id } }), JSON.stringify(d)]);
   await es('POST', `/${index}/_bulk?refresh=true`, `${lines.join('\n')}\n`, { ndjson: true });
-  await col('content_indexes').updateOne({ _id: urn }, { $set: { alias, index, status: 'ready', docs: docs.length, languages, fields } }, { upsert: true });
+  await col('content_indexes').updateOne({ _id: urn }, { $set: { alias, index, status: 'ready', docs: docs.length, fields } }, { upsert: true });
 }
 
 before(async () => {
@@ -68,12 +68,12 @@ before(async () => {
     { name: 'locked-db', connector: 'mongodb', settings: { uri: 'mongodb://nowhere:1', database: 'hr', used_by: 'admins' } },
   ]);
   await col('datasets').insertMany([
-    { _id: NOTES, kind: 'table', system: 'shop-db', path: 'notes', name: 'shop-db/notes', owners: ['owner@idfp.local'], tags: [], search: { enabled: true, language: 'auto' },
+    { _id: NOTES, kind: 'table', system: 'shop-db', path: 'notes', name: 'shop-db/notes', owners: ['owner@idfp.local'], tags: [], search: { enabled: true },
       column_notes: [{ name: 'contact_email', tags: ['pii'] }],
       search_estimate: { columns: [{ name: 'note_id', type: 'text' }, { name: 'title', type: 'text' }, { name: 'body', type: 'text', long: true }, { name: 'contact_email', type: 'text' },
         { name: 'amount', type: 'number' }, { name: 'created_at', type: 'date' }, { name: 'api_token', type: 'text' }] } },
-    { _id: DOCS, kind: 'folder', system: 'cold', path: 'manuals', name: 'cold/manuals', owners: [], tags: [], search: { enabled: true, language: 'auto' } },
-    { _id: LOCKED, kind: 'table', system: 'locked-db', path: 'salaries', name: 'locked-db/salaries', owners: [], tags: [], search: { enabled: true, language: 'auto' } },
+    { _id: DOCS, kind: 'folder', system: 'cold', path: 'manuals', name: 'cold/manuals', owners: [], tags: [], search: { enabled: true } },
+    { _id: LOCKED, kind: 'table', system: 'locked-db', path: 'salaries', name: 'locked-db/salaries', owners: [], tags: [], search: { enabled: true } },
     { _id: 'ds:shop-db/other', kind: 'table', system: 'shop-db', path: 'other', name: 'shop-db/other', owners: ['owner@idfp.local'], tags: [] },
   ]);
   server = createApp().listen(0);
@@ -88,19 +88,19 @@ before(async () => {
   if (noNode) return;
   const f = (name, type) => ({ name, field: ci.fieldOf(name), type, chosen: true });
   await fill(NOTES, [f('note_id', 'text'), f('title', 'text'), f('amount', 'number'), f('created_at', 'date')], [
-    ['r|1', { kind: 'row', row: '1', item: 'p0', c: { note_id: 'n-1', title: 'Refund for a cancelled subscription', amount: 25, created_at: '2026-01-10' }, long: { body: 'The invoices…' },
-      lang: 'en', stem_en: 'Refund for a cancelled subscription' }],
-    ['r|2', { kind: 'row', row: '2', item: 'p0', c: { note_id: 'n-2', title: 'Ticket deux : factures en retard', amount: 140, created_at: '2026-03-15' }, lang: 'fr', stem_fr: 'Ticket deux : factures en retard' }],
-    ['r|3', { kind: 'row', row: '3', item: 'p0', c: { note_id: 'n-3', title: '季度维护合同', amount: 300, created_at: '2026-06-01' }, lang: 'zh' }],
-    ['p|1|body|1', { kind: 'passage', row: '1', col: 'body', part: 1, item: 'p0', text: 'The invoices for the maintenance contract were sent on time.', lang: 'en',
-      stem_en: 'The invoices for the maintenance contract were sent on time.' }],
-    ['p|3|body|1', { kind: 'passage', row: '3', col: 'body', part: 1, item: 'p0', text: '季度维护合同的发票已按时寄出。每张发票都列出了工时。', lang: 'zh' }],
-  ], { en: 2, fr: 1, zh: 2 });
+    ['r|1', { kind: 'row', row: '1', item: 'p0', c: { note_id: 'n-1', title: 'Refund for a cancelled subscription', amount: 25, created_at: '2026-01-10' }, long: { body: 'The invoices…' } }],
+    ['r|2', { kind: 'row', row: '2', item: 'p0', c: { note_id: 'n-2', title: 'Ticket deux : factures en retard', amount: 140, created_at: '2026-03-15' } }],
+    ['r|3', { kind: 'row', row: '3', item: 'p0', c: { note_id: 'n-3', title: '季度维护合同', amount: 300, created_at: '2026-06-01' } }],
+    ['r|4', { kind: 'row', row: '4', item: 'p0', c: { note_id: 'n-4', title: 'Refund already withdrawn', amount: 10, created_at: '2026-02-01' }, deleted: true }],
+    ['p|4|body|1', { kind: 'passage', row: '4', col: 'body', part: 1, item: 'p0', text: 'Withdrawn refund request, kept for the record.', deleted: true }],
+    ['p|1|body|1', { kind: 'passage', row: '1', col: 'body', part: 1, item: 'p0', text: 'The invoices for the maintenance contract were sent on time.' }],
+    ['p|3|body|1', { kind: 'passage', row: '3', col: 'body', part: 1, item: 'p0', text: '季度维护合同的发票已按时寄出。每张发票都列出了工时。' }],
+  ]);
   await fill(DOCS, [], [
     ['f|manual.pdf|2|1', { kind: 'passage', row: null, item: 'manual.pdf', file: 'manual.pdf', uri: 'idfp://cold/manuals/manual.pdf', page: 2, part: 1,
-      text: 'Exporting the monthly ledger: each invoice is archived after two years.', lang: 'en', stem_en: 'Exporting the monthly ledger: each invoice is archived after two years.' }],
-  ], { en: 1 });
-  await fill(LOCKED, [f('title', 'text')], [['r|1', { kind: 'row', row: '1', item: 'p0', c: { title: 'invoice of a salary' }, lang: 'en', stem_en: 'invoice of a salary' }]], { en: 1 });
+      text: 'Exporting the monthly ledger: each invoice is archived after two years.' }],
+  ]);
+  await fill(LOCKED, [f('title', 'text')], [['r|1', { kind: 'row', row: '1', item: 'p0', c: { title: 'invoice of a salary' } }]]);
 });
 
 after(async () => {
@@ -135,8 +135,8 @@ test('who may see, search and change it: owners and admins change it; people not
   assert.equal((await info('viewer', NOTES)).data.may_search, true);
   assert.equal((await info('other', LOCKED)).data.may_search, false);
   assert.equal((await info('admin', LOCKED)).data.may_search, true);
-  assert.match((await call('other', 'PUT', `/datasets/${enc(NOTES)}/content`, { language: 'fr' })).data.error, /only the owners/);
-  assert.equal((await call('viewer', 'PUT', `/datasets/${enc(NOTES)}/content`, { language: 'fr' })).status, 403);
+  assert.match((await call('other', 'PUT', `/datasets/${enc(NOTES)}/content`, { columns: null })).data.error, /only the owners/);
+  assert.equal((await call('viewer', 'PUT', `/datasets/${enc(NOTES)}/content`, { columns: null })).status, 403);
   const locked = await call('other', 'GET', `/datasets/${enc(LOCKED)}/content/search?q=invoice`);
   assert.equal(locked.status, 403);
   // not offered in the Contents tab, and left out when asked for by name
@@ -153,16 +153,21 @@ test('the most searchable datasets: one more is refused with a clear message', {
   await call('admin', 'PUT', '/admin/settings', { content_search: { max_datasets: 300 } });
 });
 
-test('words in any language: "invoice" finds "invoices", Chinese finds Chinese, passages link to their row', { skip: noNode }, async () => {
+test('words in any script: "invoice" finds "invoices", a typo still finds, Chinese finds Chinese, passages link to their row', { skip: noNode }, async () => {
   const s = (q, extra = '') => call('viewer', 'GET', `/datasets/${enc(NOTES)}/content/search?q=${enc(q)}${extra}`);
   const inv = (await s('invoice')).data;
   assert.ok(inv.hits.some((h) => h.kind === 'passage' && h.row === '1' && h.column === 'body' && h.text.includes('\u0002invoices\u0003')), JSON.stringify(inv.hits));
+  assert.ok((await s('invo')).data.hits.some((h) => h.row === '1'), 'the beginning of a word');
+  assert.ok((await s('invoces')).data.hits.some((h) => h.row === '1'), 'a small spelling mistake ("invoces" finds "invoices")');
   const fr = (await s('facture')).data;
   assert.deepEqual(fr.hits.map((h) => h.row), ['2']);
   assert.equal(fr.hits[0].highlight.columns[0].column, 'title');
   const zh = (await s('发票')).data;
   assert.ok(zh.hits.some((h) => h.row === '3' && h.text.includes('\u0002')));
   assert.equal((await s('维护合同')).data.hits[0].row, '3');
+  // a row marked as deleted (and its passages) stays in the index but is never found, nor opened
+  assert.ok(!(await s('withdrawn')).data.hits.length, 'a deleted row was found');
+  assert.equal((await call('viewer', 'GET', `/datasets/${enc(NOTES)}/content/row?row=4`)).status, 404);
   // a column, ranges on numbers and dates
   assert.deepEqual((await s('refund', '&column=title')).data.hits.map((h) => h.row), ['1']);
   const range = (await s('', `&filters=${enc(JSON.stringify([{ column: 'amount', gte: 100, lte: 200 }]))}`)).data;
@@ -190,6 +195,19 @@ test('several datasets: counts per dataset, a column applies only where it exist
   assert.ok(admin.datasets.every((d) => d.docs > 0 && d.bytes > 0));
 });
 
+test('a dataset a scan marked Gone is left out of search, and is found again when it is back', { skip: noNode }, async () => {
+  await col('datasets').updateOne({ _id: DOCS }, { $set: { gone_since: new Date(), gone_job: 'test' } });
+  const one = (await call('viewer', 'GET', `/datasets/${enc(DOCS)}/content/search?q=invoice`)).data;
+  assert.equal(one.gone, true);
+  assert.equal(one.total, 0);
+  const all = (await call('viewer', 'GET', '/search/content?q=invoice&datasets=*')).data;
+  assert.deepEqual(all.counts.map((c) => c.urn), [NOTES]);
+  assert.deepEqual(all.left_out.map((x) => [x.urn, x.reason]), [[DOCS, 'gone']]);
+  await col('datasets').updateOne({ _id: DOCS }, { $unset: { gone_since: '', gone_job: '' } });
+  const back = (await call('viewer', 'GET', '/search/content?q=invoice&datasets=*')).data;
+  assert.deepEqual(back.counts.map((c) => c.urn).sort(), [NOTES, DOCS]);
+});
+
 test('turning it off, or deleting the dataset, drops its index; an admin can turn one off', { skip: noNode }, async () => {
   const alias = ci.aliasOf(DOCS);
   assert.match((await call('other', 'PUT', `/datasets/${enc(NOTES)}/content`, { enabled: false })).data.error, /only the owners/); // not its owner
@@ -201,4 +219,27 @@ test('turning it off, or deleting the dataset, drops its index; an admin can tur
   assert.equal((await call('admin', 'DELETE', `/datasets/${enc(NOTES)}`)).status, 200);
   assert.equal((await es('GET', `/_alias/${notesAlias}`, undefined, { okStatus: [404] })).status, 404);
   assert.equal(await col('content_indexes').countDocuments({ _id: NOTES }), 0);
+});
+
+test('a folder by changes: new and changed files only, removed and changed files dropped first', () => {
+  const was = { list: [['a.txt', '10|x'], ['b.pdf', '20|y'], ['c.csv', '30|z']] };
+  const now = { list: [['a.txt', '10|x'], ['b.pdf', '21|y2'], ['d.md', '5|w']] };
+  const ch = ci.fileChanges(was, now);
+  assert.deepEqual(ch.only.sort(), ['b.pdf', 'd.md']);
+  assert.deepEqual(ch.remove.sort(), ['b.pdf', 'c.csv']);
+  assert.equal(ci.fileChanges({ fp: 'files:1:x' }, now), null, 'no file list kept (indexed before): everything again');
+  const many = { list: Array.from({ length: 2001 }, (_, i) => [`f${i}`, '1|a']) };
+  assert.equal(ci.fileChanges({ list: [] }, many), null, 'too many changes at once: everything again');
+  assert.deepEqual(ci.fileChanges(now, now), { only: [], remove: [] });
+});
+
+test('numbers are searchable as words; no spelling mistakes in words with digits', async () => {
+  const body = ci.indexBody([{ field: 'id', type: 'integer', chosen: true }, { field: 'amount', type: 'number', chosen: true }]);
+  assert.equal(body.mappings.properties.c.properties.id.copy_to, 'all');
+  assert.equal(body.mappings.properties.c.properties.amount.copy_to, 'all');
+  const { fuzzyOk } = await import('../src/services/searchIndex.js');
+  assert.equal(fuzzyOk('invoice'), true);
+  assert.equal(fuzzyOk('1500'), false);
+  assert.equal(fuzzyOk('SKU-77777'), false);
+  assert.equal(fuzzyOk('abc'), false);
 });

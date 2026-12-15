@@ -12,7 +12,7 @@ How to read this page:
 
 Things most operators share:
 
-- **Table operators** (`*_records`, `curator_text_*`, …) read any table file: JSON Lines, JSON (a list of objects), CSV or Parquet, and also database pages from `datasource_read`. They stream the rows, so files larger than memory are fine. They write a table again in their `format` parameter (`jsonl` unless said otherwise) and set the item field `rows`.
+- **Table operators** (`*_records`, `curator_text_*`, …) read any table file: JSON Lines, JSON (a list of objects), CSV, Parquet or ORC (ORC is read, not written), and also database pages from `datasource_read`. They stream the rows, so files larger than memory are fine. They write a table again in their `format` parameter (`jsonl` unless said otherwise) and set the item field `rows`.
 - **Field names** may point into nested objects with dots: `customer.id` reads `{"customer": {"id": …}}` (a literal key `customer.id` wins). Where an operator only takes top-level fields, its section says so.
 - **Every output format keeps every field of every row**, also when rows have different fields (MongoDB documents, `_errors` added to some rows). In CSV and Parquet a row without a field gets an empty value (`null` in Parquet); a Parquet column whose values mix types is stored as text.
 - **CSV values are text.** A CSV `amount` of `20` is the text `"20"`. Conditions compare it as a number when the other side is a number; `allowed` lists and `mask_fields` do not. Cast first with `reshape_records` when it matters.

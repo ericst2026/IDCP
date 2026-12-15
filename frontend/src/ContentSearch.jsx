@@ -1,15 +1,18 @@
 // Content search (plans/metadata-and-search.md, sections 3 to 6): searching the rows and texts inside datasets.
 //   ContentTab:   a dataset's Search tab: the Searchable content switch (an estimate first), the Search index panel
-//                 (state, last indexed, documents, size, languages, columns, indexing runs) and "Search in this dataset".
+//                 (state, last indexed, documents, size, columns, indexing runs) and "Search in this dataset".
 //   ContentsTab:  the Search page's Contents tab: one, several or all searchable datasets this person may search.
 // Hits are rows (with their values), or passages of long texts (linked to their row) and of files (with the page).
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { api, downloadFile, fmtBytes, fmtTime } from './api.js';
+import { api, downloadFile, fmtBytes, fmtDay, fmtTime } from './api.js';
 import { useAuth } from './auth.jsx';
-import { Badge, dialog, Modal, useAsync, usePoll } from './components.jsx';
+import { Badge, DateInput, dialog, Modal, MultiPick, useAsync, usePoll } from './components.jsx';
+import { DataTable, optionsOf } from './DataTable.jsx';
 import { Marked } from './pages/Search.jsx';
+import { CronField } from './pages/AdminSettings.jsx';
+import { offsetLabel } from './tz.js';
 
 const enc = encodeURIComponent;
 const PAGE = 20;
@@ -40,7 +43,7 @@ export function ContentTab({ x }) {
   };
   const st = c.state;
   return (
-    <div>
+    <div className="stack">
       <div className="card">
         <div className="row section-head">
           <h3 style={{ margin: 0 }}>{t('content.title')}</h3>
@@ -59,7 +62,7 @@ export function ContentTab({ x }) {
         {c.unsupported && <p className="small muted">{c.unsupported}</p>}
         {!c.enabled && c.configured && !c.unsupported && !c.may_manage && <p className="small muted">{t('content.askOwner')}</p>}
         {error && <p className="error small">{error}</p>}
-        {c.enabled && <IndexPanel c={c} st={st} nameOf={nameOf} />}
+        {c.enabled && <IndexPanel c={c} st={st} nameOf={nameOf} onSaved={info.reload} />}
       </div>
       {c.enabled && (c.may_search ? <DatasetSearch x={x} c={c} /> : <p className="card small muted">{t('content.notAllowed')}</p>)}
       {setup && <SetupDialog x={x} c={c} turnOn={setup.turnOn} onClose={() => setSetup(null)} onDone={() => { setSetup(null); info.reload(); }} />}
@@ -67,12 +70,18 @@ export function ContentTab({ x }) {
   );
 }
 
-/** The Search index panel: state, last indexed, documents, size, languages, columns, how it is kept current, the runs. */
-function IndexPanel({ c, st, nameOf }) {
+/** The Search index panel: state, last indexed, documents, size, columns, how it is kept current, the runs. */
+function IndexPanel({ c, st, nameOf, onSaved }) {
   const { t } = useTranslation('data');
+  const [more, setMore] = useState([]); // older runs "Show more" loaded
+  const [loading, setLoading] = useState(false);
+  const left = Math.max(0, (c.jobs_total || 0) - RUNS_SHOWN - more.length);
+  const showMore = async () => {
+    setLoading(true);
+    try { setMore([...more, ...(await api(`/datasets/${enc(c.urn)}/content/jobs`, { query: { skip: RUNS_SHOWN + more.length, limit: RUNS_PAGE } }))]); } finally { setLoading(false); }
+  };
   const status = c.jobs.find((j) => ['queued', 'starting', 'running', 'finishing'].includes(j.status))?.status;
   const state = status ? (status === 'queued' ? 'queued' : 'indexing') : st?.status || 'building';
-  const langs = Object.entries(st?.languages || {}).filter(([l]) => l !== '-').sort((a, b) => b[1] - a[1]);
   const picked = c.columns.filter((col) => col.chosen).map((col) => col.name);
   return (
     <>
@@ -86,42 +95,87 @@ function IndexPanel({ c, st, nameOf }) {
         <tr><td>{t('content.index.docs')}</td><td>{st?.docs ?? 0} · {fmtBytes(st?.bytes || 0)} <span className="muted">({t('content.index.limit', { size: fmtBytes(c.max_index_bytes) })})</span>
           {st?.skipped > 0 && <div className="muted">{t('content.index.skipped', { count: st.skipped })}{st.skipped_examples?.length ? `: ${st.skipped_examples.slice(0, 3).map((e) => `${e.item} (${e.reason})`).join(' · ')}` : ''}</div>}
         </td></tr>
-        <tr><td>{t('content.index.language')}</td><td>
-          {c.settings?.language && c.settings.language !== 'auto' ? t('content.index.languageSet', { lang: c.settings.language }) : t('content.index.languageAuto')}
-          {langs.length > 0 && <span className="muted"> · {langs.map(([l, n]) => `${l} ${n}`).join(', ')}</span>}
-        </td></tr>
         {c.kind !== 'folder' && c.kind !== 'files' && <tr><td>{t('content.index.columns')}</td><td>{picked.length ? picked.join(', ') : '—'}{!c.settings?.columns && <span className="muted"> ({t('content.index.columnsAuto')})</span>}</td></tr>}
         <tr><td>{t('content.index.current')}</td><td>
           {c.kind === 'table' ? (c.updated && c.key ? t('content.index.changesOnly', { column: c.updated }) : t('content.index.everything')) : c.kind === 'asset' ? t('content.index.latestVersion') : t('content.index.files')}
+          {c.kind === 'table' && c.deleted && <div className="small muted">{t('content.index.deletedBy', { column: c.deleted })}</div>}
         </td></tr>
+        {c.kind === 'table' && <tr><td>{t('content.schedule.title')}</td><td><IndexSchedule c={c} onSaved={onSaved} /></td></tr>}
         <tr><td>{t('content.index.runs')}</td><td>
           {!c.jobs.length && '—'}
-          {c.jobs.slice(0, 5).map((j) => (
-            <div key={j._id}>
-              <Badge s={JOB_BADGE[j.status] || ''}>{t(`content.jobs.${j.status}`, { defaultValue: j.status })}</Badge>
-              {' '}{t(`content.reasons.${j.reason}`, { defaultValue: j.reason })} · {t(`content.modes.${j.mode || 'full'}`, { defaultValue: j.mode })}
-              {' '}<span className="muted">{fmtTime(j.created_at)}{j.by && ` · ${nameOf(j.by)}`}</span>
-              {j.run_id && <> · <Link to={`/runs/${j.run_id}`}>{j.run_id}</Link></>}
-              {j.stats && <span className="muted"> · {t('content.jobs.stats', { docs: j.stats.docs || 0, rows: j.stats.rows || 0, passages: j.stats.passages || 0 })}</span>}
-              {j.error && <div className="error">{String(j.error).slice(0, 300)}</div>}
-            </div>
-          ))}
+          <div className="stack" style={{ gap: 6 }}>
+            {[...c.jobs.slice(0, RUNS_SHOWN), ...more].filter((j, i, all) => all.findIndex((x) => x._id === j._id) === i).map((j) => (
+              <div key={j._id}>
+                <Badge s={JOB_BADGE[j.status] || ''}>{t(`content.jobs.${j.status}`, { defaultValue: j.status })}</Badge>
+                {' '}{t(`content.reasons.${j.reason}`, { defaultValue: j.reason })} · {t(`content.modes.${j.mode || 'full'}`, { defaultValue: j.mode })}
+                {' '}<span className="muted">{fmtTime(j.created_at)}{j.by && ` · ${nameOf(j.by)}`}</span>
+                {j.run_id && <> · <Link to={`/runs/${j.run_id}`}>{j.run_id}</Link></>}
+                {j.stats && <span className="muted"> · {t('content.jobs.stats', { count: j.stats.docs || 0, docs: j.stats.docs || 0, rows: j.stats.rows || 0, passages: j.stats.passages || 0 })}</span>}
+                {j.error && <div className="error">{String(j.error).slice(0, 300)}</div>}
+              </div>
+            ))}
+            {left > 0 && <div><button className="small" disabled={loading} onClick={showMore}>{t('content.jobs.more', { count: left })}</button></div>}
+          </div>
         </td></tr>
       </tbody></table>
     </>
   );
 }
 
-const LANG_NAMES = (t, code) => (code === 'auto' ? t('content.setup.auto') : code);
+/**
+ * The owner's indexing schedule of a table: each time it fires, only the rows changed since the last indexing (by the
+ * "updated at" column; removed rows marked by the "deleted" column). Both columns and a key are needed: the rule is
+ * shown here, with what is missing.
+ */
+function IndexSchedule({ c, onSaved }) {
+  const { t } = useTranslation('data');
+  const { nameOf } = useAuth();
+  const s = c.settings?.schedule || {};
+  const [edit, setEdit] = useState(null); // {enabled, cron}
+  const [error, setError] = useState('');
+  const missing = [!c.updated && t('content.schedule.needUpdated'), !c.deleted && t('content.schedule.needDeleted'), !c.key && t('content.schedule.needKey')].filter(Boolean);
+  const zone = offsetLabel(localStorage.getItem('idfp.timezone'));
+  const save = async (schedule) => {
+    setError('');
+    try {
+      await api(`/datasets/${encodeURIComponent(c.urn)}/content`, { method: 'PUT', body: { schedule } });
+      setEdit(null);
+      onSaved();
+    } catch (e) { setError(e.message); }
+  };
+  return (
+    <div className="stack" style={{ gap: 6 }}>
+      {edit === null
+        ? <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          {s.enabled
+            ? <span>{t('content.schedule.on', { cron: s.cron, zone })}{s.next_at && <span className="muted"> · {t('content.schedule.next', { time: fmtTime(s.next_at) })}</span>}{s.set_by && <span className="muted"> · {t('content.schedule.setBy', { who: nameOf(s.set_by) })}</span>}</span>
+            : <span className="muted">{t('content.schedule.off')}</span>}
+          {c.may_manage && !missing.length && <button className="small" onClick={() => setEdit({ enabled: true, cron: s.cron || '0 * * * *' })}>{t('content.schedule.change')}</button>}
+          {c.may_manage && s.enabled && <button className="small" onClick={() => save({ enabled: false, cron: s.cron })}>{t('content.schedule.turnOff')}</button>}
+        </div>
+        : <div>
+          <label className="row" style={{ gap: 6, alignItems: 'center' }}><input type="checkbox" checked={edit.enabled} onChange={(e) => setEdit({ ...edit, enabled: e.target.checked })} style={{ width: 'auto' }} />{t('content.schedule.enabled')}</label>
+          <CronField value={edit.cron} disabled={!edit.enabled} onChange={(cron) => setEdit({ ...edit, cron })} timezone={localStorage.getItem('idfp.timezone')} next={s.enabled && s.cron === edit.cron ? s.next_at : null} />
+          <div className="row" style={{ marginTop: 8 }}><button className="primary small" onClick={() => save(edit)}>{t('common:actions.save')}</button><button className="small" onClick={() => { setEdit(null); setError(''); }}>{t('common:actions.cancel')}</button></div>
+        </div>}
+      {missing.length > 0 && <div className="inline-result bad small">{t('content.schedule.missing', { list: missing.join(', ') })}</div>}
+      {error && <div className="error small">{error}</div>}
+      <div className="help">{t('content.schedule.rule')}</div>
+    </div>
+  );
+}
 
-/** Turning it on (or changing it): the estimate, then the columns, the language and the "updated at" column. */
+const RUNS_SHOWN = 3; // the latest indexing runs on the panel; "Show more" adds the older ones, 10 at a time
+const RUNS_PAGE = 10;
+
+/** Turning it on (or changing it): the estimate, then the columns, the "updated at" and the "deleted" column. */
 function SetupDialog({ x, c, turnOn, onClose, onDone }) {
   const { t } = useTranslation('data');
   const [est, setEst] = useState(null);
   const [error, setError] = useState('');
   const [picks, setPicks] = useState(null); // names, or null: the automatic choice
-  const [language, setLanguage] = useState(c.settings?.language || 'auto');
   const [updated, setUpdated] = useState(c.updated || '');
+  const [deleted, setDeleted] = useState(c.deleted || '');
   const [saving, setSaving] = useState(false);
   useEffect(() => {
     api(`/datasets/${enc(x.urn)}/content/estimate`, { method: 'POST' }).then((r) => {
@@ -139,7 +193,7 @@ function SetupDialog({ x, c, turnOn, onClose, onDone }) {
     setSaving(true);
     setError('');
     try {
-      await api(`/datasets/${enc(x.urn)}/content`, { method: 'PUT', body: { ...(turnOn && { enabled: true }), columns: picks, language, ...(x.kind === 'table' && { updated: updated || '' }) } });
+      await api(`/datasets/${enc(x.urn)}/content`, { method: 'PUT', body: { ...(turnOn && { enabled: true }), columns: picks, ...(x.kind === 'table' && { updated: updated || '', deleted: deleted || '' }) } });
       onDone();
     } catch (e) { setError(e.message); setSaving(false); }
   };
@@ -166,26 +220,22 @@ function SetupDialog({ x, c, turnOn, onClose, onDone }) {
             <>
               <h4 style={{ marginBottom: 4 }}>{t('content.setup.columns')}</h4>
               <p className="small muted" style={{ marginTop: 0 }}>{t('content.setup.columnsHelp')}</p>
-              <table className="small"><thead><tr><th /><th>{t('content.setup.column')}</th><th>{t('content.setup.type')}</th><th /></tr></thead><tbody>
-                {cols.map((col) => (
-                  <tr key={col.name}>
-                    <td><input type="checkbox" disabled={col.type === 'other'} checked={col.type !== 'other' && chosen(col)} onChange={() => toggle(col)} aria-label={col.name} /></td>
-                    <td className="mono">{col.name}</td>
-                    <td>{t(`content.types.${col.type}`, { defaultValue: col.type })}{col.long && <span className="muted"> · {t('content.setup.long')}</span>}</td>
-                    <td>{col.personal && <Badge s="warn">{t('content.setup.personal')}</Badge>} {col.secret && <Badge s="warn">{t('content.setup.secret')}</Badge>}</td>
-                  </tr>
-                ))}
-              </tbody></table>
+              <DataTable id="content-columns" compact rows={cols} rowKey={(col) => col.name} searchPlaceholder={t('content.setup.searchColumns')}
+                filters={[
+                  { key: 'type', label: t('content.setup.type'), options: optionsOf(cols, (col) => col.type, (v) => t(`content.types.${v}`, { defaultValue: v })), test: (col, v) => col.type === v },
+                  { key: 'picked', label: t('content.setup.picked'), options: [{ value: 'yes', label: t('content.setup.pickedYes') }, { value: 'no', label: t('content.setup.pickedNo') }],
+                    test: (col, v) => (col.type !== 'other' && chosen(col)) === (v === 'yes') },
+                ]}
+                columns={[
+                  { key: 'pick', label: '', sortable: false, render: (col) => <input type="checkbox" disabled={col.type === 'other'} checked={col.type !== 'other' && chosen(col)} onChange={() => toggle(col)} aria-label={col.name} /> },
+                  { key: 'name', label: t('content.setup.column'), className: 'mono' },
+                  { key: 'type', label: t('content.setup.type'), render: (col) => <>{t(`content.types.${col.type}`, { defaultValue: col.type })}{col.long && <span className="muted"> · {t('content.setup.long')}</span>}</> },
+                  { key: 'flags', label: '', sortable: false, render: (col) => <>{col.personal && <Badge s="warn">{t('content.setup.personal')}</Badge>} {col.secret && <Badge s="warn">{t('content.setup.secret')}</Badge>}</> },
+                ]} />
               {picks && <button className="small" style={{ marginTop: 6 }} onClick={() => setPicks(null)}>{t('content.setup.automatic')}</button>}
             </>
           )}
           <table className="kv small" style={{ marginTop: 10 }}><tbody>
-            <tr><td>{t('content.setup.language')}</td><td>
-              <select value={language} onChange={(e) => setLanguage(e.target.value)} style={{ width: 'auto' }}>
-                {(c.languages || ['auto']).map((l) => <option key={l} value={l}>{LANG_NAMES(t, l)}</option>)}
-              </select>
-              <div className="help">{t('content.setup.languageHelp')}</div>
-            </td></tr>
             {x.kind === 'table' && (
               <tr><td>{t('content.setup.updated')}</td><td>
                 <select value={updated} onChange={(e) => setUpdated(e.target.value)} style={{ width: 'auto' }}>
@@ -193,6 +243,15 @@ function SetupDialog({ x, c, turnOn, onClose, onDone }) {
                   {cols.filter((col) => col.type === 'date' || col.type === 'text' || col.type === 'integer' || col.type === 'number').map((col) => <option key={col.name} value={col.name}>{col.name}</option>)}
                 </select>
                 <div className="help">{t('content.setup.updatedHelp')}</div>
+              </td></tr>
+            )}
+            {x.kind === 'table' && (
+              <tr><td>{t('content.setup.deleted')}</td><td>
+                <select value={deleted} onChange={(e) => setDeleted(e.target.value)} style={{ width: 'auto' }}>
+                  <option value="">{t('content.setup.noDeleted')}</option>
+                  {cols.filter((col) => col.type === 'boolean' || col.type === 'integer').map((col) => <option key={col.name} value={col.name}>{col.name}</option>)}
+                </select>
+                <div className="help">{t('content.setup.deletedHelp')}</div>
               </td></tr>
             )}
           </tbody></table>
@@ -217,16 +276,24 @@ function SearchControls({ fields, column, onColumn, ranges, onRanges, extra }) {
       </label>
       {rangeFields.map((f) => (
         <span key={f.name} className="small">{f.name}{' '}
-          <input type={f.type === 'date' ? 'date' : 'number'} value={ranges[f.name]?.gte ?? ''} placeholder={t('content.search.from')} style={{ width: f.type === 'date' ? 140 : 90 }}
-            onChange={(e) => onRanges({ ...ranges, [f.name]: { ...ranges[f.name], gte: e.target.value } })} />
-          {' – '}
-          <input type={f.type === 'date' ? 'date' : 'number'} value={ranges[f.name]?.lte ?? ''} placeholder={t('content.search.to')} style={{ width: f.type === 'date' ? 140 : 90 }}
-            onChange={(e) => onRanges({ ...ranges, [f.name]: { ...ranges[f.name], lte: e.target.value } })} />
+          {['gte', 'lte'].map((end, i) => {
+            const set = (v) => onRanges({ ...ranges, [f.name]: { ...ranges[f.name], [end]: v } });
+            return (
+              <span key={end}>{i > 0 && ' – '}
+                {f.type === 'date'
+                  ? <DateInput value={ranges[f.name]?.[end] ?? ''} onChange={set} />
+                  : <input type="number" value={ranges[f.name]?.[end] ?? ''} placeholder={t(end === 'gte' ? 'content.search.from' : 'content.search.to')} style={{ width: 90 }} onChange={(e) => set(e.target.value)} />}
+              </span>
+            );
+          })}
         </span>
       ))}
     </div>
   );
 }
+
+// one letter alone matches far too much to be useful (one Chinese, Japanese, Korean or Thai character is a word: allowed)
+const tooShort = (q) => [...q.trim()].length === 1 && !/[\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff]/.test(q);
 
 const filtersOf = (ranges) => JSON.stringify(Object.entries(ranges).filter(([, r]) => r && (r.gte || r.lte)).map(([column, r]) => ({ column, ...(r.gte && { gte: r.gte }), ...(r.lte && { lte: r.lte }) })));
 
@@ -250,6 +317,7 @@ function DatasetSearch({ x, c }) {
     } catch (e) { if (mine === seq.current) setError(e.message); }
   };
   useEffect(() => {
+    if (tooShort(q)) return undefined;
     const timer = setTimeout(() => run(0), 300);
     return () => clearTimeout(timer);
   }, [q, column, JSON.stringify(ranges)]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -259,7 +327,8 @@ function DatasetSearch({ x, c }) {
       <input type="search" className="content-q" value={q} placeholder={t('content.search.placeholder')} onChange={(e) => setQ(e.target.value)} aria-label={t('content.search.title')} />
       <SearchControls fields={fields} column={column} onColumn={setColumn} ranges={ranges} onRanges={setRanges} />
       {error && <p className="error small">{error}</p>}
-      {res && <Results res={res} kind={x.kind} system={x.system} onRow={(h) => setRow(h)} onMore={() => run(res.hits.length)} />}
+      {tooShort(q) && <p className="small muted">{t('content.search.tooShort')}</p>}
+      {res && !tooShort(q) && <Results res={res} kind={x.kind} system={x.system} onRow={(h) => setRow(h)} onMore={() => run(res.hits.length)} />}
       {row && <RowModal urn={row.urn} row={row.row} name={row.dataset} onClose={() => setRow(null)} />}
     </div>
   );
@@ -269,13 +338,14 @@ function DatasetSearch({ x, c }) {
 function Unavailable({ res }) {
   const { t } = useTranslation('data');
   if (res.building) return <p className="small muted">{t('content.search.building')}</p>;
+  if (res.gone) return <p className="inline-result bad small">{t('content.search.gone')}</p>;
   if (res.available === false) return <p className="inline-result bad small">{t(`content.search.${res.note === 'not_configured' ? 'notConfigured' : 'unavailable'}`)}</p>;
   return null;
 }
 
 function Results({ res, kind, system, onRow, onMore, showDataset = false }) {
   const { t } = useTranslation('data');
-  if (res.available === false || res.building) return <Unavailable res={res} />;
+  if (res.available === false || res.building || res.gone) return <Unavailable res={res} />;
   return (
     <div style={{ marginTop: 10 }}>
       <p className="small muted" style={{ marginTop: 0 }}>{t('content.search.found', { count: res.total })}</p>
@@ -294,27 +364,37 @@ function Hit({ h, kind, system, onRow, showDataset }) {
   };
   return (
     <div className="content-hit">
-      <div className="row" style={{ gap: 6 }}>
+      {/* a row: one line (its badge, the matched columns marked, then its other values); a passage: its place, then its text */}
+      <div className="row hit-line">
         {showDataset && <Link to={`/datasets/${h.urn}?tab=search`}><b>{h.dataset}</b></Link>}
         <Badge s={h.kind === 'row' ? 'c-blue' : 'c-teal'}>{t(`content.hit.${h.kind}`, { defaultValue: h.kind })}</Badge>
         {h.column && <span className="small muted">{t('content.hit.inColumn', { column: h.column, part: h.part })}</span>}
         {h.file && <span className="small"><button className="link small" onClick={download}>{h.file}</button>{h.page != null && <span className="muted"> · {t('content.hit.page', { page: h.page })}</span>}</span>}
-        {h.lang && <span className="small muted">{h.lang}</span>}
-        <span className="spacer" />
-        {h.row && (h.kind === 'passage' || showDataset) && <button className="small" onClick={() => onRow(h)}>{t('content.hit.openRow')}</button>}
+        {h.kind === 'row' && (
+          <span className="small hit-values">
+            {h.highlight.columns.map((x, i) => <span key={x.column}>{i > 0 && ' · '}<span className="muted">{x.column}:</span> <Marked text={x.text} /></span>)}
+            {Object.entries(h.values || {}).filter(([k]) => !matched.has(k)).slice(0, 8).map(([k, v], i) => (
+              <span key={k} className="muted">{(i > 0 || matched.size > 0) && ' · '}{k}: {short(v)}</span>
+            ))}
+          </span>
+        )}
+        {h.row && (h.kind === 'passage' || showDataset) && <button className="small hit-open" onClick={() => onRow(h)}>{t('content.hit.openRow')}</button>}
       </div>
       {h.kind === 'passage' && <div className="small" style={{ marginTop: 4 }}><Marked text={h.text} /></div>}
-      {h.kind === 'row' && (
-        <div className="small" style={{ marginTop: 4 }}>
-          {h.highlight.columns.map((x) => <div key={x.column}><span className="muted">{x.column}:</span> <Marked text={x.text} /></div>)}
-          <div className="muted">{Object.entries(h.values || {}).filter(([k]) => !matched.has(k)).slice(0, 8).map(([k, v]) => `${k}: ${short(v)}`).join(' · ')}</div>
-        </div>
-      )}
     </div>
   );
 }
 
-const short = (v) => { const s = typeof v === 'object' ? JSON.stringify(v) : String(v); return s.length > 80 ? `${s.slice(0, 80)}…` : s; };
+// a value as the hit shows it: dates and times in the person's format (Preferences), long values cut
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/;
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const asDate = (v) => (typeof v !== 'string' ? null : ISO_TIME.test(v) ? fmtTime(v) : ISO_DAY.test(v) ? fmtDay(v) : null);
+const short = (v) => {
+  const day = asDate(v);
+  if (day) return day;
+  const s = typeof v === 'object' ? JSON.stringify(v) : String(v);
+  return s.length > 80 ? `${s.slice(0, 80)}…` : s;
+};
 
 /** A row's values (a passage links to its row). */
 function RowModal({ urn, row, name, onClose }) {
@@ -326,18 +406,26 @@ function RowModal({ urn, row, name, onClose }) {
       {!r.data && !r.error && <p className="muted">{t('common:loading')}</p>}
       {r.data && (
         <table className="kv small"><tbody>
-          {Object.entries({ ...(r.data.values || {}), ...(r.data.long || {}) }).map(([k, v]) => <tr key={k}><td className="mono">{k}</td><td style={{ whiteSpace: 'pre-wrap' }}>{typeof v === 'object' ? JSON.stringify(v) : String(v)}{r.data.long?.[k] !== undefined && <span className="muted"> {t('content.row.cut')}</span>}</td></tr>)}
+          {Object.entries({ ...(r.data.values || {}), ...(r.data.long || {}) }).map(([k, v]) => <tr key={k}><td className="mono">{k}</td><td style={{ whiteSpace: 'pre-wrap' }}>{typeof v === 'object' ? JSON.stringify(v) : asDate(v) ?? String(v)}{r.data.long?.[k] !== undefined && <span className="muted"> {t('content.row.cut')}</span>}</td></tr>)}
         </tbody></table>
       )}
     </Modal>
   );
 }
 
-/** The Search page's Contents tab: pick datasets (one, several, all), one query over them, counts per dataset. */
+const FOUND_SHOWN = 6; // datasets listed under "Found in" before "+N more"
+const LEFT_OUT_SHOWN = 5;
+
+/**
+ * The Search page's Contents tab: all datasets or the ones picked (a search box, so hundreds fit), one query over them,
+ * the datasets with the most matches ("Found in": click one to search only it), the column and range filters folded away.
+ */
 export function ContentsTab({ q }) {
   const { t } = useTranslation('data');
   const list = useAsync(() => api('/search/content/datasets'));
   const [picked, setPicked] = useState([]); // [] = all
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [allFound, setAllFound] = useState(false);
   const [column, setColumn] = useState('');
   const [ranges, setRanges] = useState({});
   const [res, setRes] = useState(null);
@@ -355,29 +443,46 @@ export function ContentsTab({ q }) {
       if (me === seq.current) setRes(from ? { ...r, hits: [...(res?.hits || []), ...r.hits] } : r);
     } catch (e) { if (me === seq.current) setError(e.message); }
   };
-  useEffect(() => { run(0); }, [q, picked.join(','), column, JSON.stringify(ranges)]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!tooShort(q)) run(0); }, [q, picked.join(','), column, JSON.stringify(ranges)]); // eslint-disable-line react-hooks/exhaustive-deps
   if (list.error) return <p className="error">{list.error.message}</p>;
   if (!list.data) return <p className="muted">{t('common:loading')}</p>;
   if (!mine.length) return <div className="card"><p style={{ margin: 0 }}>{t('content.contents.none')}</p><p className="small muted" style={{ marginBottom: 0 }}>{t('content.contents.howTo')}</p></div>;
-  const toggle = (urn) => setPicked((p) => (p.includes(urn) ? p.filter((u) => u !== urn) : [...p, urn]));
-  const counts = new Map((res?.counts || []).map((c) => [c.urn, c.count]));
+  const names = new Map(mine.map((d) => [d.urn, d.name]));
+  const found = [...(res?.counts || [])].sort((x, y) => y.count - x.count);
+  const set = Object.values(ranges).filter((r) => r && (r.gte || r.lte)).length + (column ? 1 : 0);
+  const leftOut = res?.left_out || [];
   return (
     <div className="card">
-      <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
-        <span className="small muted">{t('content.contents.in')}</span>
+      <div className="row" style={{ flexWrap: 'wrap', gap: 8, alignItems: 'flex-start' }}>
+        <span className="small muted" style={{ paddingTop: 6 }}>{t('content.contents.in')}</span>
         <button className={`small ${picked.length ? '' : 'primary'}`} onClick={() => setPicked([])}>{t('content.contents.all', { count: mine.length })}</button>
-        {mine.map((d) => (
-          <button key={d.urn} className={`small ${picked.includes(d.urn) ? 'primary' : ''}`} onClick={() => toggle(d.urn)} title={d.status !== 'ready' ? t('content.states.building') : ''}>
-            {d.name}{counts.has(d.urn) && <span className="tab-count">{counts.get(d.urn)}</span>}
-          </button>
-        ))}
+        <div style={{ flex: '1 1 260px', maxWidth: 520 }}>
+          <MultiPick value={picked} options={mine.map((d) => d.urn)} labelOf={(u) => names.get(u) || u} placeholder={t('content.contents.pick')} onChange={setPicked} />
+        </div>
+        <button className={`small${filtersOpen || set ? ' primary' : ''}`} onClick={() => setFiltersOpen(!filtersOpen)} aria-expanded={filtersOpen}>
+          {set ? t('content.contents.filtersSet', { count: set }) : t('content.contents.filters')}
+        </button>
       </div>
-      <SearchControls fields={fields} column={column} onColumn={setColumn} ranges={ranges} onRanges={setRanges} />
-      {error && <p className="error small">{error}</p>}
-      {res?.left_out?.length > 0 && (
-        <p className="small muted">{t('content.contents.leftOut', { names: res.left_out.map((x) => `${x.name} (${t(`content.contents.why.${x.reason}`, { defaultValue: x.reason })})`).join(', ') })}</p>
+      {filtersOpen && <SearchControls fields={fields} column={column} onColumn={setColumn} ranges={ranges} onRanges={setRanges} />}
+      {found.length > 1 && (
+        <div className="row small" style={{ flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+          <span className="muted">{t('content.contents.foundIn')}</span>
+          {(allFound ? found : found.slice(0, FOUND_SHOWN)).map((c) => (
+            <button key={c.urn} className="small" title={t('content.contents.only', { name: c.name })} onClick={() => setPicked([c.urn])}>
+              {c.name}<span className="tab-count">{c.count}</span>
+            </button>
+          ))}
+          {found.length > FOUND_SHOWN && (
+            <button className="link small" onClick={() => setAllFound(!allFound)}>{allFound ? t('content.contents.fewer') : t('content.contents.moreFound', { count: found.length - FOUND_SHOWN })}</button>
+          )}
+        </div>
       )}
-      {res && <Results res={res} showDataset onRow={(h) => setRow(h)} onMore={() => run(res.hits.length)} />}
+      {error && <p className="error small">{error}</p>}
+      {leftOut.length > 0 && (
+        <p className="small muted">{t('content.contents.leftOut', { names: leftOut.slice(0, LEFT_OUT_SHOWN).map((x) => `${x.name} (${t(`content.contents.why.${x.reason}`, { defaultValue: x.reason })})`).join(', ') + (leftOut.length > LEFT_OUT_SHOWN ? ` ${t('content.contents.andMore', { count: leftOut.length - LEFT_OUT_SHOWN })}` : '') })}</p>
+      )}
+      {tooShort(q) && <p className="small muted">{t('content.search.tooShort')}</p>}
+      {res && !tooShort(q) && <Results res={res} showDataset onRow={(h) => setRow(h)} onMore={() => run(res.hits.length)} />}
       {row && <RowModal urn={row.urn} row={row.row} name={row.dataset} onClose={() => setRow(null)} />}
     </div>
   );

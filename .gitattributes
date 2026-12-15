@@ -1,0 +1,2 @@
+# the scripts that run inside Linux containers must keep Linux line ends, also in a checkout on Windows
+*.sh text eol=lf

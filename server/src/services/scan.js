@@ -256,7 +256,9 @@ function foundDoc(src, it, jobId, at) {
  */
 export async function applyScan(src, res, s, jobId = null) {
   const at = new Date();
-  const items = (res.items || []).filter((it) => it?.path && foundWanted(it, s));
+  // a file data source's top folder has the empty path (its files are at the top): include and exclude patterns name
+  // the folders below it
+  const items = (res.items || []).filter((it) => it && (it.path ? foundWanted(it, s) : it.object === 'folder' && src.type === 'datasource'));
   const docs = items.map((it) => foundDoc(src, it, jobId, at));
   const old = new Map((await col('found_tables').find({ source_type: src.type, source: src.name }, { projection: { hash: 1 } }).toArray()).map((d) => [d._id, d.hash]));
   const seen = new Set(docs.map((d) => d._id));

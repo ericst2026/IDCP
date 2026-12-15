@@ -1,0 +1,16 @@
+[Unit]
+Description=IDCP: MinIO warm (run work areas)
+After=network-online.target 
+Wants=network-online.target
+
+[Service]
+User=idcp
+Group=idcp
+Environment=MINIO_ROOT_USER=idfp-warm MINIO_ROOT_PASSWORD=idfp-warm-secret
+LimitNOFILE=65536
+ExecStart=/opt/idcp/programs/minio/bin/minio server /var/lib/idcp/warm --address :9310 --console-address :9311
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

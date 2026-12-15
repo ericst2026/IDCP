@@ -9,6 +9,9 @@
 #   api          IDCP control plane (Node.js: Express + Mongoose, scheduler)            localhost:8080
 #   search       search node (Elasticsearch + ICU): the metadata index behind Search     localhost:9201
 #   seed         one-shot: storage backends, demo data, example package and flows
+#   web-dev      the web app's dev server, only with --profile ui                         localhost:5280
+#
+# Production (code inside the images, the web app behind nginx): add -f docker-compose.prod.yml (install/docker.md)
 #
 # Ports avoid the ones UDPT (27018, 9000-9001, 9100-9101) and other local projects use.
 name: idcp
@@ -87,7 +90,7 @@ services:
       IDFP_RAY_DASHBOARD: http://ray-head:8265
       IDFP_API_URL_FOR_WORKERS: http://api:8000
       IDFP_DRIVER_LAUNCHER: ray
-      # the time zone schedules (flows' cron, backup, cleanup) run in; set IDFP_TIMEZONE in a .env file, a time zone name
+      # the time zone schedules (flows' cron, backup, cleanup) run in; set IDFP_TIMEZONE in a .env file: UTC or a UTC offset such as +09:00
       IDFP_TIMEZONE: ${IDFP_TIMEZONE:-UTC}
       # master key for stored passwords and keys (32 random bytes, e.g. `openssl rand -base64 32`), set in .env;
       # keep it safe and apart from backups: without it, stored secrets cannot be read
@@ -148,6 +151,26 @@ services:
       - ./data/hot:/data/hot
     depends_on:
       api: { condition: service_started }
+
+  # The web app's dev server in a container, for developing without Node.js on your computer:
+  #   docker compose --profile ui up -d      then http://localhost:5280
+  # frontend/src is mounted, so the page reloads when you save a file. (Without the profile, run it yourself:
+  # cd frontend && npm run dev.) A new library in package.json needs the image built again.
+  web-dev:
+    build: { context: ., dockerfile: docker/web.Dockerfile, target: dev }
+    image: idcp-web-dev:dev
+    container_name: idcp-web-dev
+    profiles: ["ui"]
+    restart: unless-stopped
+    environment:
+      IDFP_API: http://api:8000
+      CHOKIDAR_USEPOLLING: "true"   # file changes in a folder mounted from Windows are not always signalled
+    ports: ["5280:5280"]
+    volumes:
+      - ./frontend/src:/app/frontend/src
+      - ./frontend/index.html:/app/frontend/index.html
+      - ./frontend/vite.config.js:/app/frontend/vite.config.js
+    depends_on: [api]
 
   # ---------------------------------------------------------------- connector test systems
   # Only started with:  docker compose --profile connectors up -d   (used by runtime/tests/test_connectors_live.py)

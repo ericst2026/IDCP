@@ -677,6 +677,7 @@ test('an aggregate after failed items: within the tolerance it totals the items 
   assert.equal(strict.status, 'failed');
   assert.equal(strict.summary.steps.total.upstream_failed, 1, JSON.stringify(strict.summary.steps.total));
   assert.ok(strict.error.includes('step total: 1 of 1 item(s)'), strict.error); // the message names the step that decided
+  assert.ok(strict.error.includes('failed in step check: 1 of 4 item(s)'), strict.error); // and the step whose items failed
 
   // over the tolerance: the message names the step over it and the tolerance
   assert.equal((await call('POST', `/flows/${await flowId('tolerate')}/versions`, { spec: spec(0.1) })).status, 200);

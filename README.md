@@ -44,6 +44,12 @@ npm run dev                       # http://localhost:5280
 Sign in as `admin@idfp.local` / `admin1234` (also `engineer@idfp.local` / `engineer1234` and
 `viewer@idfp.local` / `viewer1234`). Open **Flows → pdf-ocr** and press **Run**.
 
+**Other ways to install** (step by step, each for beginners): [install-guide.md](install-guide.md) —
+without internet ([the offline bundle](install/offline-bundle.md), made by `tools/offline/pack.ps1`),
+on [Windows](install/windows.md) with or without Docker, on [CentOS](install/centos.md) with or without Docker,
+on [Kubernetes](install/kubernetes.md) (`deploy/k8s`), and production in Docker (`docker-compose.prod.yml`:
+the code inside the images, the web app behind nginx).
+
 | Service | Address |
 |---|---|
 | UI (Vite dev server) | http://localhost:5280 |

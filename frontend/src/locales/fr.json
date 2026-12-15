@@ -702,6 +702,7 @@
  "gets the imported one as its next version": "reçoit l'import comme version suivante",
  "has finished.": "est terminée.",
  "ignore the cache for every step": "ignorer le cache pour toutes les étapes",
+ "compute every item again (do not reuse results of earlier runs)": "recalculer chaque élément (ne pas réutiliser les résultats des exécutions précédentes)",
  "include passwords and keys": "inclure les mots de passe et les clés",
  "is kept as it is": "reste en l'état",
  "is left as it is": "ne change pas",
