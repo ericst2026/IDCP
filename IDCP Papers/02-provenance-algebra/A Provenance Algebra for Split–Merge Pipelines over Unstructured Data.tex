@@ -1,0 +1,356 @@
+% A Provenance Algebra for Split-Merge Pipelines  --  draft, LNCS format (single column)
+% Compile: pdflatex paper.tex (twice). Needs llncs.cls (TeX Live, MiKTeX, Overleaf "Springer LNCS" template).
+\documentclass[runningheads]{llncs}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+
+\begin{document}
+
+\title{A Provenance Algebra for Split--Merge Pipelines over Unstructured Data}
+\titlerunning{A Provenance Algebra for Split--Merge Pipelines}
+\author{Author Name}
+\authorrunning{Author Name}
+\institute{Affiliation}
+
+\maketitle
+
+\begin{abstract}
+Provenance theory was built for relational queries over tuples. Pipelines that curate unstructured data work differently: they cut documents into pages and passages, transform each piece, put pieces back together and summarize whole collections, and their operators are opaque programs. We give an algebra for such pipelines. It has six operator shapes (source, map, split, merge, aggregate, sink) over collections of items with hierarchical keys. Our main result, the \emph{valley theorem}, states that the lineage between any two steps of a split--merge chain is determined by the keys alone: an item descends from exactly the items that share its key prefix of length $m$, where $m$ is the smallest nesting depth between the two steps. Lineage therefore needs no stored edges, and any step-to-step trace is one range scan, whatever the number of steps in between. We further show that a cache keyed by step signature, item key and input hash recomputes exactly the items that a black-box scheme must recompute; that content-defined slices keep the cost of an incremental aggregate independent of the group size up to a combine pass; and that five rewrite laws change the granularity of a pipeline without changing its lineage. The algebra describes the item model of the IDCP platform. Measurements are left as marked placeholders.
+\keywords{Data provenance \and Lineage \and Data pipelines \and Incremental computation \and Unstructured data}
+\end{abstract}
+
+\section{Introduction}\label{sec:intro}
+
+A pipeline that prepares documents for the training of language models has a characteristic form. It lists files, cuts each file into pages, extracts text from each page, cuts the text into passages, scores and filters the passages, puts the surviving passages of a page and then of a file back together, and finally computes statistics or removes duplicates over the whole collection \cite{chen24datajuicer,nemocurator,liang25dataflow}. Users of such a pipeline ask provenance questions all the time. \emph{Which source file does this training example come from? If this scanned page is withdrawn, which outputs must be removed? The threshold of one step changed: what has to be computed again?}
+
+The theory of data provenance answers such questions for relational queries. Why- and where-provenance \cite{buneman01}, lineage tracing for views \cite{cui00} and provenance semirings \cite{green07} describe how an output tuple depends on input tuples through selection, projection, join and union, and extensions cover aggregation \cite{amsterdamer11agg}. Curation pipelines do not fit this setting well. Their data are files, pages and passages, not tuples. Their operators are programs (a text recognizer, a language model, a tokenizer) whose internals are not available to analysis. And their dominant structure is not the join but the \emph{split} of one item into many and the \emph{merge} of many back into one.
+
+Systems that capture provenance for such workflows usually record it: every operator execution writes edges between its inputs and outputs into a provenance store \cite{amsterdamer11lipstick,ikeda11ramp,interlandi15titian,chapman20}. The store grows with the data, tracing follows the edges step by step, and the store is a second source of truth beside the system that ran the pipeline.
+
+This paper takes a different route. We observe that curation pipelines are composed of a small number of operator \emph{shapes}, and that each shape transforms the identity of items in a regular way. If item keys are hierarchical and assigned by rule, with a child's key extending its parent's key, then lineage is a function of the keys.
+
+\paragraph{Contributions.}
+\begin{itemize}
+\item An algebra of six shapes over collections of keyed items, with a black-box notion of lineage (Sections~\ref{sec:model} and~\ref{sec:lineage}).
+\item The \textbf{valley theorem}: between two steps of a split--merge chain, ancestors and descendants are the items that share a key prefix whose length is the minimum nesting depth between the steps (Theorem~\ref{thm:valley}).
+\item A cost statement: lineage needs no records beyond the items themselves, and a trace between any two steps is one range scan (Theorem~\ref{thm:cost}).
+\item An exactness result for recomputation after a change, including early cutoff (Theorem~\ref{thm:dirty}), and a bound for incremental aggregates with content-defined slices (Proposition~\ref{prop:slices}).
+\item Five rewrite laws that preserve results and lineage (Proposition~\ref{prop:laws}).
+\end{itemize}
+
+The algebra is not hypothetical. It formalizes the item model of IDCP (Integrated Data Curation Platform), in which operators declare one of the six shapes and a ledger records one entry per run, step and item key (Section~\ref{sec:idcp}). This draft contains the theory and the design of the evaluation; no measurements are reported.
+
+\section{Running Example}\label{sec:example}
+
+Figure~\ref{fig:example} shows a flow that we use throughout. A source lists PDF files; the file \texttt{a.pdf} has key $a$. A split step renders pages, with keys $a/0001, a/0002, \ldots$ A map step recognizes the text of each page and keeps the key. A second split cuts the text into passages, $a/0002/0001, \ldots$ A map scores each passage. A merge collects the passages of each page, and a second merge collects the pages of each file, so that the final items again have the keys of the files. An aggregate then counts passages per language.
+
+The \emph{nesting depth} is 0 for files, 1 for pages and 2 for passages. Along the flow it reads $0,1,1,2,2,1,0$. Our main theorem says that this depth profile and the keys are all that is needed to answer any lineage question about the flow.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig1.png}
+\caption{The running example. Each step has a shape; the nesting depth of its items is shown below it. Keys of children extend the key of their parent.}\label{fig:example}
+\end{figure}
+
+\section{Data Model and Shapes}\label{sec:model}
+
+\begin{definition}[Keys]\label{def:keys}
+Let $\Sigma$ be a set of segments. A \emph{key} is a finite sequence of segments; we write $k/j$ for the key $k$ extended by the segment $j$, $|k|$ for its length, and $\mathrm{pre}_m(k)$ for its prefix of length $m\le|k|$. The prefix order is written $k\preceq k'$. The set of keys is $\mathcal{K}$.
+\end{definition}
+
+\begin{definition}[Items and collections]\label{def:items}
+An \emph{item} is a triple $(k,v,\varphi)$ of a key, a value and a finite map $\varphi$ of fields. Values are opaque: a file, a page image, a text. Fields are small scalars computed from the value, such as a score or a language code. A \emph{collection} is a finite set of items with pairwise distinct keys. We write $\mathrm{keys}(X)$ for the keys of a collection $X$.
+\end{definition}
+
+A \emph{step} applies an operator to one collection and yields another. An operator has one of six shapes. Let $f$, $g$, $h$ be arbitrary deterministic functions on values (the user's code), $\theta$ a predicate on fields and $\gamma$ a function from fields to segments.
+
+\begin{definition}[Shapes]\label{def:shapes}
+\begin{itemize}
+\item \textbf{Source.} $\mathsf{src}_L$ yields one item for each key of an external listing $L$.
+\item \textbf{Map.} $\mathsf{map}_f(X)=\{(k,f(v)) \mid (k,v)\in X\}$. A \emph{guarded} map $\mathsf{map}_f^{\theta}$ applies $f$ to the items that satisfy $\theta$ and passes the others on unchanged.
+\item \textbf{Split.} $\mathsf{split}_g(X)=\{(k/j,\,g_j(v)) \mid (k,v)\in X,\ 1\le j\le n_g(v)\}$, where $g(v)$ is a sequence of $n_g(v)\ge0$ values.
+\item \textbf{Merge.} $\mathsf{merge}_h(X)=\{(k,\,h(\langle v_{k/j}\rangle_j)) \mid k\in\mathrm{par}(X)\}$, where $\mathrm{par}(X)=\{\mathrm{pre}_{|k'|-1}(k') \mid k'\in\mathrm{keys}(X)\}$ and the children of $k$ are taken in key order.
+\item \textbf{Aggregate.} $\mathsf{agg}_h^{\gamma}(X)=\{(q,\,h(\langle v_k \mid \gamma(\varphi_k)=q\rangle)) \mid q\in\gamma(X)\}$: one item per group, keyed by the group value. Without $\gamma$ there is one group.
+\item \textbf{Sink.} $\mathsf{sink}_e(X)=X$, with an effect $e$ outside the pipeline, such as publishing a dataset.
+\end{itemize}
+Fields are recomputed from the new values and are omitted from the notation.
+\end{definition}
+
+A map keeps keys. A split lengthens keys by one segment and a merge shortens them by one. We call the key length relative to the source the \emph{depth} of a step and write $d(\mathsf{map})=0$, $d(\mathsf{split})=+1$, $d(\mathsf{merge})=-1$ for the change a shape causes. A merge is \emph{well-formed} only at depth at least one. An aggregate replaces the key space: its outputs are keyed by group values and start a new depth count. A filter is a split with $n_g(v)\in\{0,1\}$ followed by a merge, or, when items are only to be bypassed, a guarded map. A join of several collections on equal keys behaves as a map with several inputs; we return to it in Section~\ref{sec:lineage}.
+
+A \emph{pipeline} is a directed acyclic graph of steps. A \emph{chain} is a path of the graph whose steps are maps, splits and merges.
+
+\section{Lineage by Key}\label{sec:lineage}
+
+Operators are opaque, so we cannot say which part of an input a function actually used. We adopt the standard conservative reading.
+
+\begin{definition}[Black-box lineage]\label{def:lineage}
+An output item of a step \emph{directly depends} on an input item if the input item's value is an argument of the function application that produced the output. For steps $i\le j$ of a pipeline and a key $k$ of step $j$, $\mathrm{Anc}_i(k)$ is the set of keys of step $i$ from which $k$ is reachable by direct dependencies, and $\mathrm{Desc}_j(k')$ is the set of keys of step $j$ reachable from the key $k'$ of step $i$.
+\end{definition}
+
+Table~\ref{tab:rules} lists the direct dependencies of each shape. For the first four they are a function of the key. For an aggregate they are a function of the group field.
+
+\begin{table}[t]
+\caption{Direct dependencies of an output item with key $k$, by shape.}\label{tab:rules}
+\centering
+\begin{tabular}{llp{4.4cm}}
+\toprule
+Shape & Depends on & Computed from \\
+\midrule
+Map & the item with key $k$ & the key \\
+Split & the item with key $\mathrm{pre}_{|k|-1}(k)$ & the key: drop the last segment \\
+Merge & the items with keys $k/j$ & the key: one prefix range \\
+Sink & the item with key $k$ & the key \\
+Aggregate & the items with $\gamma(\varphi)=k$ & the group field: one index lookup \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{The Valley Theorem}
+
+Consider a chain of steps $t_0,\ldots,t_n$ with depths $d_0,\ldots,d_n$, and let $X_t$ be the collection produced by step $t$. A chain is \emph{loss-free} between $i$ and $j$ if no split between them yields an empty sequence.
+
+\begin{theorem}[Valley theorem]\label{thm:valley}
+Let $i\le j$ be steps of a chain, let $k\in\mathrm{keys}(X_j)$, and let
+\[
+m=\min_{i\le t\le j}d_t
+\]
+be the smallest depth between the two steps. Then
+\begin{equation}\label{eq:valley}
+\mathrm{Anc}_i(k)\subseteq\{k'\in\mathrm{keys}(X_i) \mid \mathrm{pre}_m(k')=\mathrm{pre}_m(k)\},
+\end{equation}
+with equality if the chain is loss-free between $i$ and $j$.
+\end{theorem}
+
+\begin{proof}
+By induction on $j-i$. For $j=i$ we have $m=d_i=|k|$ and both sides are $\{k\}$. Assume the claim for $(i,j-1)$ with minimum $m'$, and consider the shape of step $j$.
+
+\emph{Map.} The depth and the minimum are unchanged, and $k$ depends directly on the item with the same key. The claim for $k$ at step $j$ is the claim for $k$ at step $j-1$.
+
+\emph{Split.} Here $d_j=d_{j-1}+1$, so $m=m'$. The key $k$ depends directly on its parent $\mathrm{pre}_{d_j-1}(k)$. Since $m'\le d_{j-1}$, the parent and $k$ have the same prefix of length $m'$, and the induction hypothesis for the parent gives the claim.
+
+\emph{Merge.} Here $d_j=d_{j-1}-1$, and $k$ depends directly on its children $k/x$ in $X_{j-1}$. If $m'\le d_j$, then $m=m'$ and every child has the prefix $\mathrm{pre}_{m'}(k)$, so the union of the children's ancestor sets is contained in the right-hand side of~\eqref{eq:valley}. If $m'=d_{j-1}$, then $m=d_j=|k|$; the ancestors of a child $k/x$ have the prefix $k/x$ of length $m'$, hence the prefix $k$ of length $m$.
+
+For equality, let $k'$ be a key of $X_i$ with $\mathrm{pre}_m(k')=\mathrm{pre}_m(k)$. In a loss-free chain every item has at least one descendant at every later step, and descendants keep the prefix of length $m$ because no step between $i$ and $j$ goes below depth $m$. Let $t$ be a step with $d_t=m$. All descendants of $k'$ at step $t$ equal $\mathrm{pre}_m(k)$, the only key of that length with this prefix. The item $k$ has at least one ancestor at step $t$, because every item is produced from at least one input, and by the first part that ancestor can only be $\mathrm{pre}_m(k)$. Hence $k$ descends from a descendant of $k'$, and $k'$ is an ancestor of $k$. \qed
+\end{proof}
+
+The name comes from the picture of the depth profile: to go from step $i$ to step $j$ one must pass through the lowest point between them, and what is shared at the lowest point is all that is shared.
+
+\begin{corollary}[Unique ancestor]\label{cor:unique}
+If step $i$ lies at the bottom of the valley, $d_i=m$, then $\mathrm{Anc}_i(k)=\{\mathrm{pre}_{d_i}(k)\}$. In particular every item of a chain has exactly one source item, obtained by truncating its key.
+\end{corollary}
+
+\begin{corollary}[Descendants]\label{cor:desc}
+For a key $k'$ of step $i$ in a loss-free chain, $\mathrm{Desc}_j(k')=\{k\in\mathrm{keys}(X_j) \mid \mathrm{pre}_m(k)=\mathrm{pre}_m(k')\}$.
+\end{corollary}
+
+In the running example, the passage $a/0002/0007$ at the scoring step has the unique ancestor $a/0002$ among the pages and $a$ among the files. The merged page $a/0002$ has as ancestors among the scored passages all keys with prefix $a/0002$. If the page with key $a/0002$ is withdrawn, the outputs to remove are, at every later step, the items whose key has the prefix $\mathrm{pre}_m(a/0002)$ for that step's valley depth: the passages of that page, the merged page, and the merged file $a$.
+
+When a split yields no children for some item, that item has no descendants and must be removed from the right-hand side of~\eqref{eq:valley}. The count of children that a split reports for each parent identifies these items, so exact lineage remains computable from keys and one integer per split item.
+
+\subsection{Pipelines with Aggregates, Branches and Joins}
+
+A general pipeline is a directed acyclic graph. Three observations extend the theorem.
+
+\emph{Branches.} A step may feed several steps. Each path is a chain; the descendants of an item are the union over paths.
+
+\emph{Joins on equal keys.} A step that reads several collections and combines the items with equal keys depends, for key $k$, on the item $k$ of each input. It behaves as a map on each incoming path, so the theorem applies to each path and the ancestor set is the union.
+
+\emph{Aggregates.} An aggregate ends a chain and starts a new key space. Lineage through it is the group membership: the output with key $q$ depends on the items of its input whose group field equals $q$. A path through a pipeline is thus a sequence of chain segments separated by aggregates. Within a segment, lineage is a prefix range; across an aggregate, it is a lookup on an indexed field. Lineage composes segment by segment.
+
+\subsection{Cost of Lineage}
+
+Let $N$ be the total number of items of a run. A provenance store that records direct dependencies holds at least one edge per item that is not a source item.
+
+\begin{theorem}[Cost]\label{thm:cost}
+Assume that the items of each step are stored with their keys in an ordered index, and that items read by an aggregate are indexed by its group field. Then (a) lineage requires no records in addition to the items; (b) for two steps $i\le j$ of a chain segment, $\mathrm{Anc}_i(k)$ and $\mathrm{Desc}_j(k')$ are each computed by one range scan in time $O(\log N+r)$, where $r$ is the size of the result, independently of the number of steps between $i$ and $j$; (c) a trace across $a$ aggregates takes $a+1$ such scans per traced group.
+\end{theorem}
+
+\begin{proof}
+(a) By Table~\ref{tab:rules} and Theorem~\ref{thm:valley}, dependencies are functions of keys, of the depth profile, which is part of the pipeline definition, and of group fields, which are item fields. (b) The keys with a given prefix are contiguous in key order, so the set in~\eqref{eq:valley} is one range of the index of step $i$; the depth $m$ is computed from the pipeline definition. (c) follows by composing segments. \qed
+\end{proof}
+
+A store of explicit edges answers the same question by following edges through every intermediate step, touching every intermediate item on the way. For the question ``which file does this passage come from'' in the running example, that is one lookup per step against a single truncation of the key. The difference grows with the length of the pipeline and with the fan-out of the splits in between.
+
+\section{Recomputation after a Change}\label{sec:recompute}
+
+Lineage also decides what to compute again when something changes. We model the mechanism used by item-ledger systems. Every step has a \emph{signature}, a hash of its operator's identity, code and parameters. Every item has an input \emph{fingerprint}, the content hash of the values it directly depends on. A cache maps the triple (signature, key, fingerprint) to a recorded output. When a run creates an item whose triple is in the cache, the output is reused; otherwise the item is computed and the cache is extended.
+
+\begin{theorem}[Exact recomputation]\label{thm:dirty}
+Let all operators be deterministic. (a) \emph{Soundness}: a reused output equals the output that a computation would produce. (b) \emph{Exactness}: an item is computed in a run if and only if its triple of signature, key and input fingerprint has not occurred in an earlier run. In particular, if a recomputed item produces the same content as before, none of its descendants is recomputed on its account (\emph{early cutoff}). (c) \emph{Optimality}: no correct scheme that treats operators as opaque functions of key and input computes fewer items.
+\end{theorem}
+
+\begin{proof}
+(a) Equal signatures mean equal code and parameters; with equal key and equal input content, a deterministic operator returns the same output. (b) The first statement is the definition of the cache. For early cutoff, the fingerprint of a descendant is computed from the content hashes of the items it directly depends on (Table~\ref{tab:rules}); if these hashes are unchanged, so is its triple. (c) Consider an operator that returns a collision-resistant hash of its key and input. For a triple that has not occurred, its output cannot be derived from recorded outputs, so any correct scheme must compute it. \qed
+\end{proof}
+
+Theorem~\ref{thm:valley} bounds the effect of a change before any hashing is done: a changed item $k'$ of step $i$ can affect at step $j$ only the items of $\mathrm{Desc}_j(k')$, a prefix range. Early cutoff makes the actual set smaller. For instance, changing a parameter of the text recognizer recomputes the recognized pages, but only the pages whose text really changed are split and scored again.
+
+The qualification in (c) is necessary. The key is part of the triple, so a file that is renamed without a change of content is computed again. A scheme that ignored keys would save this work but would be wrong for operators whose output depends on the key, for example through file names written into the result.
+
+\subsection{Incremental Aggregates}
+
+For an aggregate, black-box lineage is costly: the output of a group depends on all its members, so one changed member recomputes the group at a cost proportional to its size. Many aggregates can be decomposed.
+
+\begin{definition}[Decomposable aggregate]\label{def:decomp}
+A function $h$ on sequences is \emph{decomposable} if there are functions $\mathsf{part}$ and $\mathsf{comb}$ with $h(A_1\cdots A_q)=\mathsf{comb}(\mathsf{part}(A_1),\ldots,\mathsf{part}(A_q))$ for every division of a sequence into consecutive slices $A_1,\ldots,A_q$.
+\end{definition}
+
+Counting, sums, histograms, sketches and exact deduplication by hash are decomposable. A decomposable aggregate is a split of each group into slices, a map $\mathsf{part}$ over the slices, and a merge $\mathsf{comb}$. Slices are items with keys and cache entries of their own, so only slices whose members changed are computed again. This works only if slice boundaries are stable. Cutting every $z$ members is not: one inserted member shifts all later boundaries. Boundaries must depend on the members, as in content-defined chunking \cite{muthitacharoen01lbfs}.
+
+\begin{proposition}[Stable slices]\label{prop:slices}
+Let the members of a group be ordered by key, and let a slice end after a member whose key hash is a \emph{hit}, provided the slice has at least $z$ members. Assume that members are hits independently with probability $1/z$. Then the insertion or deletion of one member changes the membership of an expected number of slices that is bounded by a constant (at most $e+2$), independent of the size of the group.
+\end{proposition}
+
+\begin{proof}
+The old and the new division agree up to the slice that contains the change. Afterwards, whenever both divisions have at least $z$ members in their current slice at a hit, both cut there and coincide from then on. Suppose their last cuts are at different positions $a<a'$. The later cut at $a'$ was not made by the other division, so that division had fewer than $z$ members there: $a'-a<z$. From position $a'+z$ on, both are eligible. They fail to meet only if the division that cut at $a$ cuts again in the window between $a+z$ and $a'+z$, which has fewer than $z$ positions; the probability of no hit in this window is at least $(1-1/z)^{z-1}\ge1/e$. If there is no hit, the next hit is a common cut. Otherwise one more slice differs and the situation repeats with the roles exchanged. The number of rounds is dominated by a geometric variable with mean $e$; adding the slice of the change and the last differing slice gives the bound. \qed
+\end{proof}
+
+In practice a maximum slice length is also enforced, which adds a forced cut with small probability and changes the constant but not the conclusion.
+
+\begin{corollary}[Cost of an incremental aggregate]\label{cor:aggcost}
+Let a group have $n$ members and slices of mean size $z$. After the change of one member, a decomposable aggregate with stable slices costs $O(z)$ for the recomputed slices and $O(n/z)$ for the combine pass over the slice results. The total $\alpha z+\beta n/z$ is minimized at $z^\star=\sqrt{\beta n/\alpha}$ with cost $2\sqrt{\alpha\beta n}$, against a cost proportional to $n$ for the black-box aggregate.
+\end{corollary}
+
+A hierarchy of combine steps would reduce the combine pass to a logarithmic number of nodes, as in the contraction trees of Incoop \cite{bhatotia11incoop}; the flat form is the one our reference platform implements.
+
+\section{Rewrite Laws}\label{sec:laws}
+
+The shapes satisfy laws that an optimizer, or a designer, can use to change the granularity of a pipeline. We write $P\equiv Q$ if two pipeline fragments produce the same collection and the same lineage between their input and their output.
+
+\begin{proposition}[Laws]\label{prop:laws}
+For deterministic functions and well-formed fragments:
+\begin{itemize}
+\item (L1) map fusion: $\mathsf{map}_f\circ\mathsf{map}_g\equiv\mathsf{map}_{f\circ g}$;
+\item (L2) split--map exchange: $\mathsf{map}_f\circ\mathsf{split}_g\equiv\mathsf{split}_{f^{*}\circ g}$, where $f^{*}$ applies $f$ to each element;
+\item (L3) map--merge exchange: $\mathsf{merge}_h\circ\mathsf{map}_f\equiv\mathsf{merge}_{h\circ f^{*}}$;
+\item (L4) split--merge cancellation: $\mathsf{merge}_h\circ\mathsf{split}_g\equiv\mathsf{map}_{h\circ g}$, if $g$ never yields an empty sequence;
+\item (L5) aggregate decomposition: $\mathsf{agg}_h^{\gamma}\equiv\mathsf{merge}_{\mathsf{comb}}\circ\mathsf{map}_{\mathsf{part}}\circ\mathsf{slice}$ for decomposable $h$, where $\mathsf{slice}$ divides each group into consecutive slices.
+\end{itemize}
+\end{proposition}
+
+\begin{proof}
+Equality of the collections follows from the definitions of the shapes. For lineage, both sides of each law have the same depth at the input and at the output and the same minimum depth in between: in (L1)--(L3) no step goes below the input depth; in (L4) the left side has the profile $d,d+1,d$ and the right side $d,d$, with minimum $d$ in both. By Theorem~\ref{thm:valley}, lineage between the ends is the same prefix relation. In (L5) the direct dependencies of a group's output on the left are its members, and on the right the members of its slices, which is the same set. \qed
+\end{proof}
+
+The laws do not preserve everything. A fused map caches and retries the composition as a whole; the separate maps cache each stage. A step is the unit at which results are recorded and reused, so fusing steps trades overhead for reuse. The laws state that this trade can be made without changing what any lineage query between the remaining step boundaries returns.
+
+\section{Realization in IDCP}\label{sec:idcp}
+
+IDCP is a platform for building and running data curation flows on a Ray cluster \cite{moritz18ray}. Its item model is the one formalized above, and we summarize the correspondence.
+
+\begin{itemize}
+\item \textbf{Shapes.} Every operator declares its shape: map, split, merge, aggregate, source or sink. A step may carry a condition on item fields; an item that does not satisfy it is passed on unchanged, which is the guarded map.
+\item \textbf{Keys.} Source items take their keys from the listing of the source. The children that a split returns are keyed by the parent's key extended with a running number. An operator that emits references to existing data may name its children itself; the parent's key is then recorded with each child, one pointer per item.
+\item \textbf{Ledger.} One record per run, step and key holds the item's state, the location and content hash of its output, and its fields. There is no separate table of lineage edges.
+\item \textbf{Merges and aggregates.} A split registers the number of children of each parent, and the merge step creates the parent's item when all children have arrived. An aggregate step receives its items when its input step can produce nothing more, one per group. A parallel aggregate provides the pair of functions of Definition~\ref{def:decomp}; its slices end after members whose key hash meets a condition, as in Proposition~\ref{prop:slices}, between half and twice the target size.
+\item \textbf{Cache.} The cache key is a hash of the step signature, the item key and the input fingerprint, as in Section~\ref{sec:recompute}. Operators that are not deterministic are excluded unless the designer states otherwise.
+\end{itemize}
+
+Lineage between datasets, as opposed to items, is derived from the same records: a run that reads one dataset and writes another links them, and the links of all runs form the dataset-level lineage graph shown to users.
+
+\section{Evaluation Design}\label{sec:design}
+
+The claims of this paper are theorems, but their practical weight depends on constants. We plan five experiments on IDCP; Table~\ref{tab:plan} lists them. No results are reported in this draft.
+
+\begin{table}[t]
+\caption{Planned experiments (to be filled with measurements; ``--'' marks a value not yet measured).}\label{tab:plan}
+\centering
+\begin{tabular}{p{4.0cm}p{5.4cm}r}
+\toprule
+Question & Measure & Result \\
+\midrule
+Q1 Storage of lineage & bytes per item for explicit edges, against zero for keys & -- \\
+Q2 Trace latency & time of an ancestor query against the number of steps between & -- \\
+Q3 Exactness of recomputation & items recomputed against the predicted prefix range & -- \\
+Q4 Stable slices & slices recomputed per inserted member, against group size & -- \\
+Q5 Slice size & cost of an incremental aggregate against slice size & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+For Q1 and Q2, the lineage of a run is exported as explicit edges and loaded into a store with an index on both ends of an edge; traces by key range are compared with traces by edge traversal for pipelines of 4 to 32 steps. For Q3, changes are injected at one step and the set of recomputed items of every later step is compared with the range given by Corollary~\ref{cor:desc}; the difference measures early cutoff. For Q4 and Q5, members are inserted into groups of $10^4$ to $10^8$ members; Proposition~\ref{prop:slices} predicts a number of recomputed slices that does not grow with the group, and Corollary~\ref{cor:aggcost} predicts a minimum of the cost near $\sqrt{\beta n/\alpha}$.
+
+\section{Related Work}\label{sec:related}
+
+\paragraph{Provenance of queries.} Lineage tracing for warehouse views \cite{cui00}, why- and where-provenance \cite{buneman01} and provenance semirings \cite{green07} define the dependence of output tuples on input tuples for relational operators; semimodules extend the framework to aggregation \cite{amsterdamer11agg}. These models look inside operators, which is possible for relational algebra and not for opaque programs. Our black-box lineage is coarser, and our contribution lies elsewhere: in the structure that split and merge impose on item identity.
+
+\paragraph{Provenance of dataflows and pipelines.} Lipstick \cite{amsterdamer11lipstick} combines workflow and database provenance for Pig Latin. RAMP \cite{ikeda11ramp} and Titian \cite{interlandi15titian} capture lineage in MapReduce and Spark by propagating identifiers and storing the associations; Smoke \cite{psallidas18smoke} makes the capture of fine-grained lineage fast inside a query engine. Chapman et al.\ \cite{chapman20} capture fine-grained provenance of data preparation pipelines through templates per class of operator, and Yamada et al.\ \cite{yamada23} add reasons for the results of user-defined functions. All of them record lineage as data. We show that for the six shapes it need not be recorded.
+
+\paragraph{Hierarchical labels.} Labels that encode a node's path, such as Dewey order and ORDPATH \cite{tatarinov02,oneil04ordpath}, answer ancestor queries on XML trees by comparing labels. Our keys are labels of this kind. The valley theorem extends the idea from a static tree to a pipeline in which the tree is built and collapsed step by step.
+
+\paragraph{Missing lineage.} When lineage was not captured, it can be inferred from schema metadata \cite{brzeski25} or by link prediction on a knowledge graph of the database \cite{dutkiewicz26}. Lineage by key is the opposite strategy for data that a platform produces itself: the links cannot be missing because they are not stored.
+
+\paragraph{Incremental computation.} Memoization \cite{pugh89}, Nectar \cite{gunda10nectar}, Incoop \cite{bhatotia11incoop} and differential dataflow \cite{mcsherry13} reuse earlier results; build systems formalize rebuilding with traces and early cutoff \cite{mokhov18build}. Theorem~\ref{thm:dirty} states the corresponding property for item pipelines, and Proposition~\ref{prop:slices} gives the bound that content-defined slices provide.
+
+\paragraph{Platforms.} Data-Juicer \cite{chen24datajuicer}, NeMo Curator \cite{nemocurator} and DataFlow \cite{liang25dataflow} offer operator libraries for curation. TableVault \cite{zhao25tablevault} and related work on metadata for model-driven workflows \cite{zhao25metadata} track the versions and lineage of collections that such workflows update. The W3C PROV model \cite{provo} is the usual exchange format. Lineage by key can be exported to it by generating the edges on demand.
+
+\section{Limitations}\label{sec:limits}
+
+Black-box lineage over-approximates. The output of a deduplication step depends, in our model, on every member of its group, although a given surviving record depends only on its duplicates. Finer lineage needs the operator's cooperation, for example a witness set returned with each output, and then needs records again. The algebra covers items, not the records inside an item: when an item is a file of rows, lineage within the file is the business of the operator. Operators that assign keys freely leave the prefix discipline; one parent pointer per item restores lineage but not the single range scan. Aggregates cut key spaces, so a pipeline with many aggregates traces through many index lookups. Finally, Theorem~\ref{thm:dirty} assumes deterministic operators; for model calls, reuse is a decision of the designer and soundness holds only with respect to the recorded output.
+
+\section{Conclusion}\label{sec:conclusion}
+
+Pipelines over unstructured data have a regular structure that relational provenance theory does not exploit: they split, transform, merge and aggregate. With hierarchical keys assigned by rule, the lineage of such a pipeline is a function of the keys. The valley theorem makes this precise, and with it lineage needs no storage, a trace is a range scan, recomputation after a change is exact for opaque operators, and granularity can be changed by rewrite laws that leave lineage intact. The algebra describes a running platform. The planned experiments will measure the constants, and a natural extension is finer lineage inside operators that are willing to report it.
+
+\begin{thebibliography}{99}
+
+\bibitem{amsterdamer11lipstick} Amsterdamer, Y., Davidson, S.B., Deutch, D., Milo, T., Stoyanovich, J., Tannen, V.: Putting lipstick on pig: Enabling database-style workflow provenance. Proceedings of the VLDB Endowment \textbf{5}(4), 346--357 (2011)
+
+\bibitem{amsterdamer11agg} Amsterdamer, Y., Deutch, D., Tannen, V.: Provenance for aggregate queries. In: ACM SIGMOD-SIGACT-SIGART Symposium on Principles of Database Systems (PODS), pp. 153--164 (2011)
+
+\bibitem{bhatotia11incoop} Bhatotia, P., Wieder, A., Rodrigues, R., Acar, U.A., Pasquin, R.: Incoop: MapReduce for incremental computations. In: ACM Symposium on Cloud Computing (SoCC) (2011)
+
+\bibitem{brzeski25} Brzeski, M., Roman, A.: Inferring missing data lineage links from schema metadata using transformer-based models. In: Workshop on Applied AI for Database Systems and Applications (AIDB) at VLDB (2025)
+
+\bibitem{buneman01} Buneman, P., Khanna, S., Tan, W.C.: Why and where: A characterization of data provenance. In: International Conference on Database Theory (ICDT), pp. 316--330 (2001)
+
+\bibitem{chapman20} Chapman, A., Missier, P., Simonelli, G., Torlone, R.: Capturing and querying fine-grained provenance of preprocessing pipelines in data science. Proceedings of the VLDB Endowment \textbf{14}(4), 507--520 (2020)
+
+\bibitem{chen24datajuicer} Chen, D., Huang, Y., Ma, Z., Chen, H., Pan, X., Ge, C., Gao, D., Xie, Y., Liu, Z., Gao, J., Li, Y., Ding, B., Zhou, J.: Data-Juicer: A one-stop data processing system for large language models. In: Companion of the International Conference on Management of Data (SIGMOD) (2024)
+
+\bibitem{cui00} Cui, Y., Widom, J., Wiener, J.L.: Tracing the lineage of view data in a warehousing environment. ACM Transactions on Database Systems \textbf{25}(2), 179--227 (2000)
+
+\bibitem{dutkiewicz26} Dutkiewicz, J., Misiorek, P., Wrembel, R.: Relational database data lineage ontology. arXiv preprint arXiv:2605.16068 (2026)
+
+\bibitem{green07} Green, T.J., Karvounarakis, G., Tannen, V.: Provenance semirings. In: ACM SIGMOD-SIGACT-SIGART Symposium on Principles of Database Systems (PODS), pp. 31--40 (2007)
+
+\bibitem{gunda10nectar} Gunda, P.K., Ravindranath, L., Thekkath, C.A., Yu, Y., Zhuang, L.: Nectar: Automatic management of data and computation in datacenters. In: Symposium on Operating Systems Design and Implementation (OSDI) (2010)
+
+\bibitem{ikeda11ramp} Ikeda, R., Park, H., Widom, J.: Provenance for generalized map and reduce workflows. In: Conference on Innovative Data Systems Research (CIDR) (2011)
+
+\bibitem{interlandi15titian} Interlandi, M., Shah, K., Tetali, S.D., Gulzar, M.A., Yoo, S., Kim, M., Millstein, T., Condie, T.: Titian: Data provenance support in Spark. Proceedings of the VLDB Endowment \textbf{9}(3), 216--227 (2015)
+
+\bibitem{provo} Lebo, T., Sahoo, S., McGuinness, D. (eds.): PROV-O: The PROV Ontology. W3C Recommendation (2013). \url{https://www.w3.org/TR/prov-o/}
+
+\bibitem{liang25dataflow} Liang, H., Ma, X., Liu, Z., et al.: DataFlow: An LLM-driven framework for unified data preparation and workflow automation in the era of data-centric AI. arXiv preprint arXiv:2512.16676 (2025)
+
+\bibitem{mcsherry13} McSherry, F., Murray, D.G., Isaacs, R., Isard, M.: Differential dataflow. In: Conference on Innovative Data Systems Research (CIDR) (2013)
+
+\bibitem{mokhov18build} Mokhov, A., Mitchell, N., Peyton Jones, S.: Build systems \`a la carte. Proceedings of the ACM on Programming Languages \textbf{2}(ICFP), 79:1--79:29 (2018)
+
+\bibitem{moritz18ray} Moritz, P., Nishihara, R., Wang, S., Tumanov, A., Liaw, R., Liang, E., Elibol, M., Yang, Z., Paul, W., Jordan, M.I., Stoica, I.: Ray: A distributed framework for emerging AI applications. In: Symposium on Operating Systems Design and Implementation (OSDI), pp. 561--577 (2018)
+
+\bibitem{muthitacharoen01lbfs} Muthitacharoen, A., Chen, B., Mazi\`eres, D.: A low-bandwidth network file system. In: ACM Symposium on Operating Systems Principles (SOSP), pp. 174--187 (2001)
+
+\bibitem{nemocurator} NVIDIA: NeMo Curator: scalable data pre-processing and curation toolkit for LLMs. \url{https://github.com/NVIDIA/NeMo-Curator} (accessed 2026)
+
+\bibitem{oneil04ordpath} O'Neil, P., O'Neil, E., Pal, S., Cseri, I., Schaller, G., Westbury, N.: ORDPATHs: Insert-friendly XML node labels. In: ACM SIGMOD International Conference on Management of Data, pp. 903--908 (2004)
+
+\bibitem{psallidas18smoke} Psallidas, F., Wu, E.: Smoke: Fine-grained lineage at interactive speed. Proceedings of the VLDB Endowment \textbf{11}(6), 719--732 (2018)
+
+\bibitem{pugh89} Pugh, W., Teitelbaum, T.: Incremental computation via function caching. In: ACM SIGPLAN-SIGACT Symposium on Principles of Programming Languages (POPL), pp. 315--328 (1989)
+
+\bibitem{tatarinov02} Tatarinov, I., Viglas, S.D., Beyer, K., Shanmugasundaram, J., Shekita, E., Zhang, C.: Storing and querying ordered XML using a relational database system. In: ACM SIGMOD International Conference on Management of Data, pp. 204--215 (2002)
+
+\bibitem{yamada23} Yamada, M., Kitagawa, H., Amagasa, T., Matono, A.: Augmented lineage: traceability of data analysis including complex UDF processing. The VLDB Journal \textbf{32}(5), 963--983 (2023)
+
+\bibitem{zhao25metadata} Zhao, J., Krishnan, S.: Metadata management for AI-augmented data workflows. arXiv preprint arXiv:2508.06814 (2025)
+
+\bibitem{zhao25tablevault} Zhao, J., Krishnan, S.: TableVault: Managing dynamic data collections for LLM-augmented workflows. In: Workshop on Novel Optimizations for Visionary AI Systems (NOVAS) at SIGMOD (2025)
+
+\end{thebibliography}
+
+\end{document}

@@ -83,13 +83,13 @@ export default function FoundTables({ type, name, find = '' }) {
     { key: 'registered', label: t('scan.columns.dataset'), options: [{ value: 'yes', label: t('scan.isDataset') }, { value: 'no', label: t('scan.notRegistered') }], test: (f, v) => Boolean(f.dataset) === (v === 'yes') },
   ];
   return (
-    <div>
-      <p className="small muted" style={{ marginTop: 0 }}>{t(folders ? 'scan.introFolders' : 'scan.intro')}</p>
+    <div className="stack">
+      <p className="small muted" style={{ margin: 0 }}>{t(folders ? 'scan.introFolders' : 'scan.intro')}</p>
       <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         {x.may_scan && <button onClick={scanNow} disabled={running}>{running ? t('scan.scanning') : t('scan.scanNow')}</button>}
         <ScanStatus x={x} nameOf={nameOf} />
       </div>
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" style={{ margin: 0 }}>{error}</p>}
       <ScanSettings x={x} type={type} name={name} onSaved={d.reload} />
       <DataTable id={`found-${type}`} key={`${type}:${name}:${find}`} initialQuery={find || undefined} rows={rows} rowKey={(f) => f._id} columns={columns} filters={filters}
         onRowClick={(f) => setOpen(f._id)} searchPlaceholder={t('scan.search')} empty={x.last ? t('scan.empty') : t('scan.never')} />
@@ -162,18 +162,18 @@ function ScanSettings({ x, type, name, onSaved }) {
     <details className="section" open={Boolean(edit)}>
       <summary>{t('scan.settings.title')}</summary>
       {!edit
-        ? <>
-          <table className="kv"><tbody>
+        ? <div className="stack section-body">
+          <table className="kv" style={{ margin: 0 }}><tbody>
             <tr><td>{t('scan.settings.schedule')}</td><td>{!s.enabled ? <span className="muted">{t('scan.scheduleOff')}</span>
               : s.cron ? <code>{s.cron}</code> : <span>{t('scan.settings.platform')} <code>{x.platform_cron}</code></span>}</td></tr>
             <tr><td>{t('scan.settings.include')}</td><td>{s.include.length ? s.include.map((p) => <code key={p} style={{ marginRight: 6 }}>{p}</code>) : <span className="muted">{t('scan.settings.everything')}</span>}</td></tr>
             <tr><td>{t('scan.settings.exclude')}</td><td>{s.exclude.length ? s.exclude.map((p) => <code key={p} style={{ marginRight: 6 }}>{p}</code>) : <span className="muted">{t('scan.settings.nothing')}</span>}</td></tr>
             {folders && <tr><td>{t('scan.settings.depth')}</td><td>{s.depth}</td></tr>}
           </tbody></table>
-          {x.may_configure && <button className="small" onClick={() => setEdit({ enabled: s.enabled, cron: s.cron, include: lines(s.include), exclude: lines(s.exclude), depth: s.depth })}>{t('scan.settings.change')}</button>}
-          <div className="help">{t(folders ? 'scan.settings.helpFolders' : 'scan.settings.help')}</div>
-        </>
-        : <>
+          <div className="help" style={{ margin: 0 }}>{t(folders ? 'scan.settings.helpFolders' : 'scan.settings.help')}</div>
+          {x.may_configure && <div><button className="small" onClick={() => setEdit({ enabled: s.enabled, cron: s.cron, include: lines(s.include), exclude: lines(s.exclude), depth: s.depth })}>{t('scan.settings.change')}</button></div>}
+        </div>
+        : <div className="stack section-body">
           <label className="check"><input type="checkbox" checked={edit.enabled} onChange={(e) => setEdit({ ...edit, enabled: e.target.checked })} />{t('scan.settings.enabled')}</label>
           {/* empty: the platform's schedule (Admin → Settings → Search); a source may have its own */}
           <label className="check"><input type="checkbox" checked={edit.cron !== ''} disabled={!edit.enabled} onChange={(e) => setEdit({ ...edit, cron: e.target.checked ? x.platform_cron || '0 3 * * *' : '' })} />{t('scan.settings.own')}</label>
@@ -187,8 +187,8 @@ function ScanSettings({ x, type, name, onSaved }) {
           {folders && <label className="field">{t('scan.settings.depth')}<input type="number" min={1} max={5} value={edit.depth} onChange={(e) => setEdit({ ...edit, depth: e.target.value })} style={{ width: 80 }} />
             <span className="help">{t('scan.settings.depthHelp')}</span></label>}
           <div className="row"><button className="primary small" onClick={save}>{t('common:actions.save')}</button><button className="small" onClick={() => { setEdit(null); setError(''); }}>{t('common:actions.cancel')}</button></div>
-          {error && <p className="error">{error}</p>}
-        </>}
+          {error && <p className="error" style={{ margin: 0 }}>{error}</p>}
+        </div>}
     </details>
   );
 }

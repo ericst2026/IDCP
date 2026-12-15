@@ -578,10 +578,12 @@ async function decideAndPublish(runId) {
   let worst = null;
   let worstBad = 0;
   let worstN = 0;
+  let origin = null; // the step whose own items failed most (later steps only skipped theirs)
   for (const [sid, c] of Object.entries(s.steps || {})) {
     const n = ['done', 'reused', 'skipped', 'failed', 'upstream_failed'].reduce((x, k) => x + (c[k] || 0), 0);
     const r = n ? ((c.failed || 0) + (c.upstream_failed || 0)) / n : 0;
     if (r > ratio) { ratio = r; worst = sid; worstBad = (c.failed || 0) + (c.upstream_failed || 0); worstN = n; }
+    if ((c.failed || 0) > (origin?.failed || 0)) origin = { sid, failed: c.failed, n };
   }
   // within the flow's tolerance, failed items do not fail the run: it succeeds with a warning (they stay listed)
   const tolerated = bad > 0 && allowed > 0 && ratio <= allowed;
@@ -590,7 +592,9 @@ async function decideAndPublish(runId) {
   // name the step that decided it: totals over all steps can look within the tolerance while one step is not
   const where = allowed > 0
     ? `${detail} (step ${worst}: ${worstBad} of ${worstN} item(s), ${(100 * ratio).toFixed(1)} %; tolerated: ${(100 * allowed).toFixed(1)} %)`
-    : `${detail} (most in step ${worst}: ${worstBad} of ${worstN} item(s))`;
+    : !origin || origin.sid === worst ? `${detail} (most in step ${worst}: ${worstBad} of ${worstN} item(s))`
+      // the step whose own items failed, and the step that lost the largest share (often a later one that only skipped)
+      : `${detail} (failed in step ${origin.sid}: ${origin.failed} of ${origin.n} item(s); most in step ${worst}: ${worstBad} of ${worstN} item(s))`;
   let error = bad && !tolerated ? where : null;
   if (status === 'succeeded') { // quality checks (data catalog): a failed check of severity error fails the run
     try {

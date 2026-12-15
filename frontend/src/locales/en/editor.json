@@ -45,6 +45,7 @@
     "runTip": "Run the working copy (saved first) or the latest published version"
   },
   "readOnlyBanner": "This flow belongs to {{owner}}: you can look at it, but only its owner or an admin can change or run it. “Save as my copy” starts your own flow from it.",
+  "systemFlowBanner": "This is a system flow: the platform uses it to build the content search indexes and updates it itself. You can look at it and its runs, but it cannot be changed, run or deleted here. Admins change how indexing works in Admin → Settings → Search.",
   "nobody": "nobody",
   "notices": {
     "cycle": "Connecting {{source}} → {{target}} would create a cycle.",
@@ -286,7 +287,7 @@
     "reuseUnchanged": "— reuse whatever is unchanged —",
     "fromStep": "{{step}} (and everything after it)",
     "cache": "Cache",
-    "noCache": "ignore the cache for every step",
+    "noCache": "compute every item again (do not reuse results of earlier runs)",
     "savePreset": {
       "title": "Save as preset",
       "label": "Preset name",

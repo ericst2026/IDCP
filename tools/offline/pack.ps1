@@ -1,0 +1,299 @@
+<#
+.SYNOPSIS
+  Makes the IDCP offline bundle: one folder with everything needed to install, run and develop IDCP on machines
+  without internet (Windows, CentOS, Docker, Kubernetes). Run it on a Windows PC WITH internet and Docker Desktop.
+
+.EXAMPLE
+  powershell -ExecutionPolicy Bypass -File tools\offline\pack.ps1
+  powershell -ExecutionPolicy Bypass -File tools\offline\pack.ps1 -Out E:\idcp-offline
+  powershell -ExecutionPolicy Bypass -File tools\offline\pack.ps1 -Only Images,Npm      # only some parts
+  powershell -ExecutionPolicy Bypass -File tools\offline\pack.ps1 -WithTestSystems      # + the connector test databases
+
+  A part that is already in the bundle is not downloaded again, so the script can be run again after a network error.
+  What each part is for: install/offline-bundle.md
+#>
+param(
+  [string]$Out = '',
+  # Project, Images, Npm, Python, Windows, Linux, K8s (empty: all)
+  [string[]]$Only = @(),
+  # also save the images of the connector test systems (PostgreSQL, Kafka, ...): about 15 GB more
+  [switch]$WithTestSystems,
+  # the Linux the RPM packages are made for: a container image of a CentOS 8 compatible Linux (CentOS 8's own
+  # package servers are closed). The Python wheels are built in $WheelImage (glibc 2.28, as on CentOS 8).
+  [string]$LinuxImage = 'almalinux:8',
+  [string]$WheelImage = 'quay.io/pypa/manylinux_2_28_x86_64',
+  # the Linux line of the MongoDB download (rhel8 for CentOS 8, rhel90 for CentOS Stream 9)
+  [string]$MongoLinux = 'rhel8',
+  # el8 for CentOS 8, el9 for CentOS Stream 9
+  [string]$El = 'el8',
+  [string]$NodeLine = 'latest-v22.x',
+  [string]$PythonVersion = '3.12.10',
+  [string]$MongoVersion = '7.0.14',
+  [string]$MongoshVersion = '2.3.1',
+  [string]$ElasticVersion = '8.15.3',
+  [string]$K3sVersion = 'v1.31.4+k3s1'
+)
+
+$ErrorActionPreference = 'Stop'
+$Only = @($Only | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })   # -File passes "A,B" as one text
+$known = 'Project', 'Images', 'Npm', 'Python', 'Windows', 'Linux', 'K8s'
+foreach ($o in $Only) { if ($known -notcontains $o) { throw "unknown part '$o': use $($known -join ', ')" } }
+$ProgressPreference = 'SilentlyContinue'
+$Root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+if (-not $Out) { $Out = Join-Path (Split-Path $Root -Parent) 'idcp-offline' }
+New-Item -ItemType Directory -Force $Out | Out-Null
+$Out = (Resolve-Path $Out).Path
+$Problems = New-Object System.Collections.ArrayList
+
+$Part = ''
+# is this part asked for? The warnings that follow are noted under its name
+function Want($part) {
+  if (($Only.Count -ne 0) -and ($Only -notcontains $part)) { return $false }
+  $script:Part = $part
+  return $true
+}
+function Say($text) { Write-Host "`n=== $text" -ForegroundColor Cyan }
+function Problem($text) { Write-Host "WARNING: $text" -ForegroundColor Yellow; [void]$Problems.Add("[$Part] $text") }
+function New-Dir($path) { New-Item -ItemType Directory -Force $path | Out-Null; return $path }
+# run a program; a non-zero exit code stops the script (or only warns, with -Soft)
+function Run([string]$what, [scriptblock]$cmd, [switch]$Soft) {
+  & $cmd
+  if ($LASTEXITCODE -ne 0) { if ($Soft) { Problem "$what failed (exit code $LASTEXITCODE)" } else { throw "$what failed (exit code $LASTEXITCODE)" } }
+}
+# run a program without showing what it prints: true when it ends without an error. (Under 'Stop', Windows PowerShell
+# 5.1 makes a script error of anything a program writes to its error output once that output is redirected.)
+function Test-Quiet([scriptblock]$cmd) {
+  $ErrorActionPreference = 'Continue'
+  & $cmd *> $null
+  return ($LASTEXITCODE -eq 0)
+}
+# download one file unless it is already there. A download that broke off goes on where it stopped (--continue-at),
+# also in the next run of the script: the unfinished file stays as <name>.part
+function Get-File([string]$url, [string]$dest, [switch]$Soft) {
+  if (Test-Path $dest) { Write-Host "have  $(Split-Path $dest -Leaf)"; return }
+  Write-Host "get   $url"
+  curl.exe -L --fail --silent --show-error --retry 5 --continue-at - -o "$dest.part" $url
+  if ($LASTEXITCODE -eq 33) {   # this server cannot continue a download: from the start
+    Remove-Item "$dest.part" -ErrorAction SilentlyContinue
+    curl.exe -L --fail --silent --show-error --retry 5 -o "$dest.part" $url
+  }
+  if ($LASTEXITCODE -ne 0) {
+    if ($Soft) { Problem "could not download $url" } else { throw "could not download $url" }
+    return
+  }
+  Move-Item -Force "$dest.part" $dest
+}
+# the download address of a file in a GitHub project's latest release, by a pattern on its name
+function Get-ReleaseAsset([string]$repo, [string]$pattern) {
+  try {
+    $rel = Invoke-RestMethod "https://api.github.com/repos/$repo/releases/latest" -Headers @{ 'User-Agent' = 'idcp-offline-pack' } -TimeoutSec 900   # a long list on a slow connection
+    $asset = $rel.assets | Where-Object { $_.name -match $pattern } | Select-Object -First 1
+    if ($asset) { return $asset }
+  } catch { }
+  Problem "could not find a file like '$pattern' in the latest release of $repo"
+  return $null
+}
+function Need-Docker() {
+  if (-not (Test-Quiet { docker info })) { throw 'Docker is not running: start Docker Desktop and wait for "Engine running"' }
+}
+
+# ---------------------------------------------------------------- the project itself
+if (Want 'Project') {
+  # .env holds this PC's own keys: every installation makes new ones (the guides' "Set the keys" step).
+  # "IDCP Papers" (writing in progress) and idfp-export-*.zip (exports made while testing) are not part of an installation.
+  Say 'Project: a copy of the IDCP folder (with the Windows node_modules, without data and secrets)'
+  $dest = New-Dir (Join-Path $Out 'IDCP')
+  robocopy $Root $dest /MIR /NFL /NDL /NJH /NP /R:1 /W:1 `
+    /XD (Join-Path $Root 'data') '.venv' '__pycache__' '.pytest_cache' (Join-Path $Root 'frontend\dist') (Join-Path $Root 'IDCP Papers') `
+    /XF 'cloud.env' '.env' '*.pyc' 'idfp-export-*.zip' | Out-Null
+  if ($LASTEXITCODE -ge 8) { throw "copying the project failed (robocopy exit code $LASTEXITCODE)" }
+  $global:LASTEXITCODE = 0
+  # robocopy leaves what it skips in a copy made earlier: take those out too
+  foreach ($x in '.env', 'server\.env', 'runtime\tests\cloud.env', 'IDCP Papers') { Remove-Item -Recurse -Force (Join-Path $dest $x) -ErrorAction SilentlyContinue }
+  Remove-Item -Force (Join-Path $dest 'idfp-export-*.zip') -ErrorAction SilentlyContinue
+  New-Dir (Join-Path $dest 'data\hot') | Out-Null
+}
+
+# ---------------------------------------------------------------- container images
+if (Want 'Images') {
+  Say 'Images: build the IDCP images and save them with MongoDB and MinIO into images\idcp-core.tar'
+  Need-Docker
+  $images = New-Dir (Join-Path $Out 'images')
+  $env:IDFP_JWT_SECRET = 'build-only'; $env:IDFP_WORKER_TOKEN = 'build-only'   # only so the production file can be read
+  Push-Location $Root
+  try {
+    Run 'building the images' { docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile ui build }
+    $core = @('idcp-api:dev', 'idcp-ray:dev', 'idcp-search:dev', 'idcp-web:dev', 'idcp-web-dev:dev', 'mongo:7', 'bitnamilegacy/minio:2025.4.22')
+    foreach ($i in @('mongo:7', 'bitnamilegacy/minio:2025.4.22')) {
+      if (-not (Test-Quiet { docker image inspect $i })) { Run "pulling $i" { docker pull $i } }
+    }
+    Write-Host 'saving (about 10 GB, several minutes)...'
+    Run 'saving the images' { docker save -o (Join-Path $images 'idcp-core.tar') $core }
+    Set-Content -Encoding ascii (Join-Path $images 'idcp-core.txt') $core
+
+    if ($WithTestSystems) {
+      Say 'Images: the connector test systems into images\idcp-test-systems.tar'
+      $profiles = @('connectors', 'c-db', 'c-misc', 'c-oracle', 'c-milvus', 'c-hdfs') | ForEach-Object { '--profile'; $_ }
+      $all = docker compose @profiles config --images
+      $test = @($all | Where-Object { $_ -and ($core -notcontains $_) -and ($_ -notmatch '^idcp-') } | Sort-Object -Unique)
+      $got = @()
+      foreach ($i in $test) {
+        docker pull $i
+        if ($LASTEXITCODE -eq 0) { $got += $i } else { Problem "could not pull $i (left out)" }
+      }
+      Run 'saving the test systems' { docker save -o (Join-Path $images 'idcp-test-systems.tar') $got }
+      Set-Content -Encoding ascii (Join-Path $images 'idcp-test-systems.txt') $got
+    }
+  } finally { Pop-Location; Remove-Item Env:IDFP_JWT_SECRET, Env:IDFP_WORKER_TOKEN -ErrorAction SilentlyContinue }
+}
+
+# ---------------------------------------------------------------- npm packages (web app, server)
+if (Want 'Npm') {
+  Say 'Npm: every package the web app and the server need, for Windows and for Linux, into npm-cache'
+  $cache = New-Dir (Join-Path $Out 'npm-cache')
+  $work = New-Dir (Join-Path $Out '.work-npm')
+  foreach ($part in @('frontend', 'server')) {
+    $w = New-Dir (Join-Path $work $part)
+    Copy-Item (Join-Path $Root "$part\package.json"), (Join-Path $Root "$part\package-lock.json") $w -Force
+  }
+  if (Get-Command npm -ErrorAction SilentlyContinue) {
+    foreach ($part in @('frontend', 'server')) {
+      Push-Location (Join-Path $work $part)
+      try { Run "npm ci ($part, Windows)" { npm ci --cache $cache --ignore-scripts --no-audit --no-fund --loglevel=error } }
+      finally { Pop-Location }
+    }
+  } else { Problem 'npm is not installed on this PC: the Windows packages were not added to npm-cache (the project copy still has node_modules)' }
+  Need-Docker
+  $sh = 'set -e; for p in frontend server; do cd /w/$p; rm -rf node_modules; npm ci --cache /cache --ignore-scripts --no-audit --no-fund --loglevel=error; done'
+  Run 'npm ci (Linux)' { docker run --rm -v "${cache}:/cache" -v "${work}:/w" node:22-bookworm-slim sh -c $sh }
+  Remove-Item -Recurse -Force $work
+}
+
+# ---------------------------------------------------------------- Python packages
+# the libraries the Ray image adds for the text operators (docker/ray.Dockerfile)
+$PyOptional = @('ray[default]==2.49.2', 'regex>=2024.4', 'ftfy>=6.2', 'fasttext-wheel', 'beautifulsoup4', 'comment_parser', 'python-magic', 'sentencepiece')
+function Read-Requirements([string]$file) {
+  return @(Get-Content $file | ForEach-Object { ($_ -split '\s+#')[0].Trim() } | Where-Object { $_ -and ($_ -notmatch '^#') })
+}
+if (Want 'Python') {
+  $py = New-Dir (Join-Path $Out 'python')
+  # on a slow connection pip waits longer and tries more often: a page it could not read would look like a missing package
+  $pipEnv = @{ PIP_DEFAULT_TIMEOUT = '120'; PIP_RETRIES = '10'; PIP_DISABLE_PIP_VERSION_CHECK = '1' }
+  foreach ($k in $pipEnv.Keys) { Set-Item "Env:$k" $pipEnv[$k] }
+  $base = @('pip', 'setuptools>=68', 'wheel', 'pyyaml>=6', 'httpx>=0.27', 'fsspec>=2024.6', 's3fs>=2024.6', 'pymongo>=4.8', 'tzdata', 'pytest>=8', 'pypdf>=4')
+  $connectors = Read-Requirements (Join-Path $Root 'runtime\requirements-connectors.txt')
+  $extra = Read-Requirements (Join-Path $Root 'runtime\requirements-connectors-extra.txt')
+  Set-Content -Encoding ascii (Join-Path $py 'requirements-base.txt') ($base + $connectors)
+  Set-Content -Encoding ascii (Join-Path $py 'requirements-optional.txt') ($extra + $PyOptional)
+
+  Say 'Python: wheels for Windows (Python 3.12) into python\wheels-windows'
+  $python = Join-Path $Root 'runtime\.venv\Scripts\python.exe'
+  if (-not (Test-Path $python)) { $python = (Get-Command python -ErrorAction SilentlyContinue).Source }
+  if ($python -and ((& $python -c "import sys; print('%d.%d' % sys.version_info[:2])") -eq '3.12')) {
+    $wheels = New-Dir (Join-Path $py 'wheels-windows')
+    & $python -m pip download --quiet --only-binary=:all: --dest $wheels -r (Join-Path $py 'requirements-base.txt')
+    if ($LASTEXITCODE -ne 0) {
+      Write-Host 'not all at once: one by one'
+      foreach ($pkg in ($base + $connectors)) {
+        & $python -m pip download --quiet --only-binary=:all: --dest $wheels $pkg
+        if ($LASTEXITCODE -ne 0) { Problem "no Windows wheel for $pkg" }
+      }
+    }
+    foreach ($pkg in ($extra + $PyOptional)) {
+      & $python -m pip download --quiet --only-binary=:all: --dest $wheels $pkg
+      if ($LASTEXITCODE -ne 0) { Problem "no Windows wheel for $pkg (optional)" }
+    }
+    $global:LASTEXITCODE = 0
+  } else { Problem 'Python 3.12 was not found (runtime\.venv or python on PATH): python\wheels-windows was not made' }
+
+  Say "Python: wheels for Linux (built in $WheelImage) into python\wheels-linux"
+  Need-Docker
+  New-Dir (Join-Path $py 'wheels-linux') | Out-Null
+  $pipArgs = $pipEnv.Keys | ForEach-Object { '-e'; "$_=$($pipEnv[$_])" }
+  Run 'building the Linux wheels' { docker run --rm @pipArgs -v "${py}:/out" -v "${PSScriptRoot}:/tools:ro" $WheelImage bash /tools/linux-wheels.sh } -Soft
+  # the packages it could not make (linux-wheels.sh writes them here)
+  $missing = Join-Path $py 'wheels-linux-missing.txt'
+  if (Test-Path $missing) { Get-Content $missing | ForEach-Object { Problem $_ }; Remove-Item $missing }
+}
+
+# ---------------------------------------------------------------- installers for Windows
+if (Want 'Windows') {
+  Say 'Windows: installers and programs into windows\'
+  $win = New-Dir (Join-Path $Out 'windows')
+  $sums = (Invoke-WebRequest -UseBasicParsing "https://nodejs.org/dist/$NodeLine/SHASUMS256.txt").Content
+  $msi = ([regex]'node-v[\d.]+-x64\.msi').Match($sums).Value
+  Get-File "https://nodejs.org/dist/$NodeLine/$msi" (Join-Path $win $msi)
+  Get-File "https://www.python.org/ftp/python/$PythonVersion/python-$PythonVersion-amd64.exe" (Join-Path $win "python-$PythonVersion-amd64.exe")
+  Get-File 'https://aka.ms/vs/17/release/vc_redist.x64.exe' (Join-Path $win 'vc_redist.x64.exe')
+  Get-File 'https://desktop.docker.com/win/main/amd64/Docker%20Desktop%20Installer.exe' (Join-Path $win 'Docker Desktop Installer.exe')
+  $a = Get-ReleaseAsset 'microsoft/WSL' '^wsl\..*\.x64\.msi$'
+  if ($a) { Get-File $a.browser_download_url (Join-Path $win $a.name) -Soft }
+  $a = Get-ReleaseAsset 'git-for-windows/git' '^Git-[\d.]+-64-bit\.exe$'
+  if ($a) { Get-File $a.browser_download_url (Join-Path $win $a.name) -Soft }
+  # for IDCP without Docker
+  Get-File "https://fastdl.mongodb.org/windows/mongodb-windows-x86_64-$MongoVersion.zip" (Join-Path $win "mongodb-windows-x86_64-$MongoVersion.zip")
+  Get-File "https://downloads.mongodb.com/compass/mongosh-$MongoshVersion-win32-x64.zip" (Join-Path $win "mongosh-$MongoshVersion-win32-x64.zip")
+  Get-File "https://artifacts.elastic.co/downloads/elasticsearch/elasticsearch-$ElasticVersion-windows-x86_64.zip" (Join-Path $win "elasticsearch-$ElasticVersion-windows-x86_64.zip")
+  Get-File "https://artifacts.elastic.co/downloads/elasticsearch-plugins/analysis-icu/analysis-icu-$ElasticVersion.zip" (Join-Path $win "analysis-icu-$ElasticVersion.zip")
+}
+
+# ---------------------------------------------------------------- packages and programs for CentOS
+if (Want 'Linux') {
+  Say "Linux: Docker and the other RPM packages (from $LinuxImage), Node.js, MongoDB, MinIO, Elasticsearch into linux\"
+  $lin = New-Dir (Join-Path $Out 'linux')
+  $sums = (Invoke-WebRequest -UseBasicParsing "https://nodejs.org/dist/$NodeLine/SHASUMS256.txt").Content
+  $tar = ([regex]'node-v[\d.]+-linux-x64\.tar\.xz').Match($sums).Value
+  Get-File "https://nodejs.org/dist/$NodeLine/$tar" (Join-Path $lin $tar)
+  Get-File "https://fastdl.mongodb.org/linux/mongodb-linux-x86_64-$MongoLinux-$MongoVersion.tgz" (Join-Path $lin "mongodb-linux-x86_64-$MongoLinux-$MongoVersion.tgz")
+  # Python 3.12 as one folder that runs on any Linux since glibc 2.17 (CentOS 8 has no Python 3.12 package)
+  $a = Get-ReleaseAsset 'astral-sh/python-build-standalone' '^cpython-3\.12\.\d+\+\d+-x86_64-unknown-linux-gnu-install_only\.tar\.gz$'
+  if ($a) { Get-File $a.browser_download_url (Join-Path $lin $a.name) -Soft }
+  Get-File "https://downloads.mongodb.com/compass/mongosh-$MongoshVersion-linux-x64.tgz" (Join-Path $lin "mongosh-$MongoshVersion-linux-x64.tgz")
+  Get-File "https://artifacts.elastic.co/downloads/elasticsearch/elasticsearch-$ElasticVersion-linux-x86_64.tar.gz" (Join-Path $lin "elasticsearch-$ElasticVersion-linux-x86_64.tar.gz")
+  Get-File "https://artifacts.elastic.co/downloads/elasticsearch-plugins/analysis-icu/analysis-icu-$ElasticVersion.zip" (Join-Path $lin "analysis-icu-$ElasticVersion.zip")
+  Need-Docker
+  # MinIO no longer publishes its programs: take them out of the image IDCP uses
+  if (-not (Test-Path (Join-Path $lin 'minio'))) {
+    if (-not (Test-Quiet { docker image inspect bitnamilegacy/minio:2025.4.22 })) { Run 'pulling MinIO' { docker pull bitnamilegacy/minio:2025.4.22 } }
+    $c = docker create bitnamilegacy/minio:2025.4.22
+    Run 'copying minio' { docker cp "${c}:/opt/bitnami/minio/bin/minio" (Join-Path $lin 'minio') }
+    Run 'copying mc' { docker cp "${c}:/opt/bitnami/minio-client/bin/mc" (Join-Path $lin 'mc') }
+    docker rm $c | Out-Null
+  }
+  New-Dir (Join-Path $lin 'rpms') | Out-Null
+  Run 'downloading the RPM packages' { docker run --rm -v "${lin}:/out" -v "${PSScriptRoot}:/tools:ro" $LinuxImage bash /tools/linux-rpms.sh } -Soft
+}
+
+# ---------------------------------------------------------------- Kubernetes (k3s) for a machine without a cluster
+if (Want 'K8s') {
+  Say "K8s: k3s $K3sVersion (a small Kubernetes) with its images into k8s\"
+  $k8s = New-Dir (Join-Path $Out 'k8s')
+  $v = [uri]::EscapeDataString($K3sVersion)
+  Get-File "https://github.com/k3s-io/k3s/releases/download/$v/k3s" (Join-Path $k8s 'k3s')
+  Get-File "https://github.com/k3s-io/k3s/releases/download/$v/k3s-airgap-images-amd64.tar.zst" (Join-Path $k8s 'k3s-airgap-images-amd64.tar.zst')
+  Get-File 'https://get.k3s.io' (Join-Path $k8s 'install.sh')
+  $a = Get-ReleaseAsset 'k3s-io/k3s-selinux' "$El\.noarch\.rpm`$"
+  if ($a) { Get-File $a.browser_download_url (Join-Path $k8s $a.name) -Soft }
+}
+
+# ---------------------------------------------------------------- the list of what is in the bundle
+Say 'Contents'
+$lines = @("IDCP offline bundle, made $(Get-Date -Format 'yyyy-MM-dd HH:mm') from $Root", '')
+foreach ($d in Get-ChildItem $Out -Directory | Where-Object { $_.Name -notlike '.work*' }) {
+  $files = @(Get-ChildItem $d.FullName -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -ne '.part' })   # .part: a download that is not finished
+  $gb = [math]::Round((($files | Measure-Object Length -Sum).Sum) / 1GB, 2)
+  $lines += ('{0,-12} {1,8} files {2,8} GB' -f $d.Name, $files.Count, $gb)
+}
+# the warnings of the parts that were not made in this run (-Only) stay in the list: they are taken from the last CONTENTS.txt
+$contents = Join-Path $Out 'CONTENTS.txt'
+$kept = @()
+if (Test-Path $contents) {
+  $made = @($known | Where-Object { ($Only.Count -eq 0) -or ($Only -contains $_) })
+  $kept = @(Get-Content $contents | Where-Object { ($_ -match '^  - \[(\w+)\] ') -and ($made -notcontains $Matches[1]) } | ForEach-Object { $_.Substring(4) })
+}
+$all = @($kept) + @($Problems)
+if ($all.Count) { $lines += ''; $lines += 'Not complete:'; $lines += ($all | ForEach-Object { "  - $_" }) }
+[IO.File]::WriteAllLines($contents, [string[]]$lines)   # UTF-8 without a byte order mark, so that "cat" on Linux shows it cleanly
+$lines | ForEach-Object { Write-Host $_ }
+Write-Host "`nThe bundle is in $Out" -ForegroundColor Green
+if ($all.Count) { Write-Host "$($all.Count) warning(s): see above and CONTENTS.txt" -ForegroundColor Yellow }

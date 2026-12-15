@@ -1,0 +1,23 @@
+# Optional: a host name in place of the node port. Not applied by "kubectl apply -k": copy it, set your host name
+# and ingress class, then  kubectl apply -f ingress.example.yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: idcp
+  namespace: idcp
+  annotations:
+    # for ingress-nginx: no limit on upload size, long requests allowed
+    nginx.ingress.kubernetes.io/proxy-body-size: "0"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+spec:
+  # ingressClassName: nginx        # k3s: traefik
+  rules:
+    - host: idcp.example.internal
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port: { number: 80 }

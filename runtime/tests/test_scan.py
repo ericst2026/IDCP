@@ -495,3 +495,25 @@ def test_live_milvus_collection():
     finally:
         c.drop_collection(t)
         c.close()
+
+
+def test_files_at_the_top_of_a_file_data_source_are_a_found_folder(tmp_path):
+    root = tmp_path / "top"
+    (root / "sub").mkdir(parents=True)
+    (root / "a.csv").write_text("id,name\n1,x\n")
+    (root / "sub" / "b.csv").write_text("id,name\n2,y\n")
+    r = run({"datasource": {"name": "top", "connector": "folder", "settings": {"path": str(root).replace(os.sep, "/")}}})
+    assert not r.get("error"), r
+    by = {i["path"]: i for i in r["items"]}
+    assert set(by) == {"", "sub"}, "the top folder holds files of its own: it is found too, with everything below it"
+    assert by[""]["name"] == "/" and by[""]["files"]["count"] == 2
+    assert [c["name"] for c in by[""]["columns"]] == ["id", "name"]
+    assert "" in r["folders"]
+
+
+def test_a_top_folder_without_files_of_its_own_is_not_found(tmp_path):
+    root = tmp_path / "top"
+    (root / "sub").mkdir(parents=True)
+    (root / "sub" / "b.csv").write_text("id\n2\n")
+    r = run({"datasource": {"name": "top", "connector": "folder", "settings": {"path": str(root).replace(os.sep, "/")}}})
+    assert {i["path"] for i in r["items"]} == {"sub"}

@@ -78,7 +78,7 @@ The logo and platform name at the left of the top bar take you back to the Dashb
 
 ## Search everything
 
-The search box at the top finds datasets, flows, operators, check rules, exported datasets, data sources, storage backends, docs pages and runs (by run id, e.g. `r00042`). Press **/** anywhere (outside a text field) to jump into it. Every word you type must appear, in any order, upper or lower case (`json csv` finds things mentioning both). The last word can be unfinished: `ord` already finds `orders`. A few results per kind are shown; use the arrow keys and Enter, or click. When a dataset was found by one of its columns, the column is named next to it. After the datasets comes **In data sources, not registered yet**: tables and folders a scan found that are not datasets yet.
+The search box at the top finds datasets, flows, operators, check rules, exported datasets, data sources, storage backends, docs pages and runs (by run id, e.g. `r00042`). Press **/** anywhere (outside a text field) to jump into it. Every word you type must appear, in any order, upper or lower case (`json csv` finds things mentioning both). A word can be just its beginning (`ord` already finds `orders`), and a small spelling mistake is allowed in longer words (`ordres` finds `orders`). A few results per kind are shown; use the arrow keys and Enter, or click. When a dataset was found by one of its columns, the column is named next to it. After the datasets comes **In data sources, not registered yet**: tables and folders a scan found that are not datasets yet.
 
 **See all results** at the bottom (or Enter before you pick a result) opens the **Search** page with the same words, where you see every result and can filter them (see [Datasets → Search](/docs/datasets)).
 

@@ -1,0 +1,344 @@
+% Blast Radius  --  draft, LNCS format (single column)
+% Compile: pdflatex paper.tex (twice). Needs llncs.cls (TeX Live, MiKTeX, Overleaf "Springer LNCS" template).
+\documentclass[runningheads]{llncs}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+
+\begin{document}
+
+\title{Blast Radius: Predicting Breakage from Schema Changes with Dataset Lineage and Field Footprints}
+\titlerunning{Blast Radius: Predicting Breakage from Schema Changes}
+\author{Author Name}
+\authorrunning{Author Name}
+\institute{Affiliation}
+
+\maketitle
+
+\begin{abstract}
+When the schema of a table changes, a few of the pipelines that read it fail, a few silently produce different data, and most are not touched at all. Data catalogs answer the question ``what does this change touch?'' with reachability in a lineage graph. The answer is safe but coarse: every flow downstream is listed and every owner is warned. We study the question in IDCP, a data curation platform whose catalog already holds three ingredients: a dataset-level lineage graph derived from recorded runs, schema snapshots with a classification of their changes, and scans of data sources that detect changed and vanished tables. We define the \emph{blast radius} of a schema change as the set of steps, flows and datasets whose behaviour changes, with three outcomes: fail, drift and stale. We give a method that predicts it from the lineage graph and from \emph{field footprints} read off the flow definitions: the fields a step uses, defines, removes and passes on. Three results support the method. Whether a change is breaking depends on the role of the edge: readers break on removal and widening, writers on narrowing and on new required fields. The predicted radius is contained in the reachable set and misses nothing when lineage is complete and footprints are sound. And a schema inferred from a sample reports a spurious removal with a probability that we bound. The evaluation is designed as a mutation study in which the platform's own records are the ground truth; its result tables are left as marked placeholders.
+\keywords{Schema evolution \and Impact analysis \and Data lineage \and Data catalog \and Data pipelines}
+\end{abstract}
+
+\section{Introduction}\label{sec:intro}
+
+A column is renamed in an operational database. Three days later a weekly report shows zeros, a training set has lost a tenth of its records, and nobody connects the two events. Changes to the shape of data are among the most common causes of trouble in data pipelines, and they are hard to handle for an organizational reason: the person who changes a table is rarely the person who owns what reads it \cite{sculley15debt,polyzotis18lifecycle}.
+
+Catalogs and lineage tools address the problem with \emph{impact analysis}. They keep a graph of datasets and of the jobs that read and write them \cite{openlineage,halevy16goods,hellerstein17ground}, and before a change they list everything downstream of the dataset in question. This is reachability, and it has a known weakness. It answers ``what could be touched?'', not ``what will break?''. A table with forty columns and thirty readers produces a list of thirty flows for the removal of a column that one of them reads. Lists of this kind are ignored after the second false alarm, and a warning that is ignored protects nobody.
+
+The opposite approach is to predict nothing and to wait: the next run fails, or a data validation step notices a schema anomaly \cite{breck19validation,schelter18deequ}. Detection after the fact is necessary, but it finds the failure where it surfaces, not where it was caused, and it does not find silent changes for which nobody wrote a check.
+
+This paper takes a position between the two. We ask how much of the breakage caused by a schema change can be \emph{predicted} from what a curation platform already records, without analysing the code of operators and without executing anything. Our setting is IDCP (Integrated Data Curation Platform). Its catalog derives a dataset-level lineage graph from the runs of published flows, records the schema of every table that a run reads or writes together with a classified list of changes, scans data sources for the structure of their tables, and offers an impact page that lists what is downstream of a dataset and whom to tell. These are the inputs. The method we add on top of them is the paper's contribution; it is not a feature of the platform.
+
+\paragraph{Contributions.}
+\begin{itemize}
+\item A definition of the \emph{blast radius} of a schema change with three outcomes, fail, drift and stale, over steps, flows and datasets (Section~\ref{sec:problem}).
+\item The observation that compatibility is \emph{role-dependent}: the same change is harmless on a read edge and breaking on a write edge, and conversely (Proposition~\ref{prop:variance}). The lineage graph knows the role of every edge.
+\item \emph{Field footprints}, a description of each step by the fields it uses, defines, removes and passes on, extracted from stored flow definitions, and a propagation procedure over the lineage graph (Section~\ref{sec:footprints}).
+\item A containment and completeness statement relating the predicted radius to the reachable set (Proposition~\ref{prop:contain}), and a bound on spurious changes in sampled schemas (Proposition~\ref{prop:sample}).
+\item The design of a mutation study in which the platform's records of failed items, content hashes, schema changes and check results serve as ground truth (Section~\ref{sec:eval}).
+\end{itemize}
+
+\paragraph{Status.} The lineage graph, the schema snapshots, the scans and the impact page exist in IDCP and are described as they are. Footprints and the prediction procedure are proposed here. No measurements are reported; the result tables are empty on purpose.
+
+\section{What the Platform Records}\label{sec:background}
+
+\subsection{Datasets and the Lineage Graph}
+
+IDCP runs \emph{flows}, directed acyclic graphs of \emph{steps}. A step applies an operator with parameters to the items produced by the steps it reads \cite{chen24datajuicer,nemocurator}. A \emph{dataset} in the catalog is a place where data lives or a named result of a flow. There are four kinds: a table (a table, collection or index of a data source), a folder of a storage backend, a folder of a file data source, and an \emph{exported} dataset, which is the result of a step that other flows read and which has versions.
+
+When a run of a \emph{published} version of a flow finishes, the catalog notes every dataset that the run read or wrote, with the step that did it. Runs of a working copy do not count. The record of a use holds the dataset, the flow, the step, the role (read or write), the flow version, the last run and the number of runs. When a newer version of a flow no longer uses a dataset, the old record is kept as history and marked as not current.
+
+The \emph{lineage graph} is derived from these records. It is bipartite: datasets and flows are the nodes, an edge from a dataset to a flow means that a step of the flow reads it, and an edge from a flow to a dataset means that a step writes it. Only steps that the catalog recognizes create edges: the standard read and write operators for data sources, storage folders and exported datasets. Data that a user's own operator reads through a connection it opens itself does not appear, and neither does a read that is given as a free query without a named table. We return to these blind spots in Section~\ref{sec:uncertain}.
+
+\subsection{Schemas and Their Changes}
+
+After a published run has succeeded, the platform profiles a sample of the rows of every table and exported dataset that the run read or wrote: up to 1,000 rows of each of up to 20 items. For every field it records the type of the values (string, integer, number, boolean, object, array, or a union of these when rows differ), the share of rows in which the field is empty and the share of rows in which it is present. Each distinct schema is stored once with the times at which it was first and last seen.
+
+When a run sees a schema that differs from the previous one, a \emph{change} is recorded: the fields added, removed and retyped. The platform classifies a change as \emph{breaking} if a field was removed or its type changed, with two exceptions. A removed field that was present in fewer than half of the sampled rows, or was always empty, is listed but not called breaking, because the sample may simply have missed it. A type that only became \emph{narrower}, such as a union of array and string that became array, or number that became integer, is not breaking either, since every value still fits what readers handled before. Added fields are never breaking. The owners of the dataset are notified of a breaking change.
+
+\subsection{Scans}
+
+Independently of runs, a \emph{scan} reads the structure of a data source: the names of its tables, views and collections, their columns with database types, nullability, primary and foreign keys and comments, and estimated sizes. It never reads rows, except for small samples that are reduced to names and types where a store has no declared schema. Scans run when a source is registered, on a schedule and on request. What a scan finds is kept as a \emph{found table}, apart from the datasets. For each found table a hash of its structure is stored, in which row counts and sizes are left out because they move all the time. A scan therefore knows which tables were added, which changed their structure and which were removed, and it reports these counts.
+
+A dataset whose table a complete scan no longer finds is marked as \emph{gone}; the mark disappears when a later scan finds the table again. The mark is not set after a scan that was cut short by its limits, nor for tables outside the patterns that the scan was configured to cover, since in both cases absence from the result does not mean absence from the source.
+
+The two kinds of snapshot differ in what they describe. A run-side schema describes the \emph{values} that a flow handled. A scan-side schema describes the \emph{declared} columns of the store. The dataset page joins both.
+
+\subsection{The Impact Page}
+
+Before a user deletes a flow, an operator, an exported dataset or a data source, and before a new version of an operator is published, a line in the dialog states how many datasets and flows are downstream and how many people should be told. The \emph{impact page} gives the detail. It lists the flows that use the object in question, and for each whether a published version or only a working copy is affected, or whether it is not affected because it is pinned to another operator version. It lists the datasets and flows downstream of them, following the lineage graph up to three flows further. And it lists the people concerned: the owners and co-editors of the flows and the owners of the datasets. A message can be sent to all of them at once.
+
+For a change to a dataset, the page answers by reachability. It does not know which fields a flow needs, and it treats every kind of change alike. This is the baseline of the paper.
+
+\section{Changes, Outcomes and the Blast Radius}\label{sec:problem}
+
+Let $D$ be the set of datasets, $F$ the set of flows and $S_f$ the steps of flow $f$. We write $d\to s$ if step $s$ reads dataset $d$ and $s\to d$ if it writes it, and $G$ for the lineage graph with these edges lifted to flows. $\mathrm{Reach}(d)$ is the set of steps, flows and datasets reachable from $d$ in $G$.
+
+\begin{definition}[Schema and change]\label{def:change}
+A \emph{schema} $\sigma$ maps field names to types, where a type is a non-empty set of value classes. An \emph{atomic change} of the schema of a dataset $d$ is one of: $\mathsf{add}(a,\tau)$; $\mathsf{drop}(a)$; $\mathsf{retype}(a,\tau\to\tau')$; and $\mathsf{gone}$, the disappearance of $d$ itself. A rename of $a$ to $b$ is observed as $\mathsf{drop}(a)$ together with $\mathsf{add}(b,\tau)$. A retyping is a \emph{narrowing} if $\tau'\subseteq\tau$ and a \emph{widening} if $\tau\subset\tau'$.
+\end{definition}
+
+\begin{definition}[Outcomes]\label{def:outcome}
+Consider the next run of a flow after a change $\delta$, and the run that would have taken place without it. A step \emph{fails} if at least one of its items fails for good in the first run and none would have failed in the second. A step \emph{drifts} if it does not fail and its output differs in schema or content. A dataset drifts if a step that writes it drifts. A dataset is \emph{stale} if a step that writes it fails or is never reached, so that it receives no new data.
+\end{definition}
+
+\begin{definition}[Blast radius]\label{def:radius}
+The blast radius of $\delta$ is the triple $\mathrm{BR}(\delta)=(B_{\mathrm{fail}},B_{\mathrm{drift}},B_{\mathrm{stale}})$ of the sets of nodes with each outcome. Its \emph{size} is the number of nodes in the union, and its \emph{audience} is the set of owners of these nodes.
+\end{definition}
+
+The three outcomes call for different reactions. A failure is loud and stops data from flowing. A drift is silent and is the outcome that a prediction is most useful for. Staleness is a consequence of failures upstream; the platform's freshness rules notice it later, when a dataset has missed its time.
+
+A predictor returns sets $P_{\mathrm{fail}}$, $P_{\mathrm{drift}}$ and $P_{\mathrm{stale}}$. The impact page corresponds to the predictor that returns $\mathrm{Reach}(d)$ without distinguishing outcomes. We measure a predictor by precision and recall against the true radius, and by the precision of its audience: the share of notified people who own an affected node.
+
+\section{Compatibility Depends on the Role}\label{sec:variance}
+
+The platform's rule that a narrowing is not breaking is correct for datasets that flows read. For datasets that flows write, the rule points the wrong way. The reason is the one known from subtyping \cite{liskov94subtyping}: a consumer and a producer look at a type from opposite sides.
+
+Let a reader step have, for a field $a$, an \emph{accepted} type $\alpha$: the value classes it handles without failing. Let a dataset supply values of type $\tau$. The read is safe if $\tau\subseteq\alpha$. For a writer step that produces values of type $\tau_f$ into a store whose column accepts $\kappa$, the write is safe if $\tau_f\subseteq\kappa$. Accepted types are not known in general. What is known is that the flow ran successfully before the change.
+
+\begin{proposition}[Role-dependent compatibility]\label{prop:variance}
+Assume that a step ran without failure before a change. (a) On a read edge, a narrowing of a field and the addition of a field cannot make the step fail; a widening and a removal can. (b) On a write edge into a store with declared columns, a widening of a column and the removal of a column that the step does not write cannot make the step fail; a narrowing, the removal of a written column and the addition of a column that is required can.
+\end{proposition}
+
+\begin{proof}
+(a) Before the change, $\tau\subseteq\alpha$. After a narrowing, $\tau'\subseteq\tau\subseteq\alpha$. An added field is not among the fields that the step looked up before, so the step's own accesses see what they saw. A widening adds value classes that need not be in $\alpha$, and a removal makes an access to $a$ return nothing. (b) Before the change, $\tau_f\subseteq\kappa$. After a widening, $\tau_f\subseteq\kappa\subset\kappa'$. After a narrowing, $\tau_f\subseteq\kappa'$ is no longer implied. A required column that the step does not supply rejects every row. \qed
+\end{proof}
+
+Table~\ref{tab:variance} summarizes the cases, with drift where a change passes through without failure. The proposition speaks only of failure. An added field cannot fail a reader, but it can drift it: a step that passes rows on unchanged now emits a field it did not emit before.
+
+\begin{table}[t]
+\caption{The outcome that a change to a dataset can cause at a step, by the role of the edge. ``Used'' means that the field is in the step's footprint (Section~\ref{sec:footprints}).}\label{tab:variance}
+\centering
+\begin{tabular}{p{2.8cm}p{3.9cm}p{3.9cm}}
+\toprule
+Change & Step reads the dataset & Step writes the dataset \\
+\midrule
+Field removed & fail or drift if used; drift if passed on; else none & fail if written; else none \\
+Field added & drift if rows are passed on; else none & fail if required; else none \\
+Type narrowed & none & fail if a written value no longer fits \\
+Type widened & fail or drift if used; drift if passed on & none \\
+Dataset gone & fail & fail, or the dataset is created again \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two consequences follow for a catalog. First, the classification of a change belongs to the pair of change and edge, not to the change. The lineage graph records the role of every edge, so nothing new has to be captured. Second, the two kinds of snapshot of Section~\ref{sec:background} map onto the two roles. Run-side schemas describe supplied values and matter to readers. Scan-side schemas describe declared columns, including nullability, and matter to writers. A scan that reports a column as newly not nullable is the signal for the last case of part (b).
+
+\section{Field Footprints}\label{sec:footprints}
+
+Role and kind of change still leave every reader of a table inside the radius of a removal. To separate the reader that needs the field from the twenty-nine that do not, a predictor must know which fields each step touches.
+
+\begin{definition}[Footprint]\label{def:footprint}
+The footprint of a step $s$ is a tuple $(\mathrm{use},\mathrm{def},\mathrm{kill},\mathrm{pass},\mathrm{strict})$. Here $\mathrm{use}(s)$ is the set of fields whose values the step reads, or the symbol $\star$ if this is unknown; $\mathrm{def}(s)$ is the set of fields it creates or overwrites; $\mathrm{kill}(s)$ is the set of fields it removes; $\mathrm{pass}(s)$ is true if fields that are not mentioned are carried to the output; and $\mathrm{strict}(s)$ is the set of used fields whose absence makes the step fail and not merely see an empty value.
+\end{definition}
+
+\paragraph{Where footprints come from.} A flow version in IDCP stores, for every step, the operator and its version, the parameter values, an optional condition on item fields, the grouping field of an aggregate and the quality checks attached to the step. For the standard record operators, the fields are named in the parameters: the condition of a row filter, the list of fields to mask, the templates of derived fields, the keys of a deduplication, a sort or a join, and the lists by which a reshaping step selects, drops, renames and casts fields. The checks of a step name the fields they test, and so do the expression rules that a check may refer to. All of these can be read without executing anything. Table~\ref{tab:footprints} gives the footprint of some operator classes. For an operator written by a user, and for inline code, nothing is known from the parameters, and the footprint is $\mathrm{use}=\star$ with $\mathrm{pass}$ unknown. An author could declare a footprint with the operator, in the same way as operators already declare their shape and parameters; we do not assume it.
+
+\begin{table}[t]
+\caption{Footprints of classes of standard record operators. $\pi$ stands for the fields named in the step's parameters.}\label{tab:footprints}
+\centering
+\begin{tabular}{p{2.8cm}p{2.1cm}p{1.9cm}p{1.6cm}p{1.5cm}}
+\toprule
+Operator class & use & def & kill & pass \\
+\midrule
+Row filter, sort, sample & $\pi$ & none & none & yes \\
+Mask fields & $\pi$ & $\pi$ & none & yes \\
+Derive fields & template fields & new fields & none & yes \\
+Reshape (select, rename, cast) & $\pi$ & renamed, cast & dropped & if no select list \\
+Deduplicate, join & keys & none; joined fields & none & yes \\
+Group and total & $\pi$ & totals & all others & no \\
+Write to a table & written fields & none & none & n/a \\
+User code & $\star$ & unknown & unknown & unknown \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Propagation.} Given a change $\delta$ on dataset $d$, the predictor walks the lineage graph forward from $d$. It carries a set $\Delta$ of pending field changes, initially $\{\delta\}$. For every flow that reads the current dataset it processes the steps downstream of the reading step in topological order, which the stored flow definition gives. At a step $s$ with incoming changes $\Delta_{\mathrm{in}}$:
+\begin{enumerate}
+\item For $\mathsf{drop}(a)\in\Delta_{\mathrm{in}}$: if $a\in\mathrm{strict}(s)$, the step is added to $P_{\mathrm{fail}}$ and everything downstream of it in the flow to $P_{\mathrm{stale}}$. If $a\in\mathrm{use}(s)$ but not strict, the step is added to $P_{\mathrm{drift}}$. If $\mathrm{use}(s)=\star$, the step is marked as \emph{possibly} affected.
+\item A change to a field in $\mathrm{def}(s)$ or $\mathrm{kill}(s)$ ends here: the step overwrites or removes the field in any case. Otherwise, if $\mathrm{pass}(s)$ holds, the change is carried to the output of $s$, and $s$ is added to $P_{\mathrm{drift}}$ because its output has changed.
+\item A retyping is handled in the same way, with the role rule of Proposition~\ref{prop:variance} deciding whether it can fail a step.
+\item If $s$ writes a dataset $d'$ and a change reaches it, $d'$ is added to the radius with the outcome of Table~\ref{tab:variance}, and the walk continues from $d'$ with the changes that arrived.
+\end{enumerate}
+For $\mathsf{gone}$, every step that currently reads $d$ fails, and all datasets downstream are stale. The walk visits each edge of the reachable subgraph once per pending field, so its cost is linear in the size of the subgraph for a change of one field.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig1.png}
+\caption{A table with two reading flows. Reachability lists five nodes downstream. For the removal of the field \texttt{note}, footprints predict a radius of two nodes: the flow that uses the field and the folder it writes.}\label{fig:radius}
+\end{figure}
+
+\begin{example}
+In Figure~\ref{fig:radius}, the table \texttt{orders} is read by two flows. One cleans the rows, using \texttt{amount} and \texttt{status}, and exports the result, which a report reads. The other copies \texttt{id} and \texttt{note} to an archive. The field \texttt{note} is dropped. The impact page lists both flows, the exported dataset, the report and its folder, and the archive, and names the owners of all of them. With footprints, the cleaning flow is reached by the change, but if its reshaping step selects the fields it needs, the change ends there and the flow is unaffected. The archive flow uses the field: it fails if the copy is strict and drifts otherwise, and the archive is stale or changed. Two nodes are in the radius instead of five, and one owner is told instead of three or more.
+\end{example}
+
+\begin{proposition}[Containment and completeness]\label{prop:contain}
+(a) For every change $\delta$ on a dataset $d$, the predicted sets are contained in $\mathrm{Reach}(d)$. (b) Assume that lineage is \emph{complete} for the reachable subgraph, that is, every read and write of its datasets by a flow is recorded, and that footprints are \emph{sound}: the fields a step really reads are in $\mathrm{use}(s)$ or $\mathrm{use}(s)=\star$, and $\mathrm{def}$, $\mathrm{kill}$ and $\mathrm{pass}$ are exact for steps whose use is not $\star$. Then every node of the true blast radius is in the predicted sets or is marked as possibly affected.
+\end{proposition}
+
+\begin{proof}
+(a) The walk only follows edges of $G$. (b) By induction on the length of a path from $d$. The behaviour of a step depends on its input through the fields it reads and, for its output, through the fields it passes on. If a step's output differs after the change, then a change arrived at its input in a field that it uses, in which case rule 1 lists it, or in a field that it passes on, in which case rule 2 lists it, or its use is $\star$, in which case it is marked. A change that arrives at a step's input was carried there by the step before it, to which the induction hypothesis applies, or is $\delta$ itself. Completeness of lineage ensures that no reader is outside the walk. \qed
+\end{proof}
+
+The predictor thus loses nothing against reachability as long as its two assumptions hold, and it gains precision wherever a step names its fields. With every footprint equal to $\star$ it degenerates to the impact page.
+
+\paragraph{Tiers.} The output is a list in four tiers: will fail, will drift, possibly affected, and reachable but not affected. The last tier is shown for completeness and nobody is notified about it. The third tier is where the method is honest about what it does not know.
+
+\section{Uncertainty}\label{sec:uncertain}
+
+\subsection{Schemas from Samples}
+
+A run-side schema is inferred from a sample. A field that exists in the data may be missing from the sample, and the comparison of two snapshots then reports a removal that did not happen.
+
+\begin{proposition}[Spurious and missed fields]\label{prop:sample}
+Let a field be present in a share $p$ of the rows, and let a snapshot be drawn from $n$ rows that contain the field independently. (a) The snapshot misses the field with probability $(1-p)^n$. (b) To see the field with probability at least $1-\varepsilon$, it suffices that $n\ge\ln(1/\varepsilon)/p$. (c) Under a rule that ignores removals of fields seen in fewer than half of the rows, a field with $p\ge\frac12$ causes a spurious breaking change with probability at most $2^{-n}$.
+\end{proposition}
+
+\begin{proof}
+(a) is the probability of $n$ independent absences. (b) follows from $(1-p)^n\le e^{-pn}$. (c) is (a) with $p\ge\frac12$; fields below the threshold are not reported as breaking by the rule. \qed
+\end{proof}
+
+The assumption of independence is the weak point. The platform samples the first rows of up to 20 items, and rows of one item often share their fields. If presence is constant within an item, the effective sample size is the number of items, not the number of rows, and the bound in (c) becomes $2^{-20}$ in the best case and $\frac12$ for a run with a single item. A predictor should therefore weigh a reported removal by the number of items behind both snapshots. Part (b) explains the opposite error: a field that occurs in one row of a hundred needs about 300 rows to be seen with a probability of 95\,\%, so rare fields appear and disappear in the history of a schema without any change in the source. Scan-side schemas do not have this problem where the store declares its columns.
+
+\subsection{Incomplete Lineage and Opaque Steps}
+
+Proposition~\ref{prop:contain} assumes complete lineage. In IDCP, lineage is complete for the recognized read and write operators and has two documented gaps: reads and writes that an operator performs through a connection of its own, and reads specified by a free query. A flow with such a step may depend on a dataset without an edge. The run lock of every run names the data sources that a step declares to use, even where it does not name the table. This gives a fallback at the level of sources: a flow that declares the source of a changed table and contains an opaque step is placed in the third tier. Systems that read and write the tables outside the platform are invisible to it; inferring such links from metadata \cite{brzeski25,dutkiewicz26} is a complementary line of work.
+
+A second limit is the footprint $\star$. Its share among the steps of a deployment bounds the precision that can be reached, and it is itself a number worth knowing; the evaluation reports it.
+
+\subsection{Detection Delay}
+
+A prediction is useful before the change or shortly after it. The platform sees a change at two moments: at the next scan of the source, for declared columns and vanished tables, and at the end of the next successful published run, for the values. A change that makes the reading flow fail is therefore not recorded as a schema change by the run, since profiling follows success; the scan is then the only witness. The delay between the change and the first of the two moments is the window in which downstream flows run on changed data unannounced. The evaluation measures it as a function of the scan schedule.
+
+\section{Evaluation Design}\label{sec:eval}
+
+The claims of the paper are about precision and recall of a predictor, which only an experiment can establish. We design it as a \emph{mutation study}: schema changes are injected into the sources of a corpus of flows, the flows are run, and the outcome is compared with the prediction.
+
+\paragraph{Ground truth without instrumentation.} The platform records what the definitions of Section~\ref{sec:problem} need. A step has failed if the ledger of the run holds failed items for it. A step has drifted if the content hashes of its outputs differ from those of the reference run on unchanged data, which the ledger stores for every item, or if a quality check of the step changed its verdict. A dataset has drifted if the catalog recorded a schema change for it or its writer drifted. A dataset is stale if the run wrote no new version of it. The true radius is therefore a query over two runs.
+
+\paragraph{Corpus.} The corpus consists of flows built from the standard operators over relational sources and files, in three families: ingestion with cleaning and publication; reports with joins and totals; and preparation of training sets in which several flows are chained through exported datasets. A fourth family replaces a share of the standard steps by user code, to vary the share of $\star$ footprints.
+
+\paragraph{Mutations.} On every source table: removal of a column, renaming, widening and narrowing of a type, addition of an optional and of a required column, and removal of the table. Every mutation is applied alone, and the flows are run before and after it.
+
+\paragraph{Predictors.} P0 is reachability, as on the impact page. P1 filters P0 by the platform's breaking rule. P2 applies the role rule of Proposition~\ref{prop:variance}. P3 adds footprints for the directly reading flows. P4 adds propagation across flows.
+
+Table~\ref{tab:eval} lists the experiments and Table~\ref{tab:results} the layout of the main result. Both are empty in this draft.
+
+\begin{table}[t]
+\caption{Planned experiments (``--'' marks a value not yet measured).}\label{tab:eval}
+\centering
+\begin{tabular}{p{3.2cm}p{6.6cm}r}
+\toprule
+Experiment & Measure & Result \\
+\midrule
+E1 Radius & precision and recall of P0 to P4 for fail, drift and stale, per kind of mutation & -- \\
+E2 Audience & share of notified people who own an affected node; number of people notified per change & -- \\
+E3 Opaque steps & precision of P4 against the share of steps with footprint $\star$ & -- \\
+E4 Sampled schemas & spurious and missed changes against the number of sampled rows and items, compared with Proposition~\ref{prop:sample} & -- \\
+E5 Delay & time from the mutation to its first record, against the scan schedule & -- \\
+E6 Cost & time to compute a prediction against the size of the reachable subgraph & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{Layout of the main result of E1: precision (P) and recall (R) of the predictors P0 (reachability), P1 (breaking rule), P2 (role rule), P3 (footprints) and P4 (propagation), by outcome. All values are to be measured.}\label{tab:results}
+\centering
+\begin{tabular}{lcccccc}
+\toprule
+Predictor & P fail & R fail & P drift & R drift & P stale & R stale \\
+\midrule
+P0 & -- & -- & -- & -- & -- & -- \\
+P1 & -- & -- & -- & -- & -- & -- \\
+P2 & -- & -- & -- & -- & -- & -- \\
+P3 & -- & -- & -- & -- & -- & -- \\
+P4 & -- & -- & -- & -- & -- & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Expectations.} Proposition~\ref{prop:contain} predicts a recall of one for P0 and, counting the third tier, for P3 and P4 on the flows built from standard operators; a lower value would point to an unsound footprint and is as informative as a high one. The precision of P0 should fall with the number of columns of the mutated table, since the chance that a given reader needs the mutated column falls. P1 is expected to lose recall on write edges, where the breaking rule points the wrong way. We state these as expectations to be tested, not as findings.
+
+\paragraph{Threats to validity.} Injected mutations are cleaner than real ones, which arrive in groups and together with changes of content. Flows written for a study use fields more regularly than flows grown over years. And the corpus fixes the share of user code, which in practice decides how much a footprint can say. A replay of recorded schema changes from a deployment, where the catalog's history of changes and of later failures is available, would complement the mutation study.
+
+\section{Related Work}\label{sec:related}
+
+\paragraph{Impact analysis and schema evolution.} Change impact analysis is an established part of software maintenance \cite{bohner96impact}. For databases, studies of schema evolution go back to measurements of how often and how schemas change \cite{sjoberg93schema}, and tools such as PRISM rewrite queries so that applications survive a change \cite{curino08prism}. Maule et al.\ predict the impact of schema changes on application code by program analysis \cite{maule08impact}, and Qiu et al.\ show empirically how strongly schemas and code evolve together \cite{qiu13coevolution}. Closest to our setting is the work on evolving ETL workflows by Papastefanatos et al.\ \cite{papastefanatos09etl}, who model a workflow as a graph of relations, attributes and queries, annotate nodes with policies that say whether an event is propagated or blocked, and evaluate what-if scenarios. Our footprints play the role of their attribute-level graph. The differences are the source of the graph, which here is derived from recorded runs and stored flow definitions and not modelled by hand, the role-dependent treatment of read and write edges, the explicit treatment of opaque steps, and the use of the platform's own records as ground truth.
+
+\paragraph{Lineage and catalogs.} Lineage for warehouse views \cite{cui00} and the provenance models that followed describe dependencies of data on data; OpenLineage \cite{openlineage} and PROV \cite{provo} are exchange formats for dependencies between datasets and jobs. Catalogs such as Goods \cite{halevy16goods} and Ground \cite{hellerstein17ground} collect such metadata at scale. They provide the graph on which reachability is computed. Finer provenance exists for attributes: attribute lineage \cite{dosso20attribute} defines which input attributes an output attribute of a query depends on, Chapman et al.\ \cite{chapman20} capture fine-grained provenance of preparation pipelines through templates per class of operator, and Vamsa \cite{namaki20vamsa} derives from data science scripts which columns were used. Footprints are a static and coarser relative of these: a declaration per operator class instead of a captured trace. Where lineage was never recorded, it can be inferred from schema metadata \cite{brzeski25} or by link prediction over a knowledge graph of the database \cite{dutkiewicz26}; such inferred edges could extend the graph on which a radius is computed, with their uncertainty carried into the tiers.
+
+\paragraph{Detection.} Data validation systems compare incoming data with an expected schema and with statistics of earlier batches \cite{breck19validation,schelter18deequ}. They detect a change where it arrives. Prediction and detection are complementary: a predicted drift is a place where a check is missing.
+
+\paragraph{Contracts.} Recent proposals make the interface of a dataset explicit as a contract that producers may not break \cite{rucco25etlt}. Proposition~\ref{prop:variance} says what such a contract must distinguish: what is guaranteed to readers and what is required of writers.
+
+\paragraph{Curation platforms.} Systems for the preparation of training data \cite{chen24datajuicer,nemocurator,liang25dataflow} and for the management of changing collections in model-driven workflows \cite{zhao25tablevault,zhao25metadata} increase the number of flows that depend on shared tables. The more flows share a table, the lower the precision of reachability.
+
+\section{Limitations}\label{sec:limits}
+
+Footprints describe fields, not values. A change of meaning that keeps name and type, such as a unit that changes from cents to whole units, is outside the model; it is the case for which the impact page lets a person write to those concerned. Strictness is an approximation: whether a missing field fails a step can depend on the data. Nested fields are treated by their top-level name. The method predicts the next run and says nothing about caches: a platform that reuses earlier results for unchanged inputs may delay the visible effect of a change until an input changes. Unstructured items, such as documents and images, have no schema, and changes to them are outside the scope of this paper. Finally, a prediction that is contained in the reachable set inherits every gap of the lineage graph.
+
+\section{Conclusion}\label{sec:conclusion}
+
+Reachability in a lineage graph is the right upper bound for the effect of a schema change and the wrong answer to give to people. A platform that records the role of every edge, the fields named in every step and a history of schemas can do better without looking into operator code: it can say which steps will fail, which will drift and which will merely be reached, and it can say where it does not know. The method rests on a simple division of labour. The lineage graph says where a change can go, the role of an edge says whether it can hurt there, and the footprint of a step says whether it goes on. What the method is worth in numbers is the subject of the mutation study that this paper designs and leaves to be run.
+
+\begin{thebibliography}{99}
+
+\bibitem{bohner96impact} Bohner, S.A., Arnold, R.S.: Software Change Impact Analysis. IEEE Computer Society Press (1996)
+
+\bibitem{breck19validation} Breck, E., Polyzotis, N., Roy, S., Whang, S.E., Zinkevich, M.: Data validation for machine learning. In: Conference on Systems and Machine Learning (SysML) (2019)
+
+\bibitem{brzeski25} Brzeski, M., Roman, A.: Inferring missing data lineage links from schema metadata using transformer-based models. In: Workshop on Applied AI for Database Systems and Applications (AIDB) at VLDB (2025)
+
+\bibitem{chapman20} Chapman, A., Missier, P., Simonelli, G., Torlone, R.: Capturing and querying fine-grained provenance of preprocessing pipelines in data science. Proceedings of the VLDB Endowment \textbf{14}(4), 507--520 (2020)
+
+\bibitem{chen24datajuicer} Chen, D., Huang, Y., Ma, Z., Chen, H., Pan, X., Ge, C., Gao, D., Xie, Y., Liu, Z., Gao, J., Li, Y., Ding, B., Zhou, J.: Data-Juicer: A one-stop data processing system for large language models. In: Companion of the International Conference on Management of Data (SIGMOD) (2024)
+
+\bibitem{cui00} Cui, Y., Widom, J., Wiener, J.L.: Tracing the lineage of view data in a warehousing environment. ACM Transactions on Database Systems \textbf{25}(2), 179--227 (2000)
+
+\bibitem{curino08prism} Curino, C.A., Moon, H.J., Zaniolo, C.: Graceful database schema evolution: the PRISM workbench. Proceedings of the VLDB Endowment \textbf{1}(1), 761--772 (2008)
+
+\bibitem{dosso20attribute} Dosso, D., Davidson, S.B., Silvello, G.: Data provenance for attributes: attribute lineage. In: USENIX Workshop on the Theory and Practice of Provenance (TaPP) (2020)
+
+\bibitem{dutkiewicz26} Dutkiewicz, J., Misiorek, P., Wrembel, R.: Relational database data lineage ontology. arXiv preprint arXiv:2605.16068 (2026)
+
+\bibitem{halevy16goods} Halevy, A., Korn, F., Noy, N.F., Olston, C., Polyzotis, N., Roy, S., Whang, S.E.: Goods: Organizing Google's datasets. In: ACM SIGMOD International Conference on Management of Data, pp. 795--806 (2016)
+
+\bibitem{hellerstein17ground} Hellerstein, J.M., Sreekanti, V., Gonzalez, J.E., Dalton, J., Dey, A., Nag, S., Ramachandran, K., Arora, S., Bhattacharyya, A., Das, S., Donsky, M., Fierro, G., She, C., Steinbach, C., Subramanian, V., Sun, E.: Ground: A data context service. In: Conference on Innovative Data Systems Research (CIDR) (2017)
+
+\bibitem{provo} Lebo, T., Sahoo, S., McGuinness, D. (eds.): PROV-O: The PROV Ontology. W3C Recommendation (2013). \url{https://www.w3.org/TR/prov-o/}
+
+\bibitem{liang25dataflow} Liang, H., Ma, X., Liu, Z., et al.: DataFlow: An LLM-driven framework for unified data preparation and workflow automation in the era of data-centric AI. arXiv preprint arXiv:2512.16676 (2025)
+
+\bibitem{liskov94subtyping} Liskov, B.H., Wing, J.M.: A behavioral notion of subtyping. ACM Transactions on Programming Languages and Systems \textbf{16}(6), 1811--1841 (1994)
+
+\bibitem{maule08impact} Maule, A., Emmerich, W., Rosenblum, D.S.: Impact analysis of database schema changes. In: International Conference on Software Engineering (ICSE), pp. 451--460 (2008)
+
+\bibitem{namaki20vamsa} Namaki, M.H., Floratou, A., Psallidas, F., Krishnan, S., Agrawal, A., Wu, Y., Zhu, Y., Weimer, M.: Vamsa: Automated provenance tracking in data science scripts. In: ACM SIGKDD International Conference on Knowledge Discovery and Data Mining (KDD), pp. 1542--1551 (2020)
+
+\bibitem{nemocurator} NVIDIA: NeMo Curator: scalable data pre-processing and curation toolkit for LLMs. \url{https://github.com/NVIDIA/NeMo-Curator} (accessed 2026)
+
+\bibitem{openlineage} OpenLineage: an open framework for data lineage collection and analysis. \url{https://openlineage.io} (accessed 2026)
+
+\bibitem{papastefanatos09etl} Papastefanatos, G., Vassiliadis, P., Simitsis, A., Vassiliou, Y.: Policy-regulated management of ETL evolution. In: Journal on Data Semantics XIII. LNCS, vol. 5530, pp. 147--177. Springer (2009)
+
+\bibitem{polyzotis18lifecycle} Polyzotis, N., Roy, S., Whang, S.E., Zinkevich, M.: Data lifecycle challenges in production machine learning: a survey. SIGMOD Record \textbf{47}(2), 17--28 (2018)
+
+\bibitem{qiu13coevolution} Qiu, D., Li, B., Su, Z.: An empirical analysis of the co-evolution of schema and code in database applications. In: Joint Meeting on Foundations of Software Engineering (ESEC/FSE), pp. 125--135 (2013)
+
+\bibitem{rucco25etlt} Rucco, C., Saad, M., Longo, A.: Formalizing ETLT and ELTL design patterns and proposing enhanced variants: a systematic framework for modern data engineering. arXiv preprint arXiv:2511.03393 (2025)
+
+\bibitem{schelter18deequ} Schelter, S., Lange, D., Schmidt, P., Celikel, M., Biessmann, F., Grafberger, A.: Automating large-scale data quality verification. Proceedings of the VLDB Endowment \textbf{11}(12), 1781--1794 (2018)
+
+\bibitem{sculley15debt} Sculley, D., Holt, G., Golovin, D., Davydov, E., Phillips, T., Ebner, D., Chaudhary, V., Young, M., Crespo, J.F., Dennison, D.: Hidden technical debt in machine learning systems. In: Advances in Neural Information Processing Systems (NIPS), pp. 2503--2511 (2015)
+
+\bibitem{sjoberg93schema} Sjøberg, D.: Quantifying schema evolution. Information and Software Technology \textbf{35}(1), 35--44 (1993)
+
+\bibitem{zhao25metadata} Zhao, J., Krishnan, S.: Metadata management for AI-augmented data workflows. arXiv preprint arXiv:2508.06814 (2025)
+
+\bibitem{zhao25tablevault} Zhao, J., Krishnan, S.: TableVault: Managing dynamic data collections for LLM-augmented workflows. In: Workshop on Novel Optimizations for Visionary AI Systems (NOVAS) at SIGMOD (2025)
+
+\end{thebibliography}
+
+\end{document}

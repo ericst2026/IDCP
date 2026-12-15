@@ -19,17 +19,35 @@ FORMATS = ("jsonl", "json", "csv", "parquet")
 EXT = {"jsonl": ".jsonl", "json": ".json", "csv": ".csv", "parquet": ".parquet"}
 
 
+def orc_module():
+    """pyarrow.orc. ORC's library looks up time zones in the IANA files (/usr/share/zoneinfo, or TZDIR), even for a file
+    without time stamps: where there are none (Windows, slim containers), it is pointed at the tzdata package's copy."""
+    if not os.environ.get("TZDIR") and not os.path.isfile("/usr/share/zoneinfo/GMT"):
+        try:
+            import tzdata
+
+            os.environ["TZDIR"] = os.path.join(os.path.dirname(tzdata.__file__), "zoneinfo")
+        except ImportError:
+            pass
+    import pyarrow.orc as orc
+
+    return orc
+
+
 def fmt_of(ext_or_name: str | None) -> str | None:
-    """'.csv' / 'x.parquet' / 'jsonl' -> the format name, None when unknown."""
+    """'.csv' / 'x.parquet' / 'jsonl' -> the format name, None when unknown. ORC is read, never written (FORMATS)."""
     e = str(ext_or_name or "").lower().rsplit(".", 1)[-1]
-    return {"ndjson": "jsonl", "jsonl": "jsonl", "json": "json", "csv": "csv", "tsv": "csv", "parquet": "parquet", "pq": "parquet"}.get(e)
+    return {"ndjson": "jsonl", "jsonl": "jsonl", "json": "json", "csv": "csv", "tsv": "csv", "parquet": "parquet", "pq": "parquet",
+            "orc": "orc"}.get(e)
 
 
 def read_rows(data: bytes, fmt: str | None = None) -> list[dict]:
-    """Bytes -> rows. Without a format: Parquet by its magic bytes, else JSON / JSON Lines, else CSV."""
+    """Bytes -> rows. Without a format: Parquet or ORC by their magic bytes, else JSON / JSON Lines, else CSV."""
     if fmt is None:
         if data[:4] == b"PAR1":
             fmt = "parquet"
+        elif data[:3] == b"ORC":
+            fmt = "orc"
         else:
             head = data.lstrip()[:1]
             fmt = "json" if head == b"[" else "jsonl" if head == b"{" else "csv"
@@ -37,6 +55,8 @@ def read_rows(data: bytes, fmt: str | None = None) -> list[dict]:
         import pyarrow.parquet as pq
 
         return pq.read_table(io.BytesIO(data)).to_pylist()
+    if fmt == "orc":
+        return orc_module().ORCFile(io.BytesIO(data)).read().to_pylist()
     text = data.decode("utf-8-sig")
     if fmt == "csv":
         sample = text[:4096]
@@ -138,7 +158,7 @@ class _TextColumn(Exception):
 
 def iter_rows(item, ctx, batch: int = 10_000):
     """The rows of one item, a few at a time: CSV and JSON Lines line by line, Parquet one record batch at a
-    time. A JSON array file and database partitions are read whole (partitions are already page-sized)."""
+    time, ORC one stripe at a time. A JSON array file and database partitions are read whole (partitions are already page-sized)."""
     from . import connectors
     from .storage import uri_ext
 
@@ -153,12 +173,20 @@ def iter_rows(item, ctx, batch: int = 10_000):
         raw.seek(0)
         if fmt is None:
             head = sample.removeprefix(b"\xef\xbb\xbf").lstrip()[:1]
-            fmt = "parquet" if sample[:4] == b"PAR1" else "json" if head == b"[" else "jsonl" if head == b"{" else "csv"
+            fmt = ("parquet" if sample[:4] == b"PAR1" else "orc" if sample[:3] == b"ORC" else "json" if head == b"["
+                   else "jsonl" if head == b"{" else "csv")
         if fmt == "parquet":
             import pyarrow.parquet as pq
 
             for b in pq.ParquetFile(raw).iter_batches(batch_size=batch):
                 yield from b.to_pylist()
+            return
+        if fmt == "orc":
+            f = orc_module().ORCFile(raw)
+            for i in range(f.nstripes):
+                stripe = f.read_stripe(i)
+                for at in range(0, stripe.num_rows, batch):
+                    yield from stripe.slice(at, batch).to_pylist()
             return
         text = io.TextIOWrapper(raw, encoding="utf-8-sig", newline="")
         try:

@@ -1,0 +1,319 @@
+% Shift-Left by Construction  --  draft, LNCS format (single column)
+% Compile: pdflatex paper.tex (twice). Needs llncs.cls (TeX Live, MiKTeX, Overleaf "Springer LNCS" template).
+\documentclass[runningheads]{llncs}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+
+\begin{document}
+
+\title{Shift-Left by Construction: Check Placement and Blame in Data Curation Pipelines}
+\titlerunning{Shift-Left by Construction: Check Placement and Blame}
+\author{Author Name}
+\authorrunning{Author Name}
+\institute{Affiliation}
+
+\maketitle
+
+\begin{abstract}
+``Shift left'' asks that data be checked as early as possible, close to where an error enters. In practice the requirement and the place of checking belong to different people: the owner of a table states what must hold of it, and the author of a pipeline decides where a test runs. A check declared at the end is found at the end, after the work is done and after the rows are written. We study the question of placement in IDCP, a data curation platform in which checks can be declared on a step of a flow and on a dataset, are evaluated together when a run ends, and are compared with one another when a flow is saved. We show that the place where a check is \emph{declared} and the place where it can be \emph{decided} are related by a small calculus. Steps are classified relative to a check as transparent, selecting, defining, restructuring or opaque, and for each class and each family of checks we state whether a verdict before the step is equivalent to, sufficient for or necessary for the verdict after it. From this follow three placements, the earliest equivalent, the earliest sufficient and the earliest necessary one; a set of checks that are \emph{discharged} because a step establishes them and need not be evaluated at all; a hard limit of shifting left, the step that defines what a check tests; and a notion of blame that names the step, the source item and, across the lineage graph, the flow in which a violation arose. The evaluation is designed as a fault-injection study; its result tables are left as marked placeholders.
+\keywords{Data quality \and Data validation \and Shift-left \and Blame \and Data pipelines \and Data lineage}
+\end{abstract}
+
+\section{Introduction}\label{sec:intro}
+
+The owner of a table of paid orders knows one thing for certain: an amount is never negative. She declares it as a check on the table. One night a run of the flow that fills the table fails this check. By then the flow has read the source, cast and renamed fields, filtered, masked personal data and written the rows. The run is marked as failed and people are notified. The rows are in the table.
+
+Two things went wrong beyond the negative amount. The check was evaluated at the last possible moment, although the fact it tests was decided four steps earlier, when a text was cast to a number. And the failure report names the table and the check, not the step that produced the bad value or the file it came from. The person who is told is the owner of the table; the person who can repair it is the author of the cast, or the provider of the source.
+
+The remedy is known as \emph{shifting left}: test early, near the origin \cite{komeili26adaptive}. Data validation systems make tests easy to write \cite{schelter18deequ,breck19validation,greatexpectations,dbt}. Where to put them is left to the author of a pipeline, who has to know every requirement of every consumer and to restate it by hand at the right step. Requirements and their placement drift apart as flows change.
+
+This paper treats placement as something to be \emph{derived}. A check is declared once, where its owner has authority: on the dataset. From the definition of the flow that writes the dataset, we compute where the check can be decided earlier, whether it has to be evaluated at all, and whom a failure concerns. The derivation uses only what a platform knows about its standard operators and what a flow definition states. Our setting is IDCP (Integrated Data Curation Platform), whose checks, check rules and lineage we describe as they are; the calculus on top of them is the contribution of the paper and not a feature of the platform.
+
+\paragraph{Contributions.}
+\begin{itemize}
+\item A classification of steps relative to a check, and for each class and each family of checks the relation between the verdict before and after the step (Lemma~\ref{lem:classes}).
+\item Three placements of a declared check, equivalent, sufficient and necessary, with their guarantees (Proposition~\ref{prop:placement}), and the limit of shifting left at the defining step.
+\item \emph{Discharge}: checks that hold in every run because a step establishes them (Proposition~\ref{prop:discharge}), which extends the comparison of checks that the platform performs at one place to a comparison across steps.
+\item Blame with three coordinates: the step that introduced a violation, found among a small set of suspects without re-execution (Proposition~\ref{prop:blame}); the source item, through item keys; and the flow upstream, through the lineage graph.
+\item The design of a fault-injection study (Section~\ref{sec:eval}).
+\end{itemize}
+
+\paragraph{Status.} Checks on steps and datasets, check rules, their comparison at save time, the validation operator and the lineage page exist in IDCP. The platform evaluates all checks of a run together when the run ends; it does not move checks, discharge them or assign blame. No measurements are reported; the result tables are empty on purpose.
+
+\section{Checks in the Platform}\label{sec:background}
+
+\subsection{What Can Be Declared}
+
+IDCP runs flows, directed acyclic graphs of steps that apply operators to items. Many items are tables: files of rows, or rows read from a data source. A \emph{quality check} can be declared in two places. On a \emph{step}, it belongs to the author of the flow and is saved with the flow. On a \emph{dataset}, a table, a folder or an exported result in the catalog, it belongs to the owners of the dataset and applies to whichever flow and step writes it.
+
+There are ten built-in rules. Six test every row: a field is never empty; a field has only allowed values; a number is within a range; a text has a length within limits; a field is a well-formed conversation; and, with a tolerated share, few values of a field are empty. One tests personal data: at most a given share of rows contains an e-mail address, a telephone number or a payment card number. Three concern the set of rows: a field is unique, there are at least $n$ rows, and the number of rows did not fall by more than a share since the last successful run. Every check has a severity, error or warning. In addition, a team can define \emph{check rules}: presets of the built-in rules, conditions on a row, and conditions on a dataset with aggregates such as counts, distinct counts, sums and shares. The expressions are parsed and evaluated by the platform, never executed as code.
+
+\subsection{What a Check Looks At, and When}
+
+A check on a step looks at the rows that the step produces in the run, over all its items. For a step that writes outside the platform, it looks at the rows the step was given to write. A check on a dataset looks at the rows of the step that writes the dataset, or, with the scope ``whole dataset'', at everything in the dataset after the run has written; for tables in SQL sources the latter is computed inside the database.
+
+All checks of a run are evaluated together, in one pass over the data, when every item of the run is done and the run would otherwise succeed. If an error check fails, the run ends as failed, the exported datasets of the flow receive no new version, an incremental read does not advance, and the owners are notified. Nothing that was written outside is taken back: rows that a sink step has written stay in the table.
+
+The step on which a check is declared therefore determines \emph{which} rows it tests, not \emph{when} it is tested. An effect at a position inside the flow is available through an operator instead. The platform's validation operator is an ordinary step with rules on rows (required fields, types, ranges, allowed values, patterns) and a choice of what to do with an invalid row: fail the item, drop the row or mark it. An item that fails at a step is not passed on. Declared checks and validation steps are two mechanisms with the same vocabulary and different owners: the first states a requirement, the second enforces one at a place.
+
+\subsection{Checks Are Compared}
+
+When a flow is saved, the checks that run on the same data are compared: the checks of one step, the checks of one dataset, and the checks of a step with those of the datasets it writes. A check that repeats another, or that can never fail unless a stricter one fails, is refused; so are two checks that can never both pass, such as two disjoint sets of allowed values for one field. Between a step and a dataset, a repetition is only a warning, since the two belong to different people, and a contradiction is refused on both sides, since every run would fail. The comparison is limited to checks at one place. Two checks on different steps are never compared, even if the steps are adjacent and nothing happens between them.
+
+On the lineage page, every dataset shows the state of its checks. A person can follow failed checks upstream by eye.
+
+\section{Steps Relative to a Check}\label{sec:calculus}
+
+Let a step $s$ have one input. In a run, write $R_{\mathrm{in}}$ and $R_{\mathrm{out}}$ for the bags of rows that the step reads and produces, over all its items. A \emph{check} $c$ is a predicate on bags of rows. Let $F(c)$ be the fields it mentions. We consider four families: \emph{row checks} $\forall\rho$, which require a predicate $\rho$ of every row; \emph{share checks}, which allow a share $\theta$ of the rows to violate $\rho$; $\mathsf{unique}(a)$; and $\mathsf{minrows}(n)$. The check on a fall in the number of rows compares with an earlier run of the same step and is tied to its position; we leave it where it is declared.
+
+\begin{definition}[Relations]\label{def:relations}
+A step is \emph{innocent} for $c$ if $c(R_{\mathrm{in}})$ implies $c(R_{\mathrm{out}})$ for every input: it cannot introduce a violation. It is \emph{persistent} for $c$ if $c(R_{\mathrm{out}})$ implies $c(R_{\mathrm{in}})$: it cannot repair one. It \emph{preserves} $c$ if it is both. It \emph{establishes} $c$ if $c(R_{\mathrm{out}})$ holds for every input.
+\end{definition}
+
+\begin{definition}[Classes]\label{def:classes}
+Relative to a set of fields $F$, a step is \emph{transparent} if its output rows are its input rows, one for one, with the fields in $F$ unchanged; \emph{selecting} if its output is a sub-bag of its input with the fields in $F$ unchanged; \emph{defining} if it sets or changes a field in $F$; \emph{restructuring} if it changes the set of rows in another way; and \emph{opaque} if nothing is known.
+\end{definition}
+
+The class of a step is read from the flow definition. A flow version stores the operator and the parameters of each step, and for the standard record operators the parameters name the fields: the fields that a masking step hashes, the condition of a filter, the keys of a deduplication, the lists by which a reshaping step selects, renames and casts. A step that masks \texttt{email} is transparent for a check on \texttt{amount} and defining for a check on \texttt{email}. Sorting and conversion between table formats are transparent for every check. Filters, samples and deduplication are selecting. Grouping with totals, joins, the explosion of lists into rows and unions are restructuring. Operators written by users and inline code are opaque.
+
+\begin{lemma}[Classes and families]\label{lem:classes}
+(a) A transparent step preserves every check of the four families. (b) A selecting step is innocent for row checks and for $\mathsf{unique}(a)$, and persistent for $\mathsf{minrows}(n)$. For share checks it is neither. (c) For a filter with a known condition $\sigma$, the row check $\forall\rho$ on the output is equivalent to the row check $\forall(\sigma\Rightarrow\rho)$ on the input. (d) For a step that renames $a$ to $b$ and is otherwise transparent, a check on $b$ on the output is equivalent to the same check on $a$ on the input. (e) For a union of several inputs, a row check holds of the output if and only if it holds of every input.
+\end{lemma}
+
+\begin{proof}
+(a) The four families depend only on the bag of the rows restricted to $F(c)$, which a transparent step leaves as it is. (b) Every output row is an input row with the same values in $F$; duplicates in a sub-bag are duplicates in the bag; and a sub-bag is not larger than the bag. Removing rows that satisfy $\rho$ raises the share of those that do not, removing others lowers it, so neither implication holds for share checks. (c) The output is the bag of the input rows that satisfy $\sigma$. (d) and (e) are immediate. \qed
+\end{proof}
+
+Table~\ref{tab:calculus} summarizes the relations. One remark on part (c) is in order. Every check on the output of a filter with a known condition equals \emph{some} check on its input, namely the same check applied to the rows that satisfy the condition. We use this rewriting only where the result stays within the vocabulary of the platform's checks, which is the case for row checks: the guarded form is again a condition on a row. For the other families the table gives the relation of the unchanged check. A check on the number of rows mentions no field, so no step is defining for it. For the other families, defining steps relate the verdicts in no general way: a cast can turn a text into an empty value, a default can turn an empty value into a filled one. Whether a particular defining step preserves a particular check is a property of the operator and has to be stated per operator; where it is not stated, the calculus stops.
+
+\begin{table}[t]
+\caption{What a verdict on the input of a step says about the verdict on its output, by class of step and family of checks: every row satisfies $\rho$; at most a share of rows violates $\rho$; a field is unique; there are at least $n$ rows. ``equiv.'': the same verdict; ``suff.'': a pass before implies a pass after; ``nec.'': a failure before implies a failure after; ``none'': neither.}\label{tab:calculus}
+\centering
+\begin{tabular}{p{3.3cm}p{2.0cm}p{1.5cm}p{1.5cm}p{1.6cm}}
+\toprule
+Class of step & Every row & Share & Unique & Min. rows \\
+\midrule
+Transparent & equiv. & equiv. & equiv. & equiv. \\
+Filter, known condition $\sigma$ & equiv., as $\sigma\Rightarrow\rho$ & none & suff. & nec. \\
+Other selecting & suff. & none & suff. & nec. \\
+Defining & none & none & none & does not occur \\
+Restructuring, opaque & none & none & none & none \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Placement}\label{sec:placement}
+
+Consider a chain of steps $s_1,\ldots,s_k$ in which each step reads the one before, and a check $c$ declared on the data of $s_k$. For a check on a table, $s_k$ is the sink, and its data are the rows it is given, so the sink is transparent by definition. Write $c_j$ for the form that the check takes on the output of $s_j$ after the rewritings of Lemma~\ref{lem:classes}(c) and (d); $c_k=c$.
+
+\begin{definition}[Placements]\label{def:placements}
+The \emph{earliest equivalent placement} of $c$ is the smallest $j$ such that every step $s_{j+1},\ldots,s_k$ preserves the check in its rewritten form. The \emph{earliest sufficient placement} is the smallest $j$ such that every later step is innocent, and the \emph{earliest necessary placement} the smallest $j$ such that every later step is persistent.
+\end{definition}
+
+\begin{proposition}[Guarantees]\label{prop:placement}
+Let $j_E$, $j_S$ and $j_N$ be the three placements. (a) The verdict of $c_{j_E}$ on the output of $s_{j_E}$ equals the verdict of $c$ at its declared position in every run. (b) If the check passes at $j_S$, it passes at the declared position. (c) If it fails at $j_N$, it fails at the declared position. (d) $j_S\le j_E$ and $j_N\le j_E$.
+\end{proposition}
+
+\begin{proof}
+Implications compose along the chain: (a) composes equivalences, (b) the implications of innocence, (c) those of persistence in contrapositive form. (d) holds because a preserving step is both innocent and persistent. \qed
+\end{proof}
+
+The three placements serve different purposes.
+
+The equivalent placement is the declared check, moved. Evaluating it there changes no verdict, and it is known as soon as the items of $s_{j_E}$ are done.
+
+The necessary placement is a \emph{fail-fast} test without false alarms: a run that fails it would have failed in any case. A check on a minimum number of rows can be tested before every later filter in this sense. If fewer than $n$ rows enter, fewer than $n$ leave.
+
+The sufficient placement is a stricter guard. It may reject a run that the declared check would accept, because a later step would have removed the offending rows. Whether that is wanted is a decision about the data, not a matter of logic: rows that violate a requirement and survive only because a filter happens to drop them are a risk the day the filter changes.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig1.png}
+\caption{A check declared on a table, moved back through the flow that writes it. The sink and the masking step are transparent for the field \texttt{amount}; the filter selects rows; the reshaping step casts the field and so defines it.}\label{fig:placement}
+\end{figure}
+
+\begin{example}
+In Figure~\ref{fig:placement}, the check ``\texttt{amount} is at least 0 in every row'' is declared on the table \texttt{paid-orders}. The sink and the masking of \texttt{email} are transparent, so the check moves to the output of the filter with the same verdict. The filter selects the rows with status \texttt{paid}. Moved before it unchanged, the check becomes stricter: it also rejects a negative amount in an order that was never paid. Without rewriting, the output of the filter is thus the earliest equivalent placement and the output of the reshaping step the earliest sufficient one, as the figure shows. In the guarded form of Lemma~\ref{lem:classes}(c), ``if the status is \texttt{paid}, the amount is at least 0'', the check is equivalent before the filter as well. There it stops: the reshaping step casts \texttt{amount}, and before the cast the field is a text. With the rewriting, the earliest equivalent placement is the output of the reshaping step, three steps before the sink.
+\end{example}
+
+\paragraph{The limit of shifting left.} The example shows a limit that no method removes. A check cannot be decided before the step that defines what it tests. If the tested field is computed by the last and most expensive step of a flow, a model that labels every record, say, the check stays behind that step, and nothing is saved by placement. The share of declared checks whose defining step lies early in the flow is therefore the quantity that decides how much shifting left can give in a deployment, and the evaluation measures it.
+
+\paragraph{Branches.} In a flow that is not a chain, the walk backwards follows every input. By Lemma~\ref{lem:classes}(e), a row check passes back through a union to all inputs. Through a join it does not pass in general, since a join can multiply and drop rows.
+
+\paragraph{What early placement saves.} Let $w_j$ be the cost of step $s_j$ in a run. A violation that is found at the end has cost the whole run; found at position $p$, it has cost the steps up to $p$. The share of the work that an early verdict saves in a failing run is
+\[
+\frac{\sum_{j>p}w_j}{\sum_{j\le k}w_j},
+\]
+and if a violation occurs in a share $\pi$ of the runs, the expected saving per run is $\pi\sum_{j>p}w_j$. This is set against the cost of one pass over the rows at $p$, which is the same pass that the check needs at the end. More important than time is the effect outside: every check on a table has a placement no later than the input of its sink, so a verdict can in principle always be known before the first row is written.
+
+\section{Discharge}\label{sec:discharge}
+
+Some checks need not be evaluated at all.
+
+\begin{proposition}[Discharge]\label{prop:discharge}
+If a step $s_j$ establishes $c_j$ and every step $s_{j+1},\ldots,s_k$ is innocent for the check in its rewritten form, then $c$ holds at its declared position in every run in which the steps complete.
+\end{proposition}
+
+\begin{proof}
+The check holds on the output of $s_j$ by assumption, and innocence carries a pass forward. \qed
+\end{proof}
+
+A flow often establishes what a dataset requires. A filter that keeps the rows with an amount above 100 establishes that the amount is at least 0. A validation step that drops or fails rows without an identifier establishes that the identifier is never empty. A deduplication by a key establishes that the key is unique. Table~\ref{tab:establish} lists such pairs. Deciding that a condition implies a check is, for the fragment in use, a comparison of intervals and of finite sets on one field: the same reasoning by which the platform already decides, for two checks at one place, that one of them ``adds nothing''. The calculus carries that reasoning across steps.
+
+\begin{table}[t]
+\caption{Steps that establish a check, and the caveat under which they do.}\label{tab:establish}
+\centering
+\begin{tabular}{p{3.1cm}p{3.3cm}p{4.3cm}}
+\toprule
+Step & Establishes & Provided that \\
+\midrule
+Filter with condition $\sigma$ & every row satisfies $\rho$ & $\sigma$ implies $\rho$ \\
+Validation, invalid rows dropped or failed & the corresponding row check & the rule is at least as strict as the check \\
+Deduplication by key $a$ & $a$ is unique & it runs over all items, and both compare values in the same way \\
+Reshaping with allowed casts & type-dependent row checks & stated per operator \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The provisos are not formalities. The platform's uniqueness check compares values exactly, type included, and ignores empty ones; a deduplication that treats the text ``3'' and the number 3 as equal establishes a different property. Its check for empty values counts a blank text and an empty list as empty; a step that fills defaults only for missing fields does not establish it. Rules of establishment have to be written against the actual behaviour of each operator and tested against it.
+
+Discharge has three uses. A discharged check costs nothing at run time. A dataset check that is discharged tells its owner that the requirement is met \emph{by construction} of the flow, which is a stronger statement than ``passed last night''. And the same walk finds the opposite case at the time of saving: a dataset check whose rewritten form contradicts a step check or a filter condition upstream can never pass on non-empty data, in the same way as the contradictions that the platform refuses at one place.
+
+Each declared dataset check thus ends in one of three states: \emph{discharged} by a step; \emph{placed} at its earliest equivalent position, possibly with a necessary or sufficient form further left; or \emph{stuck} where it was declared, behind a restructuring or opaque step.
+
+\section{Blame}\label{sec:blame}
+
+A failed check should name where the violation arose. Contracts between software components assign blame to the party that broke its side \cite{meyer92contract,findler02contracts}. A check on a dataset is a contract between the flow that writes and the flows that read; within the writing flow, the question is which step broke it.
+
+\begin{definition}[Suspects]
+For a check $c$ declared on $s_k$, the \emph{suspects} are the source steps upstream of $s_k$ and the steps upstream that are not innocent for the check in its rewritten form.
+\end{definition}
+
+\begin{proposition}[First violator]\label{prop:blame}
+Assume that $c$ fails at its declared position in a run. (a) There is a step $s$ upstream, or $s_k$ itself, such that the check fails on the output of $s$ and either $s$ is a source or the check, where it can be stated, holds on the output of every step that $s$ reads. Every such step is a suspect. (b) If the suspects on a chain are $m$ in number, the first violator is found with at most $m$ evaluations of the check on stored outputs. (c) If, moreover, every step of the chain is persistent for the check, a binary search finds it with at most $\lceil\log_2 k\rceil$ evaluations.
+\end{proposition}
+
+\begin{proof}
+(a) Take a first step in topological order on whose output the check fails. It exists because the check fails at $s_k$. Were it innocent and not a source, a pass on its input would imply a pass on its output. (b) Violations can arise only at suspects, so it suffices to evaluate the check on their outputs in order. (c) Under persistence a violation, once present, remains, so the verdicts along the chain are a run of passes followed by a run of failures. \qed
+\end{proof}
+
+Static analysis thus narrows blame before any run: of the steps of a flow, only the suspects can be at fault for a given check. In Figure~\ref{fig:placement}, they are the reshaping step and the source. After a failure, dynamic analysis decides between them. It needs no re-execution, because the platform stores the output of every item at every step of a run: evaluating a check on an intermediate result is a read. If the amounts are negative in the rows as read, the source is the first violator; if they are not, the cast is.
+
+\paragraph{The second coordinate: the item.} A row check fails on particular rows, and rows live in items. Item keys are hierarchical, and the ledger of a run records for every item the item it was made from. The rows that fail at the first violator therefore lead to the source items they came from: the file, or the batch of rows read from a table. A report of the form ``step \emph{reshape}, items made from file 17 of 240'' is something a person can act on; ``check failed on the table'' is not. For set checks the item coordinate is weaker: a duplicate key involves two rows that may come from two items, and too few rows have no location.
+
+\paragraph{The third coordinate: the flow.} If the first violator is a source step, the violation was in the data as read. The catalog knows which dataset the step read and, through the lineage graph, which flows write that dataset. Blame then continues upstream in the writing flow, with the check, in the form it has at the source step, as a requirement on that dataset. The walk ends at a step that introduced the violation, or at a dataset that no flow of the platform writes, which is the boundary of what the platform can know. Along the way, it marks every dataset on which the requirement was needed and was not declared.
+
+\paragraph{Who is told.} With the three coordinates, a failure concerns the author of the flow that contains the first violator and the owners of the dataset at which the violation entered, and the owner of the table on which the check was declared learns where the matter lies. This is a narrower and a better-informed audience than the one that a failure at the end of a run reaches.
+
+\section{Evaluation Design}\label{sec:eval}
+
+\paragraph{Corpus.} Flows built from the standard record operators, in three families: ingestion from relational sources with cleaning and a write to a table; preparation of training records with filters, deduplication and masking; and chains of two or three flows connected by exported datasets. A variant of each family replaces a share of the steps by user code, to vary the share of opaque steps. Checks are declared on the datasets at the end, from the ten built-in rules.
+
+\paragraph{Faults.} Faults are injected at known places: into the source data (empty values, values out of range, wrong categories, duplicate keys, missing rows, each in a chosen file) and into the flow (a changed cast, a changed filter condition, a removed deduplication). The place of the injection is the ground truth for blame.
+
+\paragraph{Procedures compared.} The baseline evaluates every check where it is declared, at the end of the run, as the platform does. The alternatives evaluate at the earliest equivalent placement; add necessary forms; add sufficient forms; and skip discharged checks.
+
+Table~\ref{tab:eval} lists the experiments.
+
+\begin{table}[t]
+\caption{Planned experiments (``--'' marks a value not yet measured).}\label{tab:eval}
+\centering
+\begin{tabular}{p{3.0cm}p{6.7cm}r}
+\toprule
+Experiment & Measure & Result \\
+\midrule
+E1 Outcome of the walk & shares of declared checks that are discharged, placed and stuck; steps moved; by family of checks & -- \\
+E2 Agreement & runs in which a moved check and the declared check disagree: none expected for equivalent forms; no false pass for sufficient, no false failure for necessary forms & -- \\
+E3 Work saved & compute time after the placement and rows written to sinks in failing runs, against the baseline & -- \\
+E4 Limit & share of checks whose defining step is the most expensive step & -- \\
+E5 Blame & share of faults for which the first violator is the injected step, and the item the injected file; number of suspects; evaluations needed & -- \\
+E6 Blame across flows & share of faults traced to the right flow in chains of flows & -- \\
+E7 Opaque steps & E1 and E5 against the share of opaque steps & -- \\
+E8 Cost at save time & time to classify steps and place checks, against the size of the flow & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Expectations.} Agreement in E2 follows from Proposition~\ref{prop:placement} if the classification of the standard operators is right; a disagreement would expose a wrong rule for an operator, which is the main thing the experiment can find. We expect row checks to move furthest and share checks to stay, as Table~\ref{tab:calculus} predicts, and the saving to depend on the cost profile of the flow more than on anything else. These are expectations, not findings.
+
+\paragraph{Threats to validity.} Injected faults are single and clean; real ones overlap. Flows written for a study name their fields in parameters more consistently than flows that grew. The rules of establishment are written by the same people who evaluate them. And the saving in time presumes that a run can be stopped when a verdict is known, which is a property of the execution and not of the analysis.
+
+\section{Related Work}\label{sec:related}
+
+\paragraph{Data validation.} Deequ \cite{schelter18deequ} computes declared constraints on large tables as aggregation queries, and data validation in machine learning platforms compares each batch with an expected schema \cite{breck19validation}; the data linter looks for suspicious features \cite{hynes17linter}. Testing tools attach expectations to tables and models of a warehouse \cite{greatexpectations,dbt}. Profiling discovers candidate constraints \cite{abedjan15profiling}, and data cleaning repairs their violations \cite{chu16cleaning}. A readiness report summarizes the quality of a dataset for its users \cite{afzal20readiness}. Komeili Zadeh et al.\ \cite{komeili26adaptive} apply the shift-left principle to ETL pipelines by profiling data early and choosing checks adaptively to balance quality and cost. These works decide \emph{what} to check and how to compute it. We take the checks as given and ask \emph{where} a declared check can be decided.
+
+\paragraph{Moving predicates.} Pushing selections towards the sources is a staple of query optimization, and predicate migration places expensive predicates by cost \cite{hellerstein93migration}. A check differs from a selection: it yields a verdict on a bag, not a subset of it, and so admits the three one-sided placements, of which a selection has only the equivalent one. The rewriting of a check through a filter is the weakest precondition of the check with respect to the step \cite{dijkstra75guarded}.
+
+\paragraph{Contracts and blame.} Design by contract makes obligations between a routine and its callers explicit \cite{meyer92contract}, and contracts for higher-order functions introduced blame as a formal notion \cite{findler02contracts}. Explicit contracts have been proposed for data pipelines as well \cite{rucco25etlt}. Our suspects are the static part of a blame assignment for dataflows; the first violator is its dynamic part.
+
+\paragraph{Explaining and debugging data errors.} Causality and responsibility identify the inputs that are responsible for a query answer \cite{meliou10causality}. Data X-Ray finds the features of data elements that explain errors \cite{wang15xray}; BugDoc finds the parameter settings of a pipeline that cause a failure by running it repeatedly \cite{lourenco20bugdoc}; delta debugging isolates the failure-inducing part of an input \cite{zeller02delta}; mlinspect instruments preprocessing pipelines to detect distribution changes at each operator \cite{grafberger22mlinspect}. Fine-grained provenance in dataflow systems lets a faulty output be traced to its inputs \cite{interlandi15titian,chapman20}. We rely on the same kind of record, the item lineage of a run, for the second coordinate of blame, and on stored intermediate results instead of repeated execution for the first.
+
+\paragraph{Curation platforms.} Platforms for the preparation of training data \cite{chen24datajuicer,nemocurator,liang25dataflow} ship operators that filter by quality and leave the placement of tests to the author of a pipeline. Workflow orchestrators let authors add tests as tasks of a workflow or attach them to assets \cite{airflow,dagster}.
+
+\section{Limitations}\label{sec:limits}
+
+The calculus covers rows. Items that are not tables, such as documents and images, are outside it, as they are outside the platform's checks. It covers the four families of the built-in rules; a dataset condition with arbitrary aggregates moves through transparent steps only. Opaque steps stop every walk, and the value of the method falls with their share. The classification of the standard operators is part of the trusted base: a wrong rule yields a wrong placement, which is why agreement is the first experiment. Checks with the scope of the whole dataset depend on rows that were in the table before the run and cannot be decided from the run's rows alone. Blame finds the first step at which a check fails, which is where a violation became visible in the terms of the check; the cause in a human sense may lie earlier, in a field that the check does not mention. Finally, we analyse placement; stopping a run at a placed check and leaving out the steps behind it is a matter of execution that we do not treat.
+
+\section{Conclusion}\label{sec:conclusion}
+
+Where a requirement on data is stated and where it can be decided are different places, and the path between them can be computed. A check that its owner declares on a dataset moves back through transparent steps unchanged and through filters in guarded form. It stops at the step that defines what it tests, or disappears where a step already guarantees it. The same classification of steps says which of them can be at fault when the check fails, and the records of a run say which item and, across the lineage graph, which flow. Shifting left then no longer depends on the discipline of pipeline authors; it follows from the construction of the flow. How far checks move in real flows, and how much work and how many bad writes that avoids, is what the designed study is meant to measure.
+
+\begin{thebibliography}{99}
+
+\bibitem{abedjan15profiling} Abedjan, Z., Golab, L., Naumann, F.: Profiling relational data: a survey. The VLDB Journal \textbf{24}(4), 557--581 (2015)
+
+\bibitem{afzal20readiness} Afzal, S., Rajmohan, C., Kesarwani, M., Mehta, S., Patel, H.: Data readiness report. arXiv preprint arXiv:2010.07213 (2020)
+
+\bibitem{airflow} Apache Software Foundation: Apache Airflow. \url{https://airflow.apache.org} (accessed 2026)
+
+\bibitem{breck19validation} Breck, E., Polyzotis, N., Roy, S., Whang, S.E., Zinkevich, M.: Data validation for machine learning. In: Conference on Systems and Machine Learning (SysML) (2019)
+
+\bibitem{chapman20} Chapman, A., Missier, P., Simonelli, G., Torlone, R.: Capturing and querying fine-grained provenance of preprocessing pipelines in data science. Proceedings of the VLDB Endowment \textbf{14}(4), 507--520 (2020)
+
+\bibitem{chen24datajuicer} Chen, D., Huang, Y., Ma, Z., Chen, H., Pan, X., Ge, C., Gao, D., Xie, Y., Liu, Z., Gao, J., Li, Y., Ding, B., Zhou, J.: Data-Juicer: A one-stop data processing system for large language models. In: Companion of the International Conference on Management of Data (SIGMOD) (2024)
+
+\bibitem{chu16cleaning} Chu, X., Ilyas, I.F., Krishnan, S., Wang, J.: Data cleaning: overview and emerging challenges. In: ACM SIGMOD International Conference on Management of Data, pp. 2201--2206 (2016)
+
+\bibitem{dagster} Dagster Labs: Dagster: an orchestrator for data assets. \url{https://dagster.io} (accessed 2026)
+
+\bibitem{dbt} dbt Labs: dbt: data build tool. \url{https://www.getdbt.com} (accessed 2026)
+
+\bibitem{dijkstra75guarded} Dijkstra, E.W.: Guarded commands, nondeterminacy and formal derivation of programs. Communications of the ACM \textbf{18}(8), 453--457 (1975)
+
+\bibitem{findler02contracts} Findler, R.B., Felleisen, M.: Contracts for higher-order functions. In: ACM SIGPLAN International Conference on Functional Programming (ICFP), pp. 48--59 (2002)
+
+\bibitem{grafberger22mlinspect} Grafberger, S., Groth, P., Stoyanovich, J., Schelter, S.: Data distribution debugging in machine learning pipelines. The VLDB Journal \textbf{31}(5), 1103--1126 (2022)
+
+\bibitem{greatexpectations} Great Expectations: a framework for data validation. \url{https://greatexpectations.io} (accessed 2026)
+
+\bibitem{hellerstein93migration} Hellerstein, J.M., Stonebraker, M.: Predicate migration: optimizing queries with expensive predicates. In: ACM SIGMOD International Conference on Management of Data, pp. 267--276 (1993)
+
+\bibitem{hynes17linter} Hynes, N., Sculley, D., Terry, M.: The data linter: lightweight, automated sanity checking for ML data sets. In: NIPS Workshop on Machine Learning Systems (2017)
+
+\bibitem{interlandi15titian} Interlandi, M., Shah, K., Tetali, S.D., Gulzar, M.A., Yoo, S., Kim, M., Millstein, T., Condie, T.: Titian: Data provenance support in Spark. Proceedings of the VLDB Endowment \textbf{9}(3), 216--227 (2015)
+
+\bibitem{komeili26adaptive} Komeili Zadeh, K., Visser, J., van Rijn, J.N.: Adaptive data profiling with ML-based quality checks for ETL pipeline quality and cost optimization. arXiv preprint arXiv:2612.00456 (2026)
+
+\bibitem{liang25dataflow} Liang, H., Ma, X., Liu, Z., et al.: DataFlow: An LLM-driven framework for unified data preparation and workflow automation in the era of data-centric AI. arXiv preprint arXiv:2512.16676 (2025)
+
+\bibitem{lourenco20bugdoc} Louren\c{c}o, R., Freire, J., Shasha, D.: BugDoc: Algorithms to debug computational processes. In: ACM SIGMOD International Conference on Management of Data, pp. 463--478 (2020)
+
+\bibitem{meliou10causality} Meliou, A., Gatterbauer, W., Moore, K.F., Suciu, D.: The complexity of causality and responsibility for query answers and non-answers. Proceedings of the VLDB Endowment \textbf{4}(1), 34--45 (2010)
+
+\bibitem{meyer92contract} Meyer, B.: Applying ``design by contract''. IEEE Computer \textbf{25}(10), 40--51 (1992)
+
+\bibitem{nemocurator} NVIDIA: NeMo Curator: scalable data pre-processing and curation toolkit for LLMs. \url{https://github.com/NVIDIA/NeMo-Curator} (accessed 2026)
+
+\bibitem{rucco25etlt} Rucco, C., Saad, M., Longo, A.: Formalizing ETLT and ELTL design patterns and proposing enhanced variants: a systematic framework for modern data engineering. arXiv preprint arXiv:2511.03393 (2025)
+
+\bibitem{schelter18deequ} Schelter, S., Lange, D., Schmidt, P., Celikel, M., Biessmann, F., Grafberger, A.: Automating large-scale data quality verification. Proceedings of the VLDB Endowment \textbf{11}(12), 1781--1794 (2018)
+
+\bibitem{wang15xray} Wang, X., Dong, X.L., Meliou, A.: Data X-Ray: A diagnostic tool for data errors. In: ACM SIGMOD International Conference on Management of Data, pp. 1231--1245 (2015)
+
+\bibitem{zeller02delta} Zeller, A., Hildebrandt, R.: Simplifying and isolating failure-inducing input. IEEE Transactions on Software Engineering \textbf{28}(2), 183--200 (2002)
+
+\end{thebibliography}
+
+\end{document}

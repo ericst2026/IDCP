@@ -1,0 +1,329 @@
+% What the Ledger Reveals  --  draft, LNCS format (single column)
+% Compile: pdflatex paper.tex (twice). Needs llncs.cls (TeX Live, MiKTeX, Overleaf "Springer LNCS" template).
+\documentclass[runningheads]{llncs}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+
+\begin{document}
+
+\title{What the Ledger Reveals: Membership Leakage through Fine-Grained Lineage}
+\titlerunning{What the Ledger Reveals}
+\author{Author Name}
+\authorrunning{Author Name}
+\institute{Affiliation}
+
+\maketitle
+
+\begin{abstract}
+Fine-grained lineage is asked for in the name of accountability: for every item of a curated dataset one wants to know where it came from and what was done to it. A platform that keeps such lineage holds, next to the data, a detailed record \emph{about} the data, and this record has a life of its own. It is kept when files are deleted, it is shown to more people than the data, and it is handed over as evidence. We ask what it reveals to someone who can read the record but not the data. The object of study is the item ledger of IDCP, a data curation platform that keeps one record for every item at every step of every run, with keys, content hashes, states and scalar fields. We describe three observers and six channels through which the ledger answers questions of membership: whether an item was processed, whether it was kept or dropped, and which output came from it. Content hashes give an exact membership test and, for items of low entropy, disclose the content itself. Sizes and fields link records to known items with an advantage that we quantify. A shared cache can be probed by anyone who may run a flow. And because a ledger lists the items that a filter dropped, the set of pruned items, which attacks on pruned datasets have to infer statistically, is simply written down. We then analyse which attributes the functions of the ledger actually need. Caching, early cutoff and lineage use fingerprints only for equality and keys only for the prefix relation, so that keyed fingerprints and pseudonymous keys preserve these functions exactly. The mitigations are analysed, not built; the evaluation is designed, and its result tables are left as marked placeholders.
+\keywords{Data lineage \and Provenance \and Privacy \and Membership inference \and Side channels \and Data curation}
+\end{abstract}
+
+\section{Introduction}\label{sec:intro}
+
+A team publishes a dataset for training and, as good practice demands, documents how it was made. The documentation is thorough because the platform that built the dataset kept a ledger: for each of two million documents, the record shows the key it was given, the size of the file, the hash of its content, the quality score that a filter computed, and whether it was kept. The documents themselves are not published; many were dropped precisely because they should not be.
+
+A reader of this documentation who holds one particular document can now find out whether it was among the two million, by hashing it. A reader who knows only the size of a file can come close. And for the documents that were dropped, the ledger states what a growing literature on attacks tries hard to infer: that they were candidates and were removed \cite{li24dali}.
+
+Lineage and provenance are instruments of accountability \cite{provo,openlineage}, and their granularity has grown from datasets to items, rows and values \cite{interlandi15titian,chapman20,psallidas18smoke}. That provenance can itself be sensitive is well known in the abstract \cite{hasan07secure,braun08securing,davidson11onprovenance,cheney11provsec}. What is less examined is the concrete record that an item-level orchestrator keeps, for reasons that have little to do with documentation: a ledger that exists so that work can be retried, results reused and items traced. Such a ledger is designed around the needs of execution. Hashes are in it because the cache needs them, names because people debug with them, fields because conditions test them.
+
+This paper examines such a ledger as a source of information about its data. Our object is the item ledger of IDCP (Integrated Data Curation Platform). We are careful about one point from the outset. Inside this platform, reading is not restricted by role: every signed-in user may look at every run. The ledger thus tells an insider nothing that the platform would not show in any case, and our analysis is not a report of a weakness in IDCP. It concerns the ledger \emph{where it is separated from the data}, which happens in three ways that the platform's design makes ordinary (Section~\ref{sec:separation}).
+
+\paragraph{Contributions.}
+\begin{itemize}
+\item A threat model for item-level lineage with three observers and four questions of membership (Section~\ref{sec:threat}).
+\item Six channels through which ledger records answer these questions, each tied to attributes that the ledger keeps for a function (Section~\ref{sec:channels}), with quantified advantage for the hash test and for linkage by attributes (Propositions~\ref{prop:hash} and~\ref{prop:link}).
+\item The observation that a ledger makes the pruned set explicit (Section~\ref{sec:pruned}).
+\item A need-to-know analysis: the functions of the ledger require equality of fingerprints and the prefix relation of keys, not their values, so that keyed fingerprints and pseudonymous keys preserve caching and lineage exactly (Proposition~\ref{prop:keyed}), together with what these measures do not hide.
+\item An evaluation design (Section~\ref{sec:eval}).
+\end{itemize}
+
+\paragraph{Status.} The ledger, the cache and the retention of history are described as they are in IDCP. The mitigations are analysed on paper and are not features of the platform. No measurements are reported; numbers in the text are computed from the stated formulas, and the result tables are empty on purpose.
+
+\section{The Ledger and Its Separation from the Data}\label{sec:ledger}
+
+\subsection{What a Record Holds}
+
+IDCP runs flows, graphs of steps that apply operators to items. An item is a file, a record or a group. The ledger holds one record for every item at every step of every run. A record contains: the \emph{key} of the item and of its parent; the location of its input and a few properties of it, among them the name, the extension and the size in bytes; a \emph{fingerprint} of the input; the state (done, failed, skipped, reused and others) and the number of attempts; the location and the \emph{content hash} of the output; \emph{fields}, the short scalar values of the output such as a score, a language code or a number of rows; a cache key; times of start and end and the duration; and, for a failed item, the error message.
+
+Keys are hierarchical. A source item takes its key from its origin, typically a path or an identifier. The parts that a split step makes of an item carry the key of the parent followed by their position. The content hash of an output is the input fingerprint of the same item at the next step.
+
+Each attribute is there for a function. The fingerprint and the signature of the step form the cache key, by which a result computed earlier is found and \emph{reused}; the cache is shared by all runs and flows. Content hashes as fingerprints stop recomputation downstream when an output did not change. Keys and parent keys give lineage: the ancestors of an item are the prefixes of its key. Fields let a later step be conditioned on a value without opening the item. Names and error messages are for the people who repair a failed run.
+
+\subsection{Three Separations}\label{sec:separation}
+
+The records are kept in the platform's database; the items are in storage backends and data sources. The two part company in three ways.
+
+\emph{Retention.} A user can delete the files of a finished run to free space. The platform then removes the outputs and forgets the cache entries, and it keeps the history of the run: the items, the lineage and the logs. From that moment the ledger describes data that no longer exists on the platform.
+
+\emph{Custody.} Whoever administers the database, or holds a backup of it, holds the ledger. Access to the stores in which the items live is a different matter, with different credentials.
+
+\emph{Disclosure.} Lineage is produced in order to be shown: to auditors, to the recipients of a dataset, in documentation that accompanies a release \cite{gebru21datasheets}. Records at the level of items are the most convincing form of such evidence and the most revealing.
+
+A fourth separation is not present in IDCP and is common elsewhere: a catalog that shows metadata to everyone and data to a few.
+
+\section{Threat Model}\label{sec:threat}
+
+\paragraph{Observers.} We distinguish three (Figure~\ref{fig:channels}). $L_1$ sees lineage at the level of datasets: which flows read and wrote which datasets, with counts. $L_2$ sees the item ledger. $L_3$ sees the ledger and may also run flows on the platform. None of them can read the items in question. All of them may hold \emph{candidates}: items of their own of which they want to know whether the platform processed them.
+
+\paragraph{Questions.} Q1, \emph{presence}: was item $x$ in the input of some run? Q2, \emph{survival}: was $x$ kept in the resulting dataset or dropped on the way? Q3, \emph{linkage}: which output record came from $x$? Q4, \emph{attributes}: what did the pipeline compute about $x$?
+
+\paragraph{Measure.} For a yes-or-no question we use the membership advantage \cite{yeom18privacy}: the probability that the observer answers yes for a member minus the probability that it answers yes for a non-member. An advantage of one is certainty; zero is guessing.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig1.png}
+\caption{Attributes of a ledger record and the channels they open, with the three observers. $L_1$ sees none of the attributes on the left.}\label{fig:channels}
+\end{figure}
+
+\section{Channels}\label{sec:channels}
+
+\subsection{C1: Names}
+
+Keys and input locations carry names. Where a key is a path, presence is read off directly, and a path often says more than the content: the name of a person in a file name, a case number, a date. Hierarchical keys add that every part and every derived record of an item repeats the name of its root. This channel needs no candidate and no computation, and it answers Q1 to Q4 for whoever recognizes the name.
+
+\subsection{C2: The Hash Test}
+
+\begin{proposition}[Hash test]\label{prop:hash}
+Let the ledger hold, for each of $N$ items, an unkeyed $b$-bit hash of its content. (a) An observer who holds a candidate $x$ decides presence with an advantage of at least $1-N2^{-b}$. (b) If the items are known to lie in a candidate set $C$, the observer recovers every recorded item of $C$, content included, with $|C|$ hash evaluations. (c) If a step applies a deterministic operator whose code and parameters the observer knows, (a) and (b) hold for the content hash of the output of that step as well.
+\end{proposition}
+
+\begin{proof}
+(a) The observer answers yes if the hash of $x$ occurs among the records. For a member it does. For a non-member it occurs only by collision with one of $N$ values. (b) Hash every element of $C$ and look each result up. (c) The observer applies the operator to the candidate and proceeds as before. \qed
+\end{proof}
+
+Part (b) turns a membership test into disclosure. A document has high entropy; a record with a status from five values and an amount in whole units up to ten thousand lies in a set of fifty thousand, which is hashed in a moment. Rows of tables are the typical case. Part (c) extends the test along the flow: operators on the platform are versioned and shared, the run lock names versions and parameters, and so the output of every deterministic step is as testable as the input. Since the hash of an output is the fingerprint of the next step's input, the chain of hashes also links the records of an item across steps without any key (Q3).
+
+The cache key is itself a hash over the signature of the step, the key and the fingerprint. All three are known to an observer of the ledger who holds a candidate and its name, so the cache key is a second, equivalent test.
+
+One class of steps resists replay: a step that samples, such as a call to a language model, produces an output that the observer cannot reproduce. Its output hash is then of no use for a test, though the input fingerprint of the same record is.
+
+\subsection{C3: The Cache as an Oracle}
+
+$L_3$ can ask the platform. The cache is shared: a result computed by any run of any flow is reused by any other run that presents the same step signature, key and fingerprint. An observer who runs a flow with a public operator on a candidate, under the right name, sees in the ledger of the new run whether the item was computed or \emph{reused}, and the location of a reused output lies among the files of the run that computed it. A hit means that someone processed this item before, with this operator, and points to the run. Even without the location, a reused item is recognizable, since it has no execution time.
+
+This is the structure of the side channel of deduplication across users in cloud storage, where an upload that is skipped reveals that the file is already stored \cite{harnik10sidechannels}. It differs in being visible in an audit, since a probe is a run, and in testing a triple of name, content and operator instead of content alone.
+
+\subsection{C4: Linkage by Attributes}
+
+An observer without the content may still know something of an item: its size in bytes, its type, a value. The ledger keeps sizes exactly and fields exactly.
+
+\begin{proposition}[Linkage]\label{prop:link}
+Let an observer know a vector $a(x)$ of attributes of a candidate, let the ledger record these attributes for $N$ items, and let $\pi$ be the probability that a given record of another item agrees with $a(x)$ on all of them. The test ``some record agrees with $a(x)$'' decides presence with advantage
+\[
+(1-\pi)^N\;\ge\;1-N\pi ,
+\]
+assuming independent records. Given presence, the matching record is unique with probability $(1-\pi)^{N-1}$.
+\end{proposition}
+
+\begin{proof}
+For a member, its own record agrees. For a non-member, no record agrees with probability $(1-\pi)^N$, so the test answers yes with probability $1-(1-\pi)^N$; the advantage is the difference. \qed
+\end{proof}
+
+Exact file sizes are sharp identifiers. If sizes spread over a million values, $\pi=10^{-6}$, and with ten thousand items the advantage is 0.99. Sizes rounded to buckets of a thousand bytes give $\pi=10^{-3}$ and an advantage below $10^{-4}$: the same attribute, coarsened, is useless to the observer. Between the two lies the design space. Fields behave alike: a score recorded with six decimals identifies an item, a language code does not. The quantity that matters is $N\pi$, the expected number of chance matches; an attribute protects when it is much larger than one. This is the logic of quasi-identifiers and $k$-anonymity \cite{sweeney02kanonymity}, and of linkage attacks on sparse data \cite{narayanan08robust}, applied to operational metadata.
+
+Once a record is linked (Q3), its fields answer Q4: the score, the label and the reason for dropping become facts about a known item.
+
+\subsection{C5: Structure}
+
+Without names, hashes or fields, the shape of the lineage remains. The number of parts into which a document was split reflects its length. The members of a group show which items were combined. The states of the records of one root show how far each part travelled: computed, skipped by a condition, failed at a step. Error messages, kept for failed items, are free text and often quote the value that caused the failure. Structure is the one channel that also reaches $L_1$ in aggregate form, as counts of items read and written.
+
+\subsection{C6: Persistence}
+
+The channels above remain open after the data is gone. When the files of a run are deleted, the records with keys, sizes, hashes and fields stay. A request to remove a person's data from a platform is commonly met by deleting data; a ledger that keeps the name of the file, the hash of its content and the score it received still testifies that the data was there and what was concluded from it. The problem is known from machine learning, where removing a training record does not remove its influence on a model \cite{bourtoule21unlearning}; a ledger is a far more literal memory.
+
+\subsection{The Pruned Set, Written Down}\label{sec:pruned}
+
+Curation is in large part removal: duplicates, low quality, unwanted content. Li et al.\ show that a dataset pruned for training leaks which samples were in the \emph{redundant} set, the part that was removed, and they construct attacks that infer this from the behaviour of models trained on the pruned set \cite{li24dali}. Their adversary must infer. An observer of an item ledger need not. The filter step has a record for every item it examined, the record states whether the item passed, and the field next to it holds the score that decided. Membership in the redundant set is a lookup, and so is the reason.
+
+This inverts a common intuition. Dropped items are those that an organization least wants to be associated with, and they are absent from every published dataset. In the ledger they are present on equal terms with the kept ones. Fine-grained lineage converts a statistical inference into a query, for exactly the items whose membership is most sensitive.
+
+Table~\ref{tab:channels} summarizes the channels.
+
+\begin{table}[t]
+\caption{Channels, the questions they answer, what the observer needs and who can use them.}\label{tab:channels}
+\centering
+\begin{tabular}{p{2.3cm}p{1.6cm}p{4.0cm}p{2.5cm}}
+\toprule
+Channel & Answers & Observer needs & Open to \\
+\midrule
+C1 Names & Q1 to Q4 & to recognize a name & $L_2$, $L_3$ \\
+C2 Hash test & Q1, Q3; content for low entropy & a candidate, or a candidate set & $L_2$, $L_3$ \\
+C3 Cache probe & Q1 & a candidate with its name; the right to run & $L_3$ \\
+C4 Linkage & Q1, Q3, then Q4 & some attributes of an item & $L_2$, $L_3$ \\
+C5 Structure & Q2; lengths, groups & nothing & $L_2$, $L_3$; counts: $L_1$ \\
+C6 Persistence & all, after deletion & as above & as above \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{What the Ledger Needs to Know}\label{sec:need}
+
+The channels exist because the ledger stores values. Its functions need less than values.
+
+\subsection{Equality Is Enough for Fingerprints}
+
+The cache asks whether a fingerprint was seen before. Early cutoff asks whether an output hash equals the previous one. Lineage by hashes asks whether the output of one record is the input of another. Each of these is a test of \emph{equality}.
+
+\begin{proposition}[Keyed fingerprints]\label{prop:keyed}
+Let $F_k$ be a pseudorandom function with a key $k$ that observers do not hold, and let the ledger store $F_k(h)$ wherever it would store a hash $h$, including inside cache keys. (a) Cache hits, early cutoff, counts of reused items and joins of records on hashes are the same as with unkeyed hashes, except with negligible probability. (b) The hash test of Proposition~\ref{prop:hash} has negligible advantage for an observer without $k$, also for candidate sets and after replay. (c) The observer still learns which records have equal fingerprints.
+\end{proposition}
+
+\begin{proof}
+(a) $F_k$ is a function, so equal hashes give equal values, and distinct hashes give distinct values except for collisions; every listed function depends on the stored values only through their equality. (b) Without $k$, the value $F_k(h(x))$ for a candidate cannot be distinguished from a random string, by the definition of a pseudorandom function. (c) Equality is preserved by (a) and is visible. \qed
+\end{proof}
+
+A keyed hash such as HMAC \cite{bellare96hmac} serves as $F_k$. The construction costs one more hash per record and can be applied where records enter the ledger, so that workers need no key. Two things are lost. A third party can no longer verify that a file it holds matches a recorded hash, which is the use of the ledger as evidence of integrity; for that purpose a commitment with a per-item salt, opened to the entitled party, can be kept alongside. And reuse across platforms that do not share the key becomes impossible: the tension between deduplication and confidentiality that is known from shared storage \cite{harnik10sidechannels}.
+
+Part (c) marks the limit. Equal records remain recognizable as equal. For content of low entropy with a skewed distribution, the frequencies of equal fingerprints betray the common values, as with any deterministic transformation. Blinding removes the test and keeps the pattern.
+
+\subsection{Prefixes Are Enough for Keys}
+
+Lineage uses keys in two ways: equality, to find the record of the same item at another step, and the prefix relation, to find ancestors and descendants. Neither requires the key to be readable. A key can be replaced segment by segment by a keyed pseudonym of the path up to that segment, so that two keys share a pseudonymous prefix exactly if they share a real one; the idea is that of prefix-preserving anonymization of network addresses \cite{xu02prefix}. Positions of parts within a parent can stay as numbers. Scheduling, retries, lineage queries and the join of two runs on keys are unaffected.
+
+What is lost is what a name gives a person: the ability to see at a glance which file failed. The name must then be resolved on display for readers who are entitled to it, which presupposes that such a distinction between readers exists. With a pseudonymization key per run, destroying the key when the files of the run are deleted makes the keys of its records unlinkable to names for good, while the records keep their structure. The cache key, which must agree across runs, is computed from the real key under a separate, long-lived secret.
+
+\subsection{The Remaining Attributes}
+
+Table~\ref{tab:need} goes through the record. Sizes serve estimates and display and can be bucketed, which by Proposition~\ref{prop:link} is effective once buckets hold many items. Fields are needed exactly only where a step condition tests them and only until the item is scheduled; others can be coarsened or left to the data. Error text needs readers, not retention. Times can lose precision after a run ends. The cache can be scoped to a flow or an owner, which closes the probe across scopes at the price of the reuse across scopes; that price is measurable beforehand, since the ledger shows for every reused item in which run it was computed.
+
+\begin{table}[t]
+\caption{Attributes of a record: the function that uses each, what the function needs, and a form that suffices.}\label{tab:need}
+\centering
+\begin{tabular}{p{2.1cm}p{2.8cm}p{2.4cm}p{3.1cm}}
+\toprule
+Attribute & Used by & Function needs & A sufficient form \\
+\midrule
+Key, parent & scheduling, lineage, display & equality, prefix; the name for display only & segment-wise keyed pseudonym \\
+Input location & workers & the exact value, during the run & a reference that only workers resolve \\
+Size, type & estimates, display & magnitude & bucket \\
+Input fingerprint & cache, change detection & equality & keyed \\
+Output hash & early cutoff, next fingerprint, evidence & equality; the value for outside verification only & keyed, with a salted commitment for evidence \\
+Cache key & cache & equality & keyed; scoped \\
+Fields & step conditions, display & exact for conditions, until scheduling & only fields that conditions name; others coarse \\
+State, attempts & execution, progress & exact & as is \\
+Times & progress, cost & exact during the run & coarse afterwards \\
+Error text & repair & free text & restricted readers, limited life \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The table gives the main finding of this section in one view: the functions for which the ledger exists, execution, caching and lineage, need \emph{relations} between records. The values that open the channels are needed by people, for display and repair, and by outside parties, for verification. A ledger can therefore be blinded for everyone except those two groups without losing what it was built for.
+
+\subsection{What Blinding Does Not Hide}
+
+Structure survives every measure above: counts, fan-out, the states of parts, the fact that an item was dropped at a certain step. Hiding structure means recording less, that is, coarser lineage, and there the trade is real: an item ledger without per-item states is no longer an item ledger. Against structure the available instruments are aggregation before disclosure, as in views that hide parts of a workflow \cite{davidson11views}, and noise on released counts in the manner of differential privacy \cite{dwork06calibrating}; both apply to what is shown to $L_1$ and to outside recipients, not to the working ledger.
+
+\section{Evaluation Design}\label{sec:eval}
+
+\paragraph{Setting.} Ledgers produced by runs of three flows on data with known membership: documents that are split into parts, filtered by a score and merged; records of a table that are cleaned, filtered and written; and a mixed flow with a sampling step. For every experiment, candidates are drawn half from the processed items and half from items of the same origin that were not processed. The observer is given the ledger and no data.
+
+\paragraph{Variants of the ledger.} As recorded by the platform; with keyed fingerprints; with pseudonymous keys; with bucketed sizes and coarsened fields; with a scoped cache; and each after the deletion of the files of the runs.
+
+Table~\ref{tab:eval} lists the experiments.
+
+\begin{table}[t]
+\caption{Planned experiments (``--'' marks a value not yet measured).}\label{tab:eval}
+\centering
+\begin{tabular}{p{3.0cm}p{6.7cm}r}
+\toprule
+Experiment & Measure & Result \\
+\midrule
+E1 Hash test & advantage for presence at the source and after one to four deterministic steps; after a sampling step & -- \\
+E2 Low entropy & share of table rows recovered against the size of the candidate set & -- \\
+E3 Linkage & advantage and share of unique matches by attributes known (size; size and type; one field), against $(1-\pi)^N$ with $\pi$ estimated from the data & -- \\
+E4 Cache probe & success of probes across flows; executions per probe; trace left in the audit log & -- \\
+E5 Structure & error in estimating document length from fan-out; accuracy of kept or dropped from states & -- \\
+E6 After deletion & advantage of C1 to C5 on ledgers whose files were deleted & -- \\
+E7 Blinding & E1 to E3 on each variant of the ledger & -- \\
+E8 Functions kept & cache hits, items recomputed and results of lineage queries on each variant against the original & -- \\
+E9 Scoped cache & share of reused items lost when the cache is scoped to a flow or an owner & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Expectations.} E1 should give an advantage of one where steps are deterministic and none on the output of a sampling step; E7 should reduce E1 and E2 to guessing under keyed fingerprints and leave E5 untouched; E8 should show no difference at all, by Proposition~\ref{prop:keyed}, and any difference would point to a function that uses a value where we assumed a relation. These are expectations, not findings.
+
+\paragraph{Threats to validity.} The observer of the experiments knows the operators and the form of the ledger; a real one may know less, or more, for example the distribution of sizes. Advantage averages over items, while harm concerns single ones, and the items with rare attributes are the most exposed. And the experiments measure what can be learned, not what a given recipient would do.
+
+\section{Related Work}\label{sec:related}
+
+\paragraph{Security and privacy of provenance.} Early work named the problem: provenance needs confidentiality and integrity of its own, and its sensitivity may differ from that of the data it describes \cite{hasan07secure,braun08securing}. Davidson et al.\ analyse what provenance reveals about the modules of a workflow and propose views that hide enough of it \cite{davidson11views,davidson11onprovenance}; Cheney gives a formal framework for disclosure and obfuscation of provenance \cite{cheney11provsec}. This line concerns provenance as a graph of processes and data. We look at a narrower and more concrete object, the operational record of an item-level orchestrator, where the leaking attributes are hashes, sizes and states that were never thought of as provenance.
+
+\paragraph{Membership inference.} Membership inference was demonstrated on aggregate genomic data \cite{homer08resolving} and on machine learning models \cite{shokri17membership,carlini22lira}, with advantage as a measure \cite{yeom18privacy}. Li et al.\ extend the question from the training set to the lineage of data through pruning \cite{li24dali}. In all of these the adversary works against a statistical summary. The ledger is not a summary; several of our channels are exact.
+
+\paragraph{Side channels of deduplication.} Harnik et al.\ showed that deduplication across users reveals whether a file is stored \cite{harnik10sidechannels}. A result cache shared across flows is deduplication of computation and inherits the channel.
+
+\paragraph{Anonymization.} Quasi-identifiers and $k$-anonymity \cite{sweeney02kanonymity}, linkage on sparse data \cite{narayanan08robust}, differential privacy \cite{dwork06calibrating} and prefix-preserving pseudonyms \cite{xu02prefix} are the tools from which Section~\ref{sec:need} draws.
+
+\paragraph{Fine-grained lineage systems.} Lineage at the level of records in dataflow engines \cite{interlandi15titian,psallidas18smoke} and provenance of preparation pipelines \cite{chapman20} aim at completeness and speed of capture. Curation platforms for training data \cite{chen24datajuicer,nemocurator} and tracing of the sources of published datasets \cite{huang26rlvr} increase the demand for lineage that can be shown. Documentation standards for datasets ask for the provenance of the data \cite{gebru21datasheets}, and proposals for demonstrable lineage make it the basis of trust \cite{guitton24honest}. Our analysis is a counterweight: what is shown to demonstrate also discloses.
+
+\section{Limitations}\label{sec:limits}
+
+The analysis is of one ledger, though its attributes are those any item-level orchestrator with a cache would keep. The observers are defined by what they can read; how someone comes to read a ledger without the data is argued from three situations and not measured. The propositions assume ideal hashes and independent records. The mitigations are examined for what they preserve and what they hide, on paper; an implementation would have to settle key management, the resolution of names for entitled readers and the migration of existing records, none of which we treat. Structure remains a channel that only coarser recording closes. And we do not weigh the leakage against the benefit of lineage, which for many datasets will be the larger.
+
+\section{Conclusion}
+
+A ledger that records every item at every step is the best documentation a curated dataset can have, and it is a second dataset about the first. It answers exactly, for anyone who can read it, whether a given item was processed, and it lists the items that were removed, with reasons. Most of what it reveals is revealed by values that its own functions do not need: caching and lineage are served by equality and by prefixes, and a ledger can keep those while giving up the values. What cannot be given up without giving up the ledger is structure. The practical consequence is a rule of separation: the working ledger, the ledger shown to people who repair runs, and the lineage handed to others are three different views, and only the first needs to exist in full.
+
+\begin{thebibliography}{99}
+
+\bibitem{bellare96hmac} Bellare, M., Canetti, R., Krawczyk, H.: Keying hash functions for message authentication. In: Advances in Cryptology (CRYPTO). LNCS, vol. 1109, pp. 1--15. Springer (1996)
+
+\bibitem{bourtoule21unlearning} Bourtoule, L., Chandrasekaran, V., Choquette-Choo, C.A., Jia, H., Travers, A., Zhang, B., Lie, D., Papernot, N.: Machine unlearning. In: IEEE Symposium on Security and Privacy, pp. 141--159 (2021)
+
+\bibitem{braun08securing} Braun, U., Shinnar, A., Seltzer, M.: Securing provenance. In: USENIX Workshop on Hot Topics in Security (HotSec) (2008)
+
+\bibitem{carlini22lira} Carlini, N., Chien, S., Nasr, M., Song, S., Terzis, A., Tram\`er, F.: Membership inference attacks from first principles. In: IEEE Symposium on Security and Privacy, pp. 1897--1914 (2022)
+
+\bibitem{chapman20} Chapman, A., Missier, P., Simonelli, G., Torlone, R.: Capturing and querying fine-grained provenance of preprocessing pipelines in data science. Proceedings of the VLDB Endowment \textbf{14}(4), 507--520 (2020)
+
+\bibitem{chen24datajuicer} Chen, D., Huang, Y., Ma, Z., Chen, H., Pan, X., Ge, C., Gao, D., Xie, Y., Liu, Z., Gao, J., Li, Y., Ding, B., Zhou, J.: Data-Juicer: A one-stop data processing system for large language models. In: Companion of the International Conference on Management of Data (SIGMOD) (2024)
+
+\bibitem{cheney11provsec} Cheney, J.: A formal framework for provenance security. In: IEEE Computer Security Foundations Symposium (CSF), pp. 281--293 (2011)
+
+\bibitem{davidson11views} Davidson, S.B., Khanna, S., Milo, T., Panigrahi, D., Roy, S.: Provenance views for module privacy. In: ACM SIGMOD-SIGACT-SIGART Symposium on Principles of Database Systems (PODS), pp. 175--186 (2011)
+
+\bibitem{davidson11onprovenance} Davidson, S.B., Khanna, S., Roy, S., Stoyanovich, J., Tannen, V., Chen, Y.: On provenance and privacy. In: International Conference on Database Theory (ICDT), pp. 3--10 (2011)
+
+\bibitem{dwork06calibrating} Dwork, C., McSherry, F., Nissim, K., Smith, A.: Calibrating noise to sensitivity in private data analysis. In: Theory of Cryptography Conference (TCC). LNCS, vol. 3876, pp. 265--284. Springer (2006)
+
+\bibitem{gebru21datasheets} Gebru, T., Morgenstern, J., Vecchione, B., Vaughan, J.W., Wallach, H., Daum\'e III, H., Crawford, K.: Datasheets for datasets. Communications of the ACM \textbf{64}(12), 86--92 (2021)
+
+\bibitem{guitton24honest} Guitton, F., Oehmichen, A., Boss\'e, \'E., Guo, Y.: Honest Computing: Achieving demonstrable data lineage and provenance for driving data and process-sensitive policies. arXiv preprint arXiv:2407.14390 (2024)
+
+\bibitem{harnik10sidechannels} Harnik, D., Pinkas, B., Shulman-Peleg, A.: Side channels in cloud services: deduplication in cloud storage. IEEE Security and Privacy \textbf{8}(6), 40--47 (2010)
+
+\bibitem{hasan07secure} Hasan, R., Sion, R., Winslett, M.: Introducing secure provenance: problems and challenges. In: ACM Workshop on Storage Security and Survivability (StorageSS), pp. 13--18 (2007)
+
+\bibitem{homer08resolving} Homer, N., Szelinger, S., Redman, M., Duggan, D., Tembe, W., Muehling, J., Pearson, J.V., Stephan, D.A., Nelson, S.F., Craig, D.W.: Resolving individuals contributing trace amounts of DNA to highly complex mixtures using high-density SNP genotyping microarrays. PLoS Genetics \textbf{4}(8), e1000167 (2008)
+
+\bibitem{huang26rlvr} Huang, H.Y., Liu, W., Tang, C., Lee, S., Yang, K., Chen, Y., Yang, S., Wu, Y.: RLVR datasets and where to find them: tracing data lineage for better training data. arXiv preprint arXiv:2605.26971 (2026)
+
+\bibitem{interlandi15titian} Interlandi, M., Shah, K., Tetali, S.D., Gulzar, M.A., Yoo, S., Kim, M., Millstein, T., Condie, T.: Titian: Data provenance support in Spark. Proceedings of the VLDB Endowment \textbf{9}(3), 216--227 (2015)
+
+\bibitem{provo} Lebo, T., Sahoo, S., McGuinness, D. (eds.): PROV-O: The PROV Ontology. W3C Recommendation (2013). \url{https://www.w3.org/TR/prov-o/}
+
+\bibitem{li24dali} Li, Q., Wang, C.L., Cao, Y., Wang, D.: Data lineage inference: uncovering privacy vulnerabilities of dataset pruning. arXiv preprint arXiv:2411.15796 (2024)
+
+\bibitem{narayanan08robust} Narayanan, A., Shmatikov, V.: Robust de-anonymization of large sparse datasets. In: IEEE Symposium on Security and Privacy, pp. 111--125 (2008)
+
+\bibitem{nemocurator} NVIDIA: NeMo Curator: scalable data pre-processing and curation toolkit for LLMs. \url{https://github.com/NVIDIA/NeMo-Curator} (accessed 2026)
+
+\bibitem{openlineage} OpenLineage: an open framework for data lineage collection and analysis. \url{https://openlineage.io} (accessed 2026)
+
+\bibitem{psallidas18smoke} Psallidas, F., Wu, E.: Smoke: Fine-grained lineage at interactive speed. Proceedings of the VLDB Endowment \textbf{11}(6), 719--732 (2018)
+
+\bibitem{shokri17membership} Shokri, R., Stronati, M., Song, C., Shmatikov, V.: Membership inference attacks against machine learning models. In: IEEE Symposium on Security and Privacy, pp. 3--18 (2017)
+
+\bibitem{sweeney02kanonymity} Sweeney, L.: k-anonymity: a model for protecting privacy. International Journal of Uncertainty, Fuzziness and Knowledge-Based Systems \textbf{10}(5), 557--570 (2002)
+
+\bibitem{xu02prefix} Xu, J., Fan, J., Ammar, M.H., Moon, S.B.: Prefix-preserving IP address anonymization: measurement-based security evaluation and a new cryptography-based scheme. In: IEEE International Conference on Network Protocols (ICNP), pp. 280--289 (2002)
+
+\bibitem{yeom18privacy} Yeom, S., Giacomelli, I., Fredrikson, M., Jha, S.: Privacy risk in machine learning: analyzing the connection to overfitting. In: IEEE Computer Security Foundations Symposium (CSF), pp. 268--282 (2018)
+
+\end{thebibliography}
+
+\end{document}

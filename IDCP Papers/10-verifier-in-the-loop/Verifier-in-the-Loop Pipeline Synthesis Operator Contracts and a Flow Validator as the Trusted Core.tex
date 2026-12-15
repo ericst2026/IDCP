@@ -1,0 +1,315 @@
+% Verifier-in-the-Loop Pipeline Synthesis  --  draft, LNCS format (single column)
+% Compile: pdflatex paper.tex (twice). Needs llncs.cls (TeX Live, MiKTeX, Overleaf "Springer LNCS" template).
+\documentclass[runningheads]{llncs}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+
+\begin{document}
+
+\title{Verifier-in-the-Loop Pipeline Synthesis: Operator Contracts and a Flow Validator as the Trusted Core}
+\titlerunning{Verifier-in-the-Loop Pipeline Synthesis}
+\author{Author Name}
+\authorrunning{Author Name}
+\institute{Affiliation}
+
+\maketitle
+
+\begin{abstract}
+Language models can write data pipelines from a description in natural language, and they write wrong ones with the same fluency: steps that refer to operators that do not exist, parameters that an operator does not have, a tool for documents fed with rows. Systems that generate pipelines therefore verify and repair what the model proposes. What they verify against is usually built for the purpose. We observe that a data curation platform already contains a verifier that was built for people: the validator that decides whether a flow may be saved, and the contracts by which operators declare their shape, their kinds of input and output and their parameters. We study IDCP, a platform with such a validator and such contracts and without any generator, and ask what a synthesis loop gains by taking them as its trusted core. We state the validator's rules as a static semantics of flows and say precisely what it does not check. We arrange four levels of verification by cost: structure, kinds and values, a run on a sample, and quality checks as postconditions. Three results describe the loop. Every flow it returns satisfies all rules of the levels applied, whatever the generator does. The expected number of repair rounds is bounded when repairs fix more than they break. And the share of operator chains that are well-kinded falls geometrically with their length, which measures how much of the search space contracts remove. Acceptance is not correctness, and we separate the two in a benchmark design whose result tables are left as marked placeholders.
+\keywords{Pipeline synthesis \and Language models \and Verification \and Operator contracts \and Data curation \and Program repair}
+\end{abstract}
+
+\section{Introduction}\label{sec:intro}
+
+``Read the support tickets from the table, drop the ones without text, remove personal data, split long tickets into parts, summarize each part, join the summaries per ticket and write the result as a training file.'' A current language model turns this request into a pipeline definition in seconds. The definition looks right. It may name an operator called \texttt{remove\_pii} where the platform has \texttt{mask\_fields}; pass a parameter \texttt{max\_tokens} to a splitter that has no such parameter; let the merge step collect the children of the wrong split; or feed rows to a step that expects files. None of these errors is visible in the text to someone who does not know the platform.
+
+Systems that generate pipelines have converged on a common remedy: do not trust the generator, verify its output and let it repair. DataFlow lets an agent compose operators into pipelines and verifies them iteratively \cite{liang25dataflow}; DocETL has agents rewrite pipelines and validate the rewrites \cite{shankar24docetl}; agents for data science plan, execute and revise \cite{hong24interpreter}. In planning, the same idea has been stated as a principle: a language model proposes, external verifiers dispose \cite{kambhampati24modulo}. The older tradition of program synthesis knows it as the loop of a synthesizer and a verifier that returns counterexamples \cite{solar06sketching}.
+
+The quality of such a loop rests on its verifier. A verifier that the authors of a generation system write for that system checks what they thought of. This paper starts from a different source. A platform on which people build pipelines by hand has had to answer, for its own reasons, the question of when a pipeline is acceptable: it has a validator that refuses to save a malformed flow, a registry in which every operator declares a contract, a way to run a flow on a sample, and quality checks that state what the output must satisfy. These exist independently of any generator, are exercised daily by human authors, and define what ``valid'' means on that platform. A flow that passes them is, by definition, one that the platform will run.
+
+Our setting is IDCP (Integrated Data Curation Platform). It has all four ingredients and no generator: nothing in IDCP produces flows from text. We use it as a concrete instance in order to work out what a verifier-in-the-loop synthesis method can rely on, where the existing verifier ends, and what can be said about the loop without running it.
+
+\paragraph{Contributions.}
+\begin{itemize}
+\item The rules of a flow validator stated as a static semantics over operator contracts, with an explicit list of what the validator does not check (Section~\ref{sec:semantics}).
+\item A stack of four verification levels ordered by cost, two of which exist in the platform as they are, one of which is a mode of running, and one of which we add from data the registry already holds (Section~\ref{sec:stack}).
+\item Three properties of the loop: soundness by construction (Proposition~\ref{prop:sound}), a bound on repair rounds (Proposition~\ref{prop:rounds}) and a count of well-kinded chains that quantifies the pruning by contracts (Proposition~\ref{prop:count}); and a bound on what a sample run can miss (Proposition~\ref{prop:sample}).
+\item A benchmark design that separates validity, acceptance and correctness, with ablations of levels and of the detail of diagnostics (Section~\ref{sec:eval}).
+\end{itemize}
+
+\paragraph{Status.} Operator contracts, the flow validator, runs on a sample and quality checks exist in IDCP and are described as they are. The platform has no flow generator and does not check kinds between steps; the synthesis loop and the kind level are the method of this paper. No measurements are reported; the result tables are empty on purpose.
+
+\section{Contracts and Flows in the Platform}\label{sec:background}
+
+\subsection{Operator Contracts}
+
+An operator in IDCP is a class that declares, as attributes: a name and a version; a description and a category; a \emph{shape}, one of source, map, split, merge, aggregate and sink; the \emph{kind} of input it expects, one of file, text, JSON, records and none; the extension of the output it writes; the resources it needs; its \emph{parameters}, each with a default, a type, a description and optionally an enumeration of allowed values; and whether it is deterministic. The documentation calls this the contract and adds rules of conduct: an operator declares what it reads and writes, works on one unit, keeps no hidden state and is idempotent. Operators are published to a registry with versions; a flow refers to them by name, and a run pins the versions it used.
+
+A contract is a description for two readers. The platform reads it to schedule and to build forms. A person reads the description and the parameter texts to decide which operator to use. Both readings are available to a generator.
+
+\subsection{Flows and the Validator}
+
+A flow definition is a document: a set of steps, each with an operator or a piece of inline code, the steps it reads, its parameters, and optional settings such as a condition on items, a lookup into another step, the group that a merge collects, and quality checks. Flow parameters, exported results and execution settings complete it.
+
+When a flow is saved, and on request at any time, the validator returns two lists, errors and warnings, each entry a pair of a step and a message. The validator does not stop at the first error of a step; it reports what it finds, with the exception of a cycle, after which the rules that need an order cannot be evaluated. A flow with errors cannot be saved as a new version, published or run. Further checks happen when a run starts, on values that are only known then: the types of run parameters, the existence of targets and the capacity of the cluster.
+
+\subsection{Sample Runs and Checks}
+
+A run can be limited to a number of source items. Such a run, like a test run of an unpublished flow, does not publish new versions of exported datasets and does not advance incremental reads. Quality checks declared on steps are evaluated at the end of a run, also of a test run, and a failed check of severity error fails the run.
+
+\section{The Validator as a Static Semantics}\label{sec:semantics}
+
+Let $R$ be the registry, a set of contracts. For an operator $o$ write $\mathrm{shape}(o)$, $\kappa(o)$ for its input kind, $\varepsilon(o)$ for its output extension and $P(o)$ for its declared parameters. A flow $F$ has steps $S$, and for each step $s$ an operator $\mathrm{op}(s)$, a list of inputs $\mathrm{in}(s)\subseteq S$ and parameter values. We write $F\vdash_R\mathsf{ok}$ if the validator returns no error. Table~\ref{tab:rules} groups its rules, as we read them in the implementation.
+
+\begin{table}[t]
+\caption{Rules of the flow validator, grouped. A flow is accepted if no rule is violated.}\label{tab:rules}
+\centering
+\begin{tabular}{p{2.2cm}p{9.1cm}}
+\toprule
+Rule & A flow is refused if \\
+\midrule
+W1 Operator & a step names neither or both of an operator and inline code; the operator or version is not in the registry; inline code does not parse \\
+W2 Shape & the shape is unknown; a source has inputs; another step has none; several inputs come without a known way of joining \\
+W3 Graph & an input is not a step of the flow; the steps form a cycle \\
+W4 Groups & a merge does not name an upstream split whose children it collects; an aggregate has more or fewer than one input; grouping settings appear on other shapes \\
+W5 Lookup & a lookup names no step, the step itself or a step downstream; its matching mode does not fit the shape of the step it reads \\
+W6 Parameters & a step passes a parameter that the operator does not declare; a placeholder refers to a flow parameter that does not exist; a default of a flow parameter has the wrong type \\
+W7 Conditions & a condition does not parse; it uses a lookup that is not set or a flow parameter that does not exist \\
+W8 Targets & a data source or storage backend named in a step is not registered \\
+W9 Checks & a quality check is malformed, repeats or contradicts another, or has a scope that a step cannot have \\
+W10 Settings & resources, execution settings, exports or context windows are malformed \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+These rules are a type system in the loose sense that matters here \cite{pierce02tapl}: a decidable judgement on the text of a flow that excludes a class of failures before execution. They are evaluated by a pure function of the flow, the registry and the lists of registered sources and backends, in time linear in the size of the flow apart from the ancestor queries.
+
+\paragraph{What the validator does not check.} Three gaps matter for synthesis, and we state them plainly.
+\begin{itemize}
+\item \emph{Kinds.} Contracts declare the kind of input and the extension of output, but the validator does not compare the output of a step with the input kind of the step that reads it. A flow that sends rows to an operator for document files is accepted and fails when it runs.
+\item \emph{Parameter values.} The validator checks that a parameter name is declared. It does not compare the value with the declared type or enumeration; a wrong value surfaces in the operator.
+\item \emph{Fields.} A filter condition, a masking step and a check name fields of the data. Whether these fields exist is not known from the flow; for a field named in a check that occurs in no row, the check reports ``not checked'' after the run.
+\end{itemize}
+None of these is a defect for a platform whose authors are people who look at a preview. For a generator that sees nothing, they are the common errors.
+
+\section{The Verifier Stack}\label{sec:stack}
+
+We arrange verification in four levels (Figure~\ref{fig:loop}, Table~\ref{tab:levels}). A candidate proceeds to a level only if it passed the cheaper ones.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.94\textwidth]{fig1.png}
+\caption{The loop. The generator is untrusted. The registry of contracts informs both the generator and the verifier. Diagnostics name a step, a rule and a message.}\label{fig:loop}
+\end{figure}
+
+\paragraph{V1, structure.} The platform's validator, unchanged: $F\vdash_R\mathsf{ok}$. It answers in milliseconds and needs no data.
+
+\paragraph{V2, kinds and values.} This level is ours. It uses only what contracts declare. Let $\varepsilon\rightsquigarrow\kappa$ hold if an output with extension $\varepsilon$ can be presented to an operator as input of kind $\kappa$; the relation is a small table fixed by the runtime that loads items for operators. A flow is \emph{well-kinded} if $\varepsilon(\mathrm{op}(u))\rightsquigarrow\kappa(\mathrm{op}(s))$ for every step $s$ and every $u\in\mathrm{in}(s)$, where an operator that keeps the extension of its input passes on the extension it received. In addition, every parameter value has its declared type and lies in its enumeration if there is one. V2 is a pass over the edges and parameters of the flow.
+
+\paragraph{V3, a run on a sample.} The candidate is executed on a few source items, with one alteration: steps whose operators are sinks, or declare effects outside the platform, are removed before the run, so that verification writes nothing outside. What the platform guarantees for sample runs covers the rest: no exported dataset receives a version. V3 finds what only data shows: a field that does not exist, an operator that raises an error on real input, a step that produces nothing.
+
+\paragraph{V4, checks as postconditions.} The task brings requirements in the platform's own vocabulary of quality checks: the result has at least so many rows, a field is never empty, a label takes one of the allowed values, a text has a length within limits. They are attached to the final steps of the candidate and evaluated at the end of the sample run. Where the task supplies examples of expected output, they are compared as well.
+
+\begin{table}[t]
+\caption{Levels of verification.}\label{tab:levels}
+\centering
+\begin{tabular}{p{1.6cm}p{3.0cm}p{3.4cm}p{2.4cm}}
+\toprule
+Level & Finds & Needs & In IDCP \\
+\midrule
+V1 structure & unknown operators and parameters, broken graphs, misuse of shapes, unregistered targets & flow, registry & the validator, as is \\
+V2 kinds, values & output of one step unfit for the next; values of the wrong type & contracts & not checked; contracts hold the data \\
+V3 sample run & missing fields, errors on real input, empty results & sample data, compute & runs on a sample exist \\
+V4 checks & output that violates stated requirements & checks or examples from the task & checks exist; evaluated at the end of a run \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{A closed world.} The validator accepts inline code as a step. A generator that may write inline code can satisfy V1 and V2 trivially, by putting everything into one opaque step. Synthesis in our sense is therefore restricted to registered operators: every step of a candidate has a contract that someone published. This is the setting of component-based synthesis \cite{jha10oracle,feng17component}, with operators as the components.
+
+\paragraph{The trusted base.} What must be right for an accepted flow to deserve the name is: the validator, the table of kinds, the runtime, and the contracts themselves. A contract is a declaration by the author of an operator. An operator that declares records as its input and fails on one of the table formats has a wrong contract, and V2 will pass what V3 may or may not catch. Verification against contracts is as good as the contracts.
+
+\section{The Loop}\label{sec:loop}
+
+A \emph{task} consists of a description in natural language, a sample of the source data and, optionally, checks and examples. The \emph{generator} receives the task and the contracts of the registry, or of the operators retrieved as relevant, and returns a candidate flow $F_0$. The verifier returns either \emph{accept} or a set of \emph{diagnostics}. The generator receives the candidate with its diagnostics and returns $F_1$, and so on, until acceptance or until a budget of $B$ rounds is spent.
+
+\begin{proposition}[Soundness by construction]\label{prop:sound}
+Every flow that the loop returns satisfies all rules of the verification levels that were applied. In particular it is accepted by the platform's validator and can be saved, published and run. This holds for every generator.
+\end{proposition}
+
+\begin{proof}
+The loop returns a flow only after the verifier accepted it, and the verifier's verdict does not depend on how the flow was produced. \qed
+\end{proof}
+
+The statement is as simple as its consequence is useful: no property of the language model enters the guarantee. A better model changes how often and how fast the loop succeeds, never what a success means. The guarantee is exactly as wide as the rules. It does not say that the flow does what the description asked.
+
+\paragraph{Diagnostics as counterexamples.} In counterexample-guided synthesis, the verifier returns an input on which the candidate fails \cite{solar06sketching}. Here it returns something more direct: the rule that was violated, the step at which it was violated and a message written for a human author, such as ``unknown parameter(s) max\_tokens'' at the step \emph{split}. Because the validator reports all errors of a candidate and not the first, one round can repair several. We distinguish three degrees of detail, which the evaluation compares: a single bit (valid or not); messages without location; and the full triple.
+
+\begin{proposition}[Repair rounds]\label{prop:rounds}
+Let a candidate violate $e$ rule instances. Assume that in each round, independently, the number of violations falls by one with probability at least $q$ and rises by one with probability at most $p$, and is otherwise unchanged. If $p<q$, the expected number of rounds until no violation remains is at most $e/(q-p)$. If repairs never introduce violations ($p=0$), it is at most $e/q$.
+\end{proposition}
+
+\begin{proof}
+The number of violations is dominated by a random walk on the non-negative integers with a drift of $-(q-p)$ per round, started at $e$. The expected time for such a walk to reach zero is $e/(q-p)$. \qed
+\end{proof}
+
+The proposition is a statement of a condition more than of a number: the loop converges if repair fixes more than it breaks. Self-repair of code by language models is known not to satisfy this reliably \cite{olausson24repair}. Two properties of the present setting work in its favour. Violations of V1 and V2 are local: fixing the name of a parameter at one step does not disturb another step. And the feedback names the place. Whether $p<q$ holds in practice, and for which levels, is the first thing to measure. The budget $B$ protects against the case where it does not.
+
+\paragraph{The order of levels.} Let level $i$ cost $c_i$ and let a candidate that reached it pass with probability $a_i$. The expected cost of verifying one candidate is $c_1+a_1c_2+a_1a_2c_3+a_1a_2a_3c_4$. With $c_1$ and $c_2$ negligible and $c_3$ dominated by compute and by calls of models inside the candidate, every candidate that the static levels stop saves almost the whole cost of a round of verification. This is the economic argument for V2: it is cheap, and it moves failures from the expensive level to a cheap one.
+
+\subsection{How Much Contracts Prune}
+
+Consider chains: flows in which each step reads the one before. Let the registry have $n$ operators, and let $A$ be the $n\times n$ matrix with $A_{ij}=1$ if the output of operator $i$ can be the input of operator $j$, that is, $\varepsilon(i)\rightsquigarrow\kappa(j)$ and the shapes allow $j$ to follow $i$. Let $d_{\max}$ be the largest number of ones in a row of $A$.
+
+\begin{proposition}[Well-kinded chains]\label{prop:count}
+The number of well-kinded chains of $L$ operators is $\mathbf{1}^{\top}A^{L-1}\mathbf{1}$. It is at most $n\,d_{\max}^{L-1}$, so the share of well-kinded chains among all $n^L$ chains is at most
+\[
+\left(\frac{d_{\max}}{n}\right)^{L-1}.
+\]
+\end{proposition}
+
+\begin{proof}
+The entry $(i,j)$ of $A^{L-1}$ counts the sequences of $L$ operators from $i$ to $j$ in which every consecutive pair is compatible. Each operator has at most $d_{\max}$ compatible successors. \qed
+\end{proof}
+
+If no operator can be followed by more than a third of the registry, at most one random chain of six in about two hundred and fifty is well-kinded, and at most one of ten in about twenty thousand. A language model is not a uniform sampler, and the proposition does not predict its error rate. It describes the space: the constraint that the platform's validator leaves unchecked is one that removes all but a geometrically small part of it, and it becomes more selective exactly as pipelines grow longer. Restricting the first operator to sources and the last to sinks sharpens the count further. The quantity $d_{\max}/n$ can be computed for any registry from its contracts, without any experiment.
+
+\subsection{What a Sample Run Can Miss}
+
+\begin{proposition}[Sample size]\label{prop:sample}
+Let a fault show on a share $\beta$ of the source items, independently. A run on $m$ items exposes it with probability $1-(1-\beta)^m$. To expose every fault with $\beta\ge\beta_0$ with probability at least $1-\delta$, it suffices that $m\ge\ln(1/\delta)/\beta_0$.
+\end{proposition}
+
+\begin{proof}
+No sampled item shows the fault with probability $(1-\beta)^m\le e^{-\beta m}$. \qed
+\end{proof}
+
+Sixty items expose with a probability of 95\,\% a fault that affects one item in twenty. A fault on one item in ten thousand passes any affordable sample. V3 and V4 are therefore statistical levels, unlike V1 and V2: an accepted flow may still fail on the full data, and what the loop guarantees for the dynamic levels is a statement about the sample.
+
+\subsection{Acceptance Is Not Correctness}
+
+A flow can pass every level and do the wrong thing: keep the tickets without text and drop the others, summarize in the wrong language, mask a field that holds no personal data. The checks of V4 bound this from one side only, since a check states a necessary property of the output. We therefore keep three notions apart. A candidate is \emph{valid} if it passes V1 and V2. It is \emph{accepted} if it passes all levels applied. It is \emph{correct} if it solves the task, which only a reference outside the loop can decide. The rate at which accepted flows are incorrect, the \emph{false acceptance rate}, is the measure of what the verifier does not know, and no amount of repair lowers it.
+
+Generation can also be constrained before verification. Decoding against a grammar or a schema \cite{scholak21picard,poesia22synchromesh,willard23guided}, with the operator names of the registry as an enumeration and the declared parameters of each operator as the allowed keys, makes the violations of W1 and W6 impossible to write. This moves part of V1 into the generator's output format. It does not replace the verifier, since the rules about the graph and about groups are not expressible in a context-free format.
+
+\section{Evaluation Design}\label{sec:eval}
+
+\paragraph{Tasks.} A benchmark of pipeline requests over provided sample data, in three tiers: chains of three to five record operators; flows that split items and merge the parts; and flows with aggregates, lookups and several sources. Each task has a description written by a person who did not see the registry's parameter names, optional checks, and a hidden reference: tests on the output that decide correctness and are never shown to the loop.
+
+\paragraph{Generators.} Several language models of different sizes, each with and without the contracts in the prompt, and with and without constrained decoding.
+
+\paragraph{Configurations.} One shot without verifier; the loop with V1; with V1 and V2; with V1 to V3; with all levels; each with the three degrees of diagnostic detail and a budget of eight rounds.
+
+Table~\ref{tab:eval} lists the experiments and Table~\ref{tab:results} the layout of the main result.
+
+\begin{table}[t]
+\caption{Planned experiments (``--'' marks a value not yet measured).}\label{tab:eval}
+\centering
+\begin{tabular}{p{3.0cm}p{6.7cm}r}
+\toprule
+Experiment & Measure & Result \\
+\midrule
+E1 First candidates & share valid at the first attempt; violations per candidate by rule of Table~\ref{tab:rules} and by level & -- \\
+E2 Loop & share accepted within the budget; rounds; tokens and compute per accepted flow & -- \\
+E3 Correctness & share correct among accepted; false acceptance rate, by configuration & -- \\
+E4 Diagnostics & rounds and acceptance by degree of detail & -- \\
+E5 Repair dynamics & estimates of $q$ and $p$ per level; rounds against $e/(q-p)$ & -- \\
+E6 Kinds & candidates stopped by V2 that V3 would otherwise have run; compute saved & -- \\
+E7 Registry & $d_{\max}/n$ and the count of well-kinded chains for the registry; share of first candidates that are well-kinded, by length & -- \\
+E8 Sample size & faults exposed by V3 against the number of items & -- \\
+E9 Grounding & E1 and E2 with and without contracts in the prompt, and with constrained decoding & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{Layout of the main result: by configuration, the share of tasks with a valid first candidate, an accepted flow and a correct flow, and the mean rounds. All values are to be measured.}\label{tab:results}
+\centering
+\begin{tabular}{lcccc}
+\toprule
+Configuration & Valid at first & Accepted & Correct & Rounds \\
+\midrule
+One shot, no verifier & -- & -- & -- & -- \\
+Loop with V1 & -- & -- & -- & -- \\
+Loop with V1, V2 & -- & -- & -- & -- \\
+Loop with V1 to V3 & -- & -- & -- & -- \\
+Loop with V1 to V4 & -- & -- & -- & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Expectations.} We expect most first candidates to violate W1 or W6 when contracts are absent from the prompt and far fewer when they are present; V2 to stop a noticeable share of the candidates that pass V1; full diagnostics to need fewer rounds than a bit; and the false acceptance rate to fall from V1 to V4 without reaching zero. These are expectations, not findings.
+
+\paragraph{Threats to validity.} Tasks written for a benchmark are clearer than requests from practice. The registry of one platform fixes $n$ and the density of $A$. A model may have seen the platform's public operators and documentation, and a hidden reference tests only what its author thought of.
+
+\section{Related Work}\label{sec:related}
+
+\paragraph{Program synthesis.} Synthesis by a loop of proposals and counterexamples goes back to sketching \cite{solar06sketching}; oracle-guided synthesis composes programs from a library of components \cite{jha10oracle}, and component-based synthesis uses the types of components to prune the search for table transformations \cite{feng17component}. Gulwani et al.\ survey the field \cite{gulwani17synthesis}. Our count of well-kinded chains is the pruning argument of typed component-based synthesis, applied to operators with declared kinds.
+
+\paragraph{Language models with verifiers.} ReAct interleaves reasoning with actions and observations \cite{yao23react}; Reflexion feeds back verbal reflections on failures \cite{shinn23reflexion}; self-debugging lets a model explain and repair its code from execution results \cite{chen24selfdebug}; Olausson et al.\ measure when self-repair pays off \cite{olausson24repair}. Kambhampati et al.\ argue that soundness must come from external verifiers and that the model's role is to generate candidates \cite{kambhampati24modulo}. We adopt this division of roles and contribute an instance in which the verifier predates the generator.
+
+\paragraph{Constrained generation.} PICARD rejects tokens that cannot lead to valid SQL \cite{scholak21picard}; Synchromesh constrains code generation by completion engines \cite{poesia22synchromesh}; guided generation compiles a schema or grammar into a mask over the vocabulary \cite{willard23guided}. These enforce syntax and some static semantics during decoding and are complementary to verification after it.
+
+\paragraph{Generating data pipelines.} DataFlow provides an agent that turns natural-language requests into pipelines through operator synthesis, planning and iterative verification \cite{liang25dataflow}. DocETL rewrites document pipelines with agents and validates rewrites against the task \cite{shankar24docetl}. Data Interpreter plans and revises data science tasks as graphs \cite{hong24interpreter}. DSPy compiles declarative programs of model calls and optimizes them against a metric \cite{khattab24dspy}. Data-Juicer offers a large library of operators composed by configuration \cite{chen24datajuicer}. In these systems verification is part of the generating system. Our interest is the reverse dependency: a platform whose rules for human authors serve as the specification for a machine author.
+
+\paragraph{Contracts and types.} Design by contract \cite{meyer92contract} and type systems \cite{pierce02tapl} are the background for reading operator declarations as contracts and the validator as a static semantics. Declarative validation of workflow descriptions with shape constraints is a related practice in research data management \cite{garcia26semantics}. Workflow engines validate the structure of a workflow before running it \cite{koster12snakemake,airflow}; what they validate differs, and so does what a loop built on them would guarantee.
+
+\section{Limitations}\label{sec:limits}
+
+The paper analyses a loop and does not run one. The properties that we prove are those that do not depend on the model; everything that does is left to the experiments. The static semantics is our reading of one validator's rules and may omit cases. The kind level relies on a table of compatibility that we did not extract in full and on contracts whose accuracy we did not audit. Fields remain invisible to the static levels, and a method that inferred schemas of step outputs from contracts would shift more failures to the left; contracts as they are do not declare fields. The closed world excludes inline code, which human authors of the platform use freely; a task that needs an operator the registry lacks is unsolvable for the loop by design. Finally, V4 is limited to what the platform's checks can express, which is properties of rows and not of meaning.
+
+\section{Conclusion}\label{sec:conclusion}
+
+A generator of pipelines needs a judge, and a platform that people already build pipelines on has one: its validator, the contracts of its operators, its sample runs and its checks. Taking these as the trusted core gives a synthesis loop a guarantee that owes nothing to the model: what comes out is a flow that the platform accepts. The analysis shows where the existing judge is silent, most notably on the kinds that contracts declare and nobody compares, and how much of the space of candidate pipelines that one comparison removes. It also shows the limit that no verifier of this sort passes: a flow that is accepted is not thereby the flow that was asked for. Measuring the distance between the two is the purpose of the benchmark designed here.
+
+\begin{thebibliography}{99}
+
+\bibitem{airflow} Apache Software Foundation: Apache Airflow. \url{https://airflow.apache.org} (accessed 2026)
+
+\bibitem{chen24datajuicer} Chen, D., Huang, Y., Ma, Z., Chen, H., Pan, X., Ge, C., Gao, D., Xie, Y., Liu, Z., Gao, J., Li, Y., Ding, B., Zhou, J.: Data-Juicer: A one-stop data processing system for large language models. In: Companion of the International Conference on Management of Data (SIGMOD) (2024)
+
+\bibitem{chen24selfdebug} Chen, X., Lin, M., Sch\"arli, N., Zhou, D.: Teaching large language models to self-debug. In: International Conference on Learning Representations (ICLR) (2024)
+
+\bibitem{feng17component} Feng, Y., Martins, R., Van Geffen, J., Dillig, I., Chaudhuri, S.: Component-based synthesis of table consolidation and transformation tasks from examples. In: ACM SIGPLAN Conference on Programming Language Design and Implementation (PLDI), pp. 422--436 (2017)
+
+\bibitem{garcia26semantics} Garc\'ia V\'azquez, S., Dudarev, V., Ludwig, A., Stricker, M., Acosta, M.: Integrating semantics into research data management: modelling and validating materials science experiment workflows. arXiv preprint arXiv:2608.20879 (2026)
+
+\bibitem{gulwani17synthesis} Gulwani, S., Polozov, O., Singh, R.: Program synthesis. Foundations and Trends in Programming Languages \textbf{4}(1--2), 1--119 (2017)
+
+\bibitem{hong24interpreter} Hong, S., Lin, Y., Liu, B., et al.: Data Interpreter: An LLM agent for data science. arXiv preprint arXiv:2402.18679 (2024)
+
+\bibitem{jha10oracle} Jha, S., Gulwani, S., Seshia, S.A., Tiwari, A.: Oracle-guided component-based program synthesis. In: International Conference on Software Engineering (ICSE), pp. 215--224 (2010)
+
+\bibitem{kambhampati24modulo} Kambhampati, S., Valmeekam, K., Guan, L., Verma, M., Stechly, K., Bhambri, S., Saldyt, L., Murthy, A.: LLMs can't plan, but can help planning in LLM-Modulo frameworks. In: International Conference on Machine Learning (ICML) (2024)
+
+\bibitem{khattab24dspy} Khattab, O., Singhvi, A., Maheshwari, P., et al.: DSPy: Compiling declarative language model calls into self-improving pipelines. In: International Conference on Learning Representations (ICLR) (2024)
+
+\bibitem{koster12snakemake} K\"oster, J., Rahmann, S.: Snakemake -- a scalable bioinformatics workflow engine. Bioinformatics \textbf{28}(19), 2520--2522 (2012)
+
+\bibitem{liang25dataflow} Liang, H., Ma, X., Liu, Z., et al.: DataFlow: An LLM-driven framework for unified data preparation and workflow automation in the era of data-centric AI. arXiv preprint arXiv:2512.16676 (2025)
+
+\bibitem{meyer92contract} Meyer, B.: Applying ``design by contract''. IEEE Computer \textbf{25}(10), 40--51 (1992)
+
+\bibitem{olausson24repair} Olausson, T.X., Inala, J.P., Wang, C., Gao, J., Solar-Lezama, A.: Is self-repair a silver bullet for code generation? In: International Conference on Learning Representations (ICLR) (2024)
+
+\bibitem{pierce02tapl} Pierce, B.C.: Types and Programming Languages. MIT Press (2002)
+
+\bibitem{poesia22synchromesh} Poesia, G., Polozov, O., Le, V., Tiwari, A., Soares, G., Meek, C., Gulwani, S.: Synchromesh: Reliable code generation from pre-trained language models. In: International Conference on Learning Representations (ICLR) (2022)
+
+\bibitem{scholak21picard} Scholak, T., Schucher, N., Bahdanau, D.: PICARD: Parsing incrementally for constrained auto-regressive decoding from language models. In: Conference on Empirical Methods in Natural Language Processing (EMNLP), pp. 9895--9901 (2021)
+
+\bibitem{shankar24docetl} Shankar, S., Chambers, T., Shah, T., Parameswaran, A.G., Wu, E.: DocETL: Agentic query rewriting and evaluation for complex document processing. arXiv preprint arXiv:2410.12189 (2024)
+
+\bibitem{shinn23reflexion} Shinn, N., Cassano, F., Gopinath, A., Narasimhan, K., Yao, S.: Reflexion: Language agents with verbal reinforcement learning. In: Advances in Neural Information Processing Systems (NeurIPS) (2023)
+
+\bibitem{solar06sketching} Solar-Lezama, A., Tancau, L., Bod\'ik, R., Seshia, S., Saraswat, V.: Combinatorial sketching for finite programs. In: International Conference on Architectural Support for Programming Languages and Operating Systems (ASPLOS), pp. 404--415 (2006)
+
+\bibitem{willard23guided} Willard, B.T., Louf, R.: Efficient guided generation for large language models. arXiv preprint arXiv:2307.09702 (2023)
+
+\bibitem{yao23react} Yao, S., Zhao, J., Yu, D., Du, N., Shafran, I., Narasimhan, K., Cao, Y.: ReAct: Synergizing reasoning and acting in language models. In: International Conference on Learning Representations (ICLR) (2023)
+
+\end{thebibliography}
+
+\end{document}

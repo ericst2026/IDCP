@@ -55,7 +55,7 @@ DEFAULT_DEPTH = 2
 SYSTEM_SCHEMAS = {"information_schema", "pg_catalog", "pg_toast", "sys", "mysql", "performance_schema", "guest", "db_owner",
                   "db_accessadmin", "db_securityadmin", "db_ddladmin", "db_backupoperator", "db_datareader", "db_datawriter",
                   "db_denydatareader", "db_denydatawriter", "crdb_internal", "pg_extension", "system"}
-DATA_FORMATS = {".parquet": "parquet", ".pq": "parquet", ".csv": "csv", ".tsv": "tsv", ".jsonl": "jsonl", ".ndjson": "jsonl"}
+DATA_FORMATS = {".parquet": "parquet", ".pq": "parquet", ".orc": "orc", ".csv": "csv", ".tsv": "tsv", ".jsonl": "jsonl", ".ndjson": "jsonl"}
 PARTITION = re.compile(r"^[^=/]+=[^/]*$")  # Hive-style partition folders (date=2024-01-01): part of their parent
 
 
@@ -213,6 +213,14 @@ def parquet_columns(fh, max_columns: int) -> tuple[list[dict], int | None]:
     pf = pq.ParquetFile(fh)
     cols = [{"name": f.name, "type": str(f.type), "nullable": bool(f.nullable)} for f in pf.schema_arrow][:max_columns]
     return cols, pf.metadata.num_rows if pf.metadata is not None else None
+
+
+def orc_columns(fh, max_columns: int) -> tuple[list[dict], int | None]:
+    from .records import orc_module
+
+    f = orc_module().ORCFile(fh)
+    cols = [{"name": c.name, "type": str(c.type), "nullable": bool(c.nullable)} for c in f.schema][:max_columns]
+    return cols, f.nrows
 
 
 # ---------------------------------------------------------------- SQL databases
@@ -462,7 +470,9 @@ def _ext(rel: str) -> str:
     return posixpath.splitext(base)[1] or "(none)"
 
 
-def scan_folders(lister: Lister, include, exclude, skip: list[str], depth: int, budget: Budget) -> dict:
+def scan_folders(lister: Lister, include, exclude, skip: list[str], depth: int, budget: Budget, root: bool = False) -> dict:
+    """The folders below the lister's root, as found folders. `root`: the top folder itself is found too when it holds
+    files of its own (a file data source whose path is the folder of files; a storage backend's top is not a dataset)."""
     lim = budget.limits
     depth = max(1, min(int(depth or DEFAULT_DEPTH), 5))
     walk_depth = depth + int(lim["walk_extra_levels"])
@@ -527,15 +537,18 @@ def scan_folders(lister: Lister, include, exclude, skip: list[str], depth: int, 
     items = []
     for r in sorted(totals):
         f = folders[r]
-        if not r or f["level"] > depth or any(PARTITION.match(part) for part in r.split("/")):
+        top = not r
+        if top and not (root and f["files"]):
+            continue
+        if f["level"] > depth or any(PARTITION.match(part) for part in r.split("/")):
             continue
         t = totals[r]
-        if not t["files"] or not wanted(r, include, exclude):
+        if not t["files"] or (not top and not wanted(r, include, exclude)):
             continue
         if len(items) >= lim["max_items"]:
             budget.truncated = True
             break
-        item = {"path": r, "name": posixpath.basename(r), "schema": posixpath.dirname(r), "object": "folder", "comment": "",
+        item = {"path": r, "name": posixpath.basename(r) or "/", "schema": posixpath.dirname(r), "object": "folder", "comment": "",
                 "files": {"count": t["files"], "bytes": t["bytes"], "folders": t["folders"],
                           "types": dict(sorted(t["types"].items(), key=lambda kv: -kv[1])[:20])},
                 "bytes": t["bytes"], "rows": None, "columns": [], "column_count": 0, "partial": t["cut"]}
@@ -543,7 +556,7 @@ def scan_folders(lister: Lister, include, exclude, skip: list[str], depth: int, 
             _sample_columns(lister, t["samples"], item, lim, errors)
         items.append(item)
     # every folder seen down to the found levels, also empty ones: a dataset on one of them is not Gone
-    seen = [r for r, f in folders.items() if r and f["level"] <= depth][:20000]
+    seen = [r for r, f in folders.items() if (r or root) and f["level"] <= depth][:20000]
     return {"kind": "folders", "depth": depth, "items": items, "folders": seen, "errors": errors, "folders_listed": listed}
 
 
@@ -561,8 +574,8 @@ def _sample_columns(lister: Lister, samples: list[str], item: dict, lim: dict, e
         return
     try:
         with lister.open(rel) as fh:
-            if fmt == "parquet":
-                cols, rows = parquet_columns(fh, lim["max_columns"])
+            if fmt in ("parquet", "orc"):
+                cols, rows = (parquet_columns if fmt == "parquet" else orc_columns)(fh, lim["max_columns"])
                 item["sample_rows"] = rows
             else:
                 head = fh.read(int(lim["sample_bytes"]))
@@ -1106,7 +1119,7 @@ def run(req: dict) -> dict:
             elif kind == "tables":
                 res = scan_sql(conn, include, exclude, budget)
             elif kind == "folders":
-                res = scan_folders(connector_lister(conn), include, exclude, req.get("skip") or [], req.get("depth"), budget)
+                res = scan_folders(connector_lister(conn), include, exclude, req.get("skip") or [], req.get("depth"), budget, root=True)
             else:
                 return {"unsupported": True, "error": f"{conn.label} data sources are not scanned"}
     except Exception as exc:  # noqa: BLE001 - reported on the scan job

@@ -64,7 +64,8 @@ function Editor() {
   const [yamlError, setYamlError] = useState('');
   const yamlFromUser = useRef(false);
   // engineers change and run only their own flows (admins: all)
-  const readOnly = !flow || !canEdit(flow.owner, flow.editors);
+  // a system flow (content search indexing) is run and updated by the platform: anyone may look, nobody changes it here
+  const readOnly = !flow || flow.system || !canEdit(flow.owner, flow.editors);
 
   // ---------------------------------------------------------------- loading
   const load = useCallback(async (v) => {
@@ -351,16 +352,16 @@ function Editor() {
         {!readOnly && <IconButton icon="trash" danger side="bottom" label={t('toolbar.deleteFlow')} tip={t('toolbar.deleteFlowTip')} onClick={removeFlow} />}
         {!readOnly && <IconButton icon="save" side="bottom" label={t('toolbar.save')} tip={t('toolbar.saveTip')} disabled={!dirty && version === 0} onClick={() => saveDraft()} />}
         {!readOnly && <button onClick={() => setSaving(true)} disabled={!flow.draft && !dirty && version === 0} title={t('toolbar.publishTip')}>{t('toolbar.publish')}</button>}
-        {readOnly && can('engineer') && <button onClick={saveCopy}>{t('toolbar.saveCopy')}</button>}
+        {readOnly && !flow?.system && can('engineer') && <button onClick={saveCopy}>{t('toolbar.saveCopy')}</button>}
         {!readOnly && (
           <button className="primary" disabled={!Object.keys(spec.steps || {}).length} title={t('toolbar.runTip')} onClick={startRun}>
             {t('toolbar.run')}
           </button>
         )}
       </div>
-      {readOnly && flow && can('engineer') && (
+      {readOnly && flow && (flow.system || can('engineer')) && (
         <div className="banner warn" style={{ margin: '8px 14px 0' }}>
-          {t('readOnlyBanner', { owner: nameOf(flow.owner) || t('nobody') })}
+          {flow.system ? t('systemFlowBanner') : t('readOnlyBanner', { owner: nameOf(flow.owner) || t('nobody') })}
         </div>
       )}
       {notice && <div className={`banner ${notice.kind === 'bad' ? 'bad' : notice.kind === 'warn' ? 'warn' : ''}`} style={{ margin: '8px 14px 0' }} onClick={() => setNotice(null)}>{notice.text}</div>}
@@ -420,7 +421,7 @@ function Editor() {
             openCode={setCodeFor} />
         ) : (
           <FlowSettings flow={flow} spec={spec} opsByName={opsByName} readOnly={readOnly} onSpec={(next) => change(next)} onSettings={saveSettings}
-            onOwner={can('admin') ? () => setOwner(true) : null} mayManage={canEdit(flow.owner)}
+            onOwner={can('admin') && !flow.system ? () => setOwner(true) : null} mayManage={!flow.system && canEdit(flow.owner)}
             onEditors={(editors) => setFlow((f) => ({ ...f, editors }))} />
         )}
       </div>

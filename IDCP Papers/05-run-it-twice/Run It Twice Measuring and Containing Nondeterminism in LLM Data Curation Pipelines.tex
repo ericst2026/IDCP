@@ -1,0 +1,351 @@
+% Run It Twice  --  draft, LNCS format (single column)
+% Compile: pdflatex paper.tex (twice). Needs llncs.cls (TeX Live, MiKTeX, Overleaf "Springer LNCS" template).
+\documentclass[runningheads]{llncs}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+
+\begin{document}
+
+\title{Run It Twice: Measuring and Containing Nondeterminism in LLM Data Curation Pipelines}
+\titlerunning{Run It Twice: Nondeterminism in LLM Data Pipelines}
+\author{Author Name}
+\authorrunning{Author Name}
+\institute{Affiliation}
+
+\maketitle
+
+\begin{abstract}
+A data curation pipeline with a language model in it, run twice on the same input, produces two different datasets. Orchestration systems were built on the opposite assumption: caching, recomputation after failures and lineage all take a step to be a function of its input. Platforms bridge the gap with a flag. In IDCP, the platform we study, an operator declares whether it is deterministic, and the per-item cache is switched off by default for those that are not. We show that the flag divides pipelines into two regimes, pinned and resampled, and that neither tells a user how unstable a pipeline is. We then observe that an item ledger makes the answer cheap. A second run of the same flow is a twin run by construction, and a join of the two runs' records on step and item key, comparing stored content hashes, measures the divergence of every step. From this we derive how divergence travels: it can only shrink along deterministic one-to-one steps, and it grows with the fan-in of merge and aggregate steps, so that a dataset exported as one file is practically never reproduced. For a stochastic filter, the expected number of members by which two runs differ is twice the variance of the size of the kept set; sizes agree while members churn. Finally we analyse containment: accepting only decisions on which twins agree, and a sequential majority of three that costs at most 2.5 executions per item. The evaluation is designed and its result tables are left as marked placeholders.
+\keywords{Nondeterminism \and Language models \and Data curation \and Reproducibility \and Caching \and Item ledger}
+\end{abstract}
+
+\section{Introduction}\label{sec:intro}
+
+A team builds a training set with a pipeline that asks a language model to judge every record: keep or drop. The pipeline is run in the spring and again in the autumn on the same source. The two results have nearly the same size, and a comparison of counts raises no alarm. Yet several thousand records are in one set and not in the other. Which of the two sets was the model trained on, and does it matter?
+
+Pipelines that prepare data for models now contain models themselves \cite{chen24datajuicer,nemocurator,liang25dataflow,shankar24docetl,patel24lotus,liu24palimpzest}. A step that calls a language model is not a function of its input: it samples. Even with settings that ask for the most probable answer, repeated calls have been found to return different outputs \cite{ouyang23chocolates}. The systems that run pipelines, however, grew up with deterministic steps. MapReduce defines the result of a job with re-executed tasks by reference to a sequential execution, under the condition that the user's functions are deterministic \cite{dean04mapreduce}. Resilient distributed datasets recover lost data by recomputing it from lineage \cite{zaharia12rdd}. Result caches and incremental engines return a stored output for an input seen before \cite{pugh89,gunda10nectar,bhatotia11incoop}. All of them are correct because a second execution yields what the first one did.
+
+A platform has to decide what to do when this no longer holds. The usual answer is a declaration: the author of an operator states that it is not deterministic, and the platform stops reusing its results. This prevents the most visible error, the silent reuse of an old answer, and leaves the user with a pipeline whose output changes from run to run by an unknown amount.
+
+This paper is about that amount. Our setting is IDCP (Integrated Data Curation Platform), which keeps a ledger with one record for every item at every step of every run and stores a content hash with each record. We show that such a ledger already contains what is needed to \emph{measure} nondeterminism per step, without instrumenting operators, and we derive what the measured quantity implies for the pipeline as a whole. The title states the practical advice: before a curated dataset is trusted, the pipeline that made it should be run twice.
+
+\paragraph{Contributions.}
+\begin{itemize}
+\item An account of the two regimes that a determinism flag creates, pinned and resampled, and of what each hides (Section~\ref{sec:regimes}).
+\item \emph{Twin runs}: a definition of the divergence of a step as a join over ledger records, an estimator of an operator's flip rate with a confidence bound (Proposition~\ref{prop:estimate}), and the observation that the reuse counts of a second run already encode the comparison (Section~\ref{sec:twins}).
+\item Propagation laws: divergence does not grow along deterministic one-to-one steps and grows with fan-in (Proposition~\ref{prop:propagate}).
+\item The identity that the expected symmetric difference of the kept sets of two runs is twice the variance of their size (Proposition~\ref{prop:churn}).
+\item An analysis of two containment policies, twin agreement and a sequential majority of three (Propositions~\ref{prop:agree} and~\ref{prop:three}), and of a hazard of duplicate execution for stochastic operators (Section~\ref{sec:hazard}).
+\end{itemize}
+
+\paragraph{Status.} The flag, the per-item cache and the ledger exist in IDCP and are described as they are. The platform has no function that compares runs and no voting operator; twin comparison and the containment policies are the methods proposed here. No measurements are reported. The numbers in Table~\ref{tab:policies} and Figure~\ref{fig:curves} are computed from the formulas of the paper; the tables of results are empty on purpose.
+
+\section{Determinism in an Item-Ledger Platform}\label{sec:regimes}
+
+\subsection{Items, the Ledger and the Cache}
+
+A flow in IDCP is a directed acyclic graph of steps. A step applies an operator to \emph{items}: files, records or groups of them, each with a key. Keys are hierarchical: the children that a split step makes of an item carry the key of the parent followed by their position. For every item at every step of a run, the ledger holds one record with the key, a fingerprint of the input, the state, the number of attempts, the location and the content hash of the output, and a few scalar fields of the output such as a score or a label. The content hash of an item's output is the input fingerprint of the same item at the next step.
+
+When a run starts, the versions of all operators are pinned in a \emph{run lock}, and every step receives a \emph{signature} that covers its operator version and parameters and the signatures of the steps it reads. The cache key of an item at a step is a hash of the step's signature, the item's key and its input fingerprint. Before an item is scheduled, the ledger looks the key up in a cache that is shared by all runs and flows. On a hit, the item is recorded as \emph{reused} with the stored output and is not executed. Because fingerprints are content hashes, a step whose output did not change does not trigger work downstream, the early cutoff known from build systems \cite{mokhov18build}.
+
+\subsection{The Flag}
+
+An operator is a class with declared attributes: name, version, shape, kinds of input and output, parameters, resources, and a flag named \texttt{deterministic} that is true unless the author says otherwise. The documentation tells authors to set it to false for language models, web calls, random sampling without a fixed seed, anything that reads the clock, and sinks. The effect of the flag is confined to one default. A step has a setting ``item cache'' with the values default, on and off. With \emph{default}, the cache is used if the operator is deterministic and not used otherwise. A user can force a single run, or the part of it from a chosen step on, to ignore the cache. For randomness that should repeat, the operator interface offers a seed derived from the item key, so that an operator that samples can remain deterministic.
+
+Two details of the implementation matter for what follows. First, the flag decides whether a run \emph{reads} the cache; a finished item is written to the cache in either case, so the cache holds the most recent result of a stochastic step even while it is not used. Second, among the operators delivered with the platform, those that clear the flag are an upload, a write to a data source and a web request. The platform ships no operator that calls a language model; such operators are written by users, and the flag is the contract they are asked to honour.
+
+\subsection{What One Bit Covers}
+
+The flag is a single bit for several different things (Table~\ref{tab:sources}). Some of them are \emph{stationary}: a model that samples from a fixed distribution returns a different draw each time, but the distribution of draws does not move. Others are not: a remote model that is replaced behind an unchanged name, a web page, the clock. And a sink is flagged for another reason altogether, because its purpose is its effect. The distinction matters for measurement. Two runs made close together differ by sampling; two runs made far apart differ by sampling and by change. The second cannot be read without the first.
+
+\begin{table}[t]
+\caption{What a determinism flag covers.}\label{tab:sources}
+\centering
+\begin{tabular}{p{2.7cm}p{3.3cm}p{2.0cm}p{2.3cm}}
+\toprule
+Source & Example & Repeats with a seed & A cached result is \\
+\midrule
+Sampling in the operator & random sample of rows & yes & valid \\
+Sampling in a model & language model call & not reliably & one draw \\
+Change of a remote model & endpoint updated under the same name & no & out of date \\
+External state & web request, live lookup & no & out of date \\
+Clock & a field derived from the current date & no & out of date \\
+Effect & write to a table, upload & does not apply & not to be reused \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Two Regimes}
+
+For a stochastic step, the cache setting selects between two regimes.
+
+In the \emph{resampled} regime, the default, every run executes the step for every item. The outputs differ from run to run, the fingerprints of the items downstream differ with them, and the steps downstream are executed again wherever an output changed. A run costs the stochastic steps in full, and no two runs produce the same dataset.
+
+In the \emph{pinned} regime, with the cache switched on for the step, the first result for each item is stored and returned from then on. Runs repeat. The regime is attractive, and it hides three things. The pinned result is one draw: if the operator's answer for an item is unstable, an unlikely answer is as durable as a likely one. The pin lasts as long as the cache entry: in IDCP the entries of a run are removed when the files of that run are deleted, after which the next run draws again, without notice. And any change to the step's parameters or operator version changes the signature and so redraws every item: the difference between the results before and after a prompt was edited is the effect of the edit plus fresh noise, with nothing to tell the two apart.
+
+Neither regime answers the question of the introduction. The resampled regime shows that results change but not where or how much. The pinned regime shows nothing. What both lack is a number.
+
+\section{Twin Runs}\label{sec:twins}
+
+\begin{definition}[Twin runs]\label{def:twins}
+Two runs $R$ and $R'$ of a flow are \emph{twins} if their run locks contain the same step signatures and their source steps list the same items with the same fingerprints.
+\end{definition}
+
+Twins execute the same code with the same parameters on the same input. In the resampled regime, starting a run again produces a twin, provided the source did not change in between. The deterministic steps upstream of the first stochastic step are reused from the cache, so a twin costs the stochastic steps and what follows them, not the whole flow.
+
+\begin{definition}[Divergence]\label{def:div}
+For a step $s$, let $K_s$ and $K'_s$ be the sets of keys of the items of $s$ in $R$ and $R'$, and $h_s(k)$ and $h'_s(k)$ the recorded content hashes of their outputs. The \emph{divergence} of $s$ is
+\[
+d_s \;=\; 1-\frac{|\{k\in K_s\cap K'_s : h_s(k)=h'_s(k)\}|}{|K_s\cup K'_s|}.
+\]
+\end{definition}
+
+An item that exists in only one of the runs, or failed in one and succeeded in the other, counts as different. The computation is a join of two sets of ledger records on the pair of step and key. It reads no data, only records that the platform keeps in any case, and it yields a divergence for every step of the flow at once. Hierarchical keys keep the join aligned: if a split produces five parts of a document in one run and six in the other, the keys of the parts of every other document are unaffected.
+
+A hash compares bytes. Two answers that differ in a blank are different outputs. Where a coarser comparison is wanted, the scalar fields that the ledger stores with each record serve: the divergence \emph{with respect to a field}, such as a label, replaces the equality of hashes in Definition~\ref{def:div} by the equality of that field.
+
+\begin{definition}[Flip rate]\label{def:flip}
+Let an operator with fixed parameters return on input $x$ an output drawn from a distribution $P_x$. Its \emph{flip rate} on $x$ is the probability that two independent executions differ, $\varphi(x)=1-\sum_o P_x(o)^2$. The flip rate of a step on items with inputs $x_1,\ldots,x_n$ is the mean $\bar\varphi=\frac1n\sum_i\varphi(x_i)$.
+\end{definition}
+
+A deterministic operator has flip rate zero. The flip rate is a property of the operator, its parameters and the data together; a prompt that leaves little room has a lower one than a prompt that invites an essay.
+
+\begin{proposition}[Estimating the flip rate]\label{prop:estimate}
+Let $s$ be a stochastic step all of whose upstream steps are deterministic, with $n$ items that are executed independently in each of two twin runs. Then $d_s$ is an unbiased estimate of $\bar\varphi_s$, and for every $\delta\in(0,1)$, with probability at least $1-\delta$,
+\[
+|d_s-\bar\varphi_s|\;\le\;\sqrt{\frac{\ln(2/\delta)}{2n}}.
+\]
+\end{proposition}
+
+\begin{proof}
+The upstream steps are functions of the same source items, so both runs present the same keys with the same inputs to $s$, and $K_s=K'_s$. Let $Z_i$ indicate that the two outputs for item $i$ differ, which, for a collision-free hash, is that their hashes differ. $Z_i$ has expectation $\varphi(x_i)$, and $d_s=\frac1n\sum_i Z_i$. The $Z_i$ are independent and bounded by 0 and 1, and the bound is Hoeffding's inequality for sums of independent bounded variables. \qed
+\end{proof}
+
+For 1,000 items and $\delta=0.05$ the half-width is 0.043, for 10,000 items 0.014. One additional run thus fixes the flip rate of a step to about a percentage point at the sizes at which curation pipelines run. The assumption of independence fails if an operator sends several items to a model in one request, or if a service in front of the model returns stored answers; in the second case the measured rate is too low.
+
+For a stochastic step that lies downstream of another one, the inputs of the twins differ for some items. Its own flip rate can still be estimated from the items whose input fingerprints agree in both runs, which the ledger shows. The estimate is then conditional on agreement upstream, and items on which an upstream model wavered may also be those on which a downstream model wavers.
+
+\paragraph{Reading divergence from reuse.} There is a way to obtain the main number without any comparison. Let $t$ be a deterministic step that reads a stochastic step $s$ one-to-one, with its cache on. In a second run, an item of $t$ is recorded as reused exactly if a result is cached for its signature, key and input fingerprint, and the input fingerprint is the content hash of the output of $s$. With one earlier run in the cache, the item is reused if and only if the two outputs of $s$ agree. The share of reused items at $t$ in the second run is therefore $1-d_s$. A platform that shows, as IDCP does, how many items of a step were reused already displays the agreement of the step before it; it is just not labelled as such. With $r$ earlier runs in the cache, the share of reused items is the probability that a new draw equals one of $r$ earlier ones, which approaches one as $r$ grows for operators with few distinct answers per item and stays low for operators that write free text.
+
+\section{How Divergence Travels}\label{sec:propagate}
+
+Consider twin runs and an item with key $k$. Write $D_s$ for the event that the outputs of step $s$ for the item differ between the runs.
+
+\begin{proposition}[Propagation]\label{prop:propagate}
+(a) If $t$ is deterministic and reads one item of step $u$ per item, then $D_t\subseteq D_u$; hence $d_t\le d_u$. (b) If $t$ is stochastic and reads one item of $u$ per item, then $\Pr[D_t]\le\Pr[D_u]+(1-\Pr[D_u])\,\varphi_t$, where $\varphi_t$ is the probability that $t$ differs on equal inputs. (c) If $t$ is deterministic and its output is computed from $m$ members produced by upstream steps, then $\Pr[D_t]\le\sum_{j}\Pr[D_{u_j}]$. If the members differ independently, each with probability $\varphi$, and $t$ is injective in its members, then
+\[
+\Pr[D_t]\;=\;1-(1-\varphi)^m .
+\]
+\end{proposition}
+
+\begin{proof}
+(a) With the signature fixed by the lock, a deterministic step is a function of its input, so equal inputs give equal outputs; the claim is the contrapositive. (b) Split by whether the inputs differ; if they do, the outputs may differ with any probability up to one, and if not, they differ with probability $\varphi_t$. (c) The output is a function of the ordered members, so it can differ only if some member differs, and the first bound is the union bound. Under independence, no member differs with probability $(1-\varphi)^m$, and an injective step gives different outputs for different members. \qed
+\end{proof}
+
+Three consequences deserve words.
+
+\emph{Deterministic steps can absorb divergence.} Part (a) is an inequality, and the gap can be large. A model that is asked for a verdict with a reason produces a different text nearly every time. A deterministic step that parses the text into a label maps many texts to one label. The divergence of the parsing step is the flip rate of the decision, which is what matters downstream, and the early cutoff of the cache stops all further work for the items on which the decision held. Placing a normalizing step directly after a stochastic one therefore reduces both the divergence and the cost of every later run.
+
+\emph{Fan-in amplifies.} Part (c) is drawn in Figure~\ref{fig:curves}(a). Half of the outputs of a merge differ once $m\approx 0.69/\varphi$. With a flip rate of one in a hundred, a summary built from the parts of a document differs between twins for half of the documents with 69 parts. A concatenation is injective and meets the bound with equality; a step that counts or totals its members may absorb differences and stay below it.
+
+\emph{The exported file is the worst place to look.} A dataset written as one file from $N$ items is a fan-in over all of them. With $N=10{,}000$ and a flip rate of one in a thousand, the two files differ with a probability above 0.9999. A comparison of the checksums of final results says ``different'' whether one record changed or all of them. The comparison has to be made where the ledger makes it: per item and per step.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig1.png}
+\caption{Computed from Propositions~\ref{prop:propagate} and~\ref{prop:agree}; not measurements. (a) Share of outputs of a fan-in step that differ between twin runs, by the number of members and the flip rate. (b) For a decision with stability $q$: the probability that a single run keeps the minority decision, the same for decisions on which twins agree, and the share of items on which twins differ.}\label{fig:curves}
+\end{figure}
+
+\section{What Divergence Does to a Curated Set}\label{sec:churn}
+
+The most common use of a model in curation is a filter: the model scores or judges an item, and a rule keeps or drops it. Let item $i$ be kept by a run with probability $p_i$, independently of other items and of other runs, and let $A$ and $A'$ be the sets kept by twin runs.
+
+\begin{proposition}[Size and membership]\label{prop:churn}
+The expected number of items in exactly one of the two sets is
+\[
+\mathrm{E}\,|A\,\Delta\,A'| \;=\; 2\sum_i p_i(1-p_i) \;=\; 2\,\mathrm{Var}\,|A| .
+\]
+\end{proposition}
+
+\begin{proof}
+Item $i$ is in exactly one set with probability $2p_i(1-p_i)$, and expectations add. The size $|A|$ is a sum of independent indicators with variances $p_i(1-p_i)$. \qed
+\end{proof}
+
+The identity explains the scene of the introduction. The size of the kept set fluctuates with the \emph{square root} of the variance, its membership with twice the variance itself. Suppose that of 100,000 items, 90,000 are clear cases, kept or dropped by every run, and 10,000 are borderline with $p_i=\frac12$. The variance of the size is 2,500. The sizes of two runs then typically differ by some tens of items, far less than one percent of the set, which any monitoring of counts accepts. The sets, however, differ in 5,000 members in expectation. A check on the number of rows cannot see instability; a twin comparison measures it directly.
+
+The proposition also gives the \emph{noise floor} for experiments. A change of a prompt or of a threshold whose effect on the kept set is not clearly larger than $2\sum_i p_i(1-p_i)$ cannot be told from a second run of the unchanged flow. Comparing two versions of a flow without knowing the floor is comparing two draws.
+
+Items with $p_i$ near zero or one contribute nothing; the churn is carried by the borderline items. Twin runs find them: an item on which twins disagree is borderline with certainty, and one on which they agree is borderline with a lower probability than before. This is the basis of containment.
+
+\section{Containment}\label{sec:contain}
+
+\subsection{Accepting Only Agreement}
+
+Consider a decision with two outcomes. For item $i$, let $q_i\ge\frac12$ be its \emph{stability}: the probability that a run returns the more probable of the two, the \emph{modal} decision. A single run returns the other one, the \emph{minority} decision, with probability $1-q_i$.
+
+\begin{proposition}[Twin agreement]\label{prop:agree}
+Run the step twice and accept a decision only if both executions agree; otherwise flag the item. Then the item is flagged with probability $2q(1-q)$, and an accepted decision is the minority decision with probability
+\[
+\frac{(1-q)^2}{q^2+(1-q)^2}\;\le\;1-q ,
+\]
+with equality only for $q=\frac12$ and $q=1$.
+\end{proposition}
+
+\begin{proof}
+The executions agree on the modal decision with probability $q^2$ and on the minority decision with probability $(1-q)^2$. The inequality is equivalent to $q(2q-1)\ge 0$. \qed
+\end{proof}
+
+At a stability of 0.9, a single run keeps the minority decision for one item in ten; among decisions on which twins agree it is about one in eighty, and 18\,\% of the items are flagged (Figure~\ref{fig:curves}(b), Table~\ref{tab:policies}). What happens to flagged items is a choice of the flow: they can be dropped, which is the conservative choice for a training set; sent to a person; or decided by more executions.
+
+\subsection{A Sequential Majority of Three}
+
+\begin{proposition}[Third execution on disagreement]\label{prop:three}
+Run the step twice, run it a third time only for the items on which the first two executions disagree, and decide by majority. The decision is that of a majority of three executions for every item. It is the minority decision with probability $(1-q)^2(1+2q)$, and the expected number of executions per item is $2+2q(1-q)\le 2.5$.
+\end{proposition}
+
+\begin{proof}
+If the first two executions agree, a third cannot change the majority. Otherwise the third decides. The minority wins if the first two agree on it, or if they disagree and the third returns it: $(1-q)^2+2q(1-q)(1-q)$. \qed
+\end{proof}
+
+The policy obtains the result of three executions for at most five sixths of their cost, and for stable operators for little more than two thirds. The same idea extends to more votes, with a cost of $2+(k-2)\cdot 2q(1-q)$ executions per item when flagged items receive $k$ votes in total. It is the sequential form of repeated labelling, which has long been used with human annotators \cite{sheng08label}, and of sampling a model several times and taking the most frequent answer \cite{wang23selfconsistency}.
+
+\begin{table}[t]
+\caption{Policies for a two-way decision with stability $q$: the probability of ending with the minority decision after one run, among decisions on which twins agree, and after three votes; the share of items flagged by twins; and the executions per item of the sequential majority of three. Values are computed from Propositions~\ref{prop:agree} and~\ref{prop:three}; they are not measurements.}\label{tab:policies}
+\centering
+\begin{tabular}{rrrrrr}
+\toprule
+$q$ & One run & Twins agree & Flagged & Three votes & Executions \\
+\midrule
+0.60 & 0.400 & 0.308 & 0.480 & 0.352 & 2.48 \\
+0.70 & 0.300 & 0.155 & 0.420 & 0.216 & 2.42 \\
+0.80 & 0.200 & 0.059 & 0.320 & 0.104 & 2.32 \\
+0.90 & 0.100 & 0.012 & 0.180 & 0.028 & 2.18 \\
+0.95 & 0.050 & 0.003 & 0.095 & 0.007 & 2.10 \\
+0.99 & 0.010 & 0.0001 & 0.020 & 0.0003 & 2.02 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Stability is not correctness.} The propositions speak of the minority decision, not of the wrong one. A model can be stable and mistaken. Twin runs measure the variance of an operator and say nothing about its bias. Agreement reduces errors only to the extent that the modal decision is the right one more often than the minority decision, which is an empirical matter for each operator and each kind of data and is part of the evaluation.
+
+\subsection{Pinning After Voting}
+
+The two regimes of Section~\ref{sec:regimes} can be combined with voting in a sensible order. A decision that was reached by agreement or by majority is worth pinning: it is no longer an arbitrary draw. A flow can therefore resample until decisions are settled and reuse them afterwards. What should not be pinned is the first draw of an operator whose flip rate nobody has looked at.
+
+\subsection{Duplicate Execution}\label{sec:hazard}
+
+A last point concerns the execution model and not the statistics. Systems that tolerate the loss of workers execute some tasks more than once: a worker is slow, its claim on an item expires, the item is handed to another worker, and both finish. For a deterministic operator this is harmless, since both executions produce the same bytes; writing by key makes the repetition idempotent \cite{helland12idempotence}. For a stochastic operator the two executions produce different outputs.
+
+In IDCP, the output of an item is written to a location that is determined by the run, the step and the key, and the ledger accepts the report of exactly one worker, the one that holds the claim; a late report is discarded. The ledger is therefore consistent in itself. Whether the stored bytes always match the recorded hash is a separate question. If the worker whose report was discarded writes its output after the accepted worker did, the location holds one draw and the ledger the hash of another, and the item downstream was fingerprinted with a hash that no longer describes what it will read. We have not observed this fault and have not established whether the order of writing and reporting excludes it; we state it as a hazard that follows from combining at-least-once execution, outputs addressed by location and operators that are not functions. Outputs addressed by content would exclude it by construction. The evaluation contains a test for it.
+
+\section{Evaluation Design}\label{sec:eval}
+
+\paragraph{Workloads.} Three flows, each with a stochastic operator written against the platform's operator interface. W1, a quality filter: a model scores text records and a rule keeps those above a threshold. W2, labelling: a model extracts a few fields from each record with a free-text reason, a deterministic step normalizes the answer, and a final step writes one file. W3, documents: a split step cuts documents into parts, a model summarizes each part, and a merge step joins the summaries of a document. Each flow is run with at least two models and with sampling settings that range from the most probable answer to free sampling, with and without a seed where the service accepts one.
+
+\paragraph{Reference.} For the stability of an item, the modal decision is taken from fifteen executions. For correctness, a sample of items is labelled by people, with their agreement reported \cite{cohen60kappa}.
+
+Table~\ref{tab:eval} lists the experiments.
+
+\begin{table}[t]
+\caption{Planned experiments (``--'' marks a value not yet measured).}\label{tab:eval}
+\centering
+\begin{tabular}{p{3.0cm}p{6.7cm}r}
+\toprule
+Experiment & Measure & Result \\
+\midrule
+E1 Flip rates & flip rate of each stochastic step by twin runs, by hash and by field; width of the interval against $n$ (Proposition~\ref{prop:estimate}) & -- \\
+E2 Reuse as a gauge & share of reused items downstream against the divergence from the join & -- \\
+E3 Propagation & divergence of every step of W2 and W3; fan-in sizes against Proposition~\ref{prop:propagate} & -- \\
+E4 Churn & symmetric difference of kept sets in W1 against $2\sum_i p_i(1-p_i)$ with $p_i$ from repeated runs; difference of sizes & -- \\
+E5 Containment & flagged share, minority share and executions per item for twin agreement and for three votes; errors against human labels & -- \\
+E6 Noise floor & effect of an edited prompt on the kept set against the twin baseline & -- \\
+E7 Drift & divergence of runs separated in time against that of runs made together & -- \\
+E8 Duplicate execution & stored outputs whose hash differs from the ledger after induced expiry of claims & -- \\
+E9 Cost & cost of a twin run as a share of a first run, by position of the stochastic step & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Expectations.} We expect flip rates by hash to be high for operators that return free text and much lower by field; divergence to fall at the normalizing step of W2 and to rise at the merge of W3 in line with the number of parts; and sizes of kept sets to agree closely while their members do not. If stability and correctness turn out to be unrelated for some operator, agreement will not reduce its errors, and the evaluation will show it. These are expectations to be tested, not findings.
+
+\paragraph{Threats to validity.} Models behind a service change without notice, so that a result holds for a period, not for a name. Items may not be independent: a service may batch or store requests. Stability is measured on the flows chosen; a prompt written for another purpose has another flip rate. And fifteen executions give only a coarse estimate of the stability of a single item.
+
+\section{Related Work}\label{sec:related}
+
+\paragraph{Determinism as an assumption.} The semantics of MapReduce under failures \cite{dean04mapreduce}, recovery by lineage \cite{zaharia12rdd}, the reuse of results in data centres \cite{gunda10nectar}, incremental MapReduce \cite{bhatotia11incoop} and function caching \cite{pugh89} rely on steps that are functions. Build systems add early cutoff \cite{mokhov18build}. Task frameworks such as Ray \cite{moritz18ray} re-execute tasks to recover lost results and leave it to the application whether that is safe. Workflow engines in science made repeatable runs a goal \cite{koster12snakemake,ditommaso17nextflow}; orchestrators \cite{airflow,dagster} cache at the level of tasks or assets. A flag by which an operator opts out is the common bridge to stochastic steps. Our point is that opting out is where the problem begins.
+
+\paragraph{Pipelines with language models.} Data-Juicer \cite{chen24datajuicer}, NeMo Curator \cite{nemocurator} and DataFlow \cite{liang25dataflow} offer operators that call models to filter, label and synthesize. DocETL \cite{shankar24docetl}, LOTUS \cite{patel24lotus} and Palimpzest \cite{liu24palimpzest} treat model calls as operators of a declarative language and optimize plans for cost and quality. TableVault \cite{zhao25tablevault} records how tables produced with models came about. These systems measure quality against a reference; the variance of a plan between runs is rarely reported.
+
+\paragraph{Variance in machine learning.} That results of learning experiments vary with seeds and that the variance must be reported is well established \cite{bouthillier21variance,pineau21reproducibility}. For language models, Ouyang et al.\ measured how often repeated requests for code return different programs, also at settings meant to be deterministic \cite{ouyang23chocolates}. Models used as judges are known to be inconsistent in ways that depend on the order and form of the question \cite{zheng23judging}. We take such variance as given and ask what it does to a pipeline and how a platform can show it.
+
+\paragraph{Repetition and agreement.} Asking several annotators and combining their answers is classical \cite{dawid79em,sheng08label}, as are measures of agreement \cite{cohen60kappa}. Self-consistency applies the idea to a single model \cite{wang23selfconsistency}. The propositions of Section~\ref{sec:contain} are elementary instances; what the platform adds is that the second vote is nearly free to organize, since a second run is a twin, and that agreement can be read from records kept for other purposes.
+
+\section{Limitations}\label{sec:limits}
+
+The analysis treats executions as independent draws from a fixed distribution. Drift violates this and is handled only by comparing runs made together with runs made apart. Hashes compare bytes; a comparison by meaning needs a field or a further model, which has a flip rate of its own. The containment results are for decisions with two outcomes; with several labels, agreement of two executions is a weaker signal, and for free text there is no majority to take. Twin runs double the cost of the stochastic steps, which are often the expensive ones; sampling a part of the items gives the flip rate at a fraction of that cost but no containment. The platform we describe has no operator that calls a model, so the statements about such operators concern what users build on it. And the hazard of Section~\ref{sec:hazard} is argued, not demonstrated.
+
+\section{Conclusion}
+
+A flag that says ``not deterministic'' protects a platform from reusing an answer that would not be given again. It does not tell anyone how different the next answer would be. A ledger that records a content hash for every item at every step turns that question into a join, and often into a number that is already on the screen: the share of items that a second run could reuse. From this number follow how far the difference spreads, how much of a curated set is settled and how much is a draw, and how many additional executions buy how much stability. The advice of the title costs one run. Whether its benefits are as large as the analysis suggests is for the experiments designed here to show.
+
+\begin{thebibliography}{99}
+
+\bibitem{airflow} Apache Software Foundation: Apache Airflow. \url{https://airflow.apache.org} (accessed 2026)
+
+\bibitem{bhatotia11incoop} Bhatotia, P., Wieder, A., Rodrigues, R., Acar, U.A., Pasquin, R.: Incoop: MapReduce for incremental computations. In: ACM Symposium on Cloud Computing (SoCC) (2011)
+
+\bibitem{bouthillier21variance} Bouthillier, X., Delaunay, P., Bronzi, M., et al.: Accounting for variance in machine learning benchmarks. In: Conference on Machine Learning and Systems (MLSys) (2021)
+
+\bibitem{chen24datajuicer} Chen, D., Huang, Y., Ma, Z., Chen, H., Pan, X., Ge, C., Gao, D., Xie, Y., Liu, Z., Gao, J., Li, Y., Ding, B., Zhou, J.: Data-Juicer: A one-stop data processing system for large language models. In: Companion of the International Conference on Management of Data (SIGMOD) (2024)
+
+\bibitem{cohen60kappa} Cohen, J.: A coefficient of agreement for nominal scales. Educational and Psychological Measurement \textbf{20}(1), 37--46 (1960)
+
+\bibitem{dagster} Dagster Labs: Dagster: an orchestrator for data assets. \url{https://dagster.io} (accessed 2026)
+
+\bibitem{dawid79em} Dawid, A.P., Skene, A.M.: Maximum likelihood estimation of observer error-rates using the EM algorithm. Journal of the Royal Statistical Society, Series C (Applied Statistics) \textbf{28}(1), 20--28 (1979)
+
+\bibitem{dean04mapreduce} Dean, J., Ghemawat, S.: MapReduce: Simplified data processing on large clusters. In: Symposium on Operating Systems Design and Implementation (OSDI), pp. 137--150 (2004)
+
+\bibitem{ditommaso17nextflow} Di Tommaso, P., Chatzou, M., Floden, E.W., Barja, P.P., Palumbo, E., Notredame, C.: Nextflow enables reproducible computational workflows. Nature Biotechnology \textbf{35}(4), 316--319 (2017)
+
+\bibitem{gunda10nectar} Gunda, P.K., Ravindranath, L., Thekkath, C.A., Yu, Y., Zhuang, L.: Nectar: Automatic management of data and computation in datacenters. In: Symposium on Operating Systems Design and Implementation (OSDI) (2010)
+
+\bibitem{helland12idempotence} Helland, P.: Idempotence is not a medical condition. Communications of the ACM \textbf{55}(5), 56--65 (2012)
+
+\bibitem{koster12snakemake} K\"oster, J., Rahmann, S.: Snakemake -- a scalable bioinformatics workflow engine. Bioinformatics \textbf{28}(19), 2520--2522 (2012)
+
+\bibitem{liang25dataflow} Liang, H., Ma, X., Liu, Z., et al.: DataFlow: An LLM-driven framework for unified data preparation and workflow automation in the era of data-centric AI. arXiv preprint arXiv:2512.16676 (2025)
+
+\bibitem{liu24palimpzest} Liu, C., Russo, M., Cafarella, M., et al.: A declarative system for optimizing AI workloads. arXiv preprint arXiv:2405.14696 (2024)
+
+\bibitem{mokhov18build} Mokhov, A., Mitchell, N., Peyton Jones, S.: Build systems \`a la carte. Proceedings of the ACM on Programming Languages \textbf{2}(ICFP), 79:1--79:29 (2018)
+
+\bibitem{moritz18ray} Moritz, P., Nishihara, R., Wang, S., Tumanov, A., Liaw, R., Liang, E., Elibol, M., Yang, Z., Paul, W., Jordan, M.I., Stoica, I.: Ray: A distributed framework for emerging AI applications. In: Symposium on Operating Systems Design and Implementation (OSDI), pp. 561--577 (2018)
+
+\bibitem{nemocurator} NVIDIA: NeMo Curator: scalable data pre-processing and curation toolkit for LLMs. \url{https://github.com/NVIDIA/NeMo-Curator} (accessed 2026)
+
+\bibitem{ouyang23chocolates} Ouyang, S., Zhang, J.M., Harman, M., Wang, M.: LLM is like a box of chocolates: the non-determinism of ChatGPT in code generation. arXiv preprint arXiv:2308.02828 (2023)
+
+\bibitem{patel24lotus} Patel, L., Jha, S., Guestrin, C., Zaharia, M.: LOTUS: Enabling semantic queries with LLMs over tables of unstructured and structured data. arXiv preprint arXiv:2407.11418 (2024)
+
+\bibitem{pineau21reproducibility} Pineau, J., Vincent-Lamarre, P., Sinha, K., Larivi\`ere, V., Beygelzimer, A., d'Alch\'e-Buc, F., Fox, E., Larochelle, H.: Improving reproducibility in machine learning research (a report from the NeurIPS 2019 reproducibility program). Journal of Machine Learning Research \textbf{22}(164), 1--20 (2021)
+
+\bibitem{pugh89} Pugh, W., Teitelbaum, T.: Incremental computation via function caching. In: ACM SIGPLAN-SIGACT Symposium on Principles of Programming Languages (POPL), pp. 315--328 (1989)
+
+\bibitem{shankar24docetl} Shankar, S., Chambers, T., Shah, T., Parameswaran, A.G., Wu, E.: DocETL: Agentic query rewriting and evaluation for complex document processing. arXiv preprint arXiv:2410.12189 (2024)
+
+\bibitem{sheng08label} Sheng, V.S., Provost, F., Ipeirotis, P.G.: Get another label? Improving data quality and data mining using multiple, noisy labelers. In: ACM SIGKDD International Conference on Knowledge Discovery and Data Mining (KDD), pp. 614--622 (2008)
+
+\bibitem{wang23selfconsistency} Wang, X., Wei, J., Schuurmans, D., Le, Q., Chi, E.H., Narang, S., Chowdhery, A., Zhou, D.: Self-consistency improves chain of thought reasoning in language models. In: International Conference on Learning Representations (ICLR) (2023)
+
+\bibitem{zaharia12rdd} Zaharia, M., Chowdhury, M., Das, T., Dave, A., Ma, J., McCauley, M., Franklin, M.J., Shenker, S., Stoica, I.: Resilient distributed datasets: A fault-tolerant abstraction for in-memory cluster computing. In: USENIX Symposium on Networked Systems Design and Implementation (NSDI) (2012)
+
+\bibitem{zhao25tablevault} Zhao, J., Krishnan, S.: TableVault: Managing dynamic data collections for LLM-augmented workflows. In: Workshop on Novel Optimizations for Visionary AI Systems (NOVAS) at SIGMOD (2025)
+
+\bibitem{zheng23judging} Zheng, L., Chiang, W.L., Sheng, Y., Zhuang, S., Wu, Z., Zhuang, Y., Lin, Z., Li, Z., Li, D., Xing, E.P., Zhang, H., Gonzalez, J.E., Stoica, I.: Judging LLM-as-a-judge with MT-Bench and Chatbot Arena. In: Advances in Neural Information Processing Systems (NeurIPS) (2023)
+
+\end{thebibliography}
+
+\end{document}

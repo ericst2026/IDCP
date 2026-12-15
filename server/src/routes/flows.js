@@ -22,6 +22,13 @@ async function flowOr404(id) {
   return f;
 }
 
+/** A system flow (content search indexing) is run and kept up to date by the platform: it can be viewed, not changed. */
+async function changeableFlow(id) {
+  const f = await flowOr404(id);
+  if (f.system) throw new HttpError(403, 'this is a system flow: the platform runs and updates it, so it cannot be changed, run or deleted here');
+  return f;
+}
+
 // the platform's hidden system flows (content search indexing: system: true) are not listed
 r.get('/flows', async (req, res) => res.json(await Flow.find({ deleted: { $ne: true }, system: { $ne: true } }).sort({ name: 1 }).lean()));
 
@@ -59,7 +66,7 @@ r.get('/flows/:id', async (req, res) => {
 });
 
 r.put('/flows/:id', requireRole('engineer'), async (req, res) => {
-  const f = await flowOr404(req.params.id);
+  const f = await changeableFlow(req.params.id);
   assertCanEdit(req.user, f, `flow "${f.name}"`);
   const upd = { updated_at: new Date() };
   for (const k of ['description', 'schedule', 'sensor']) if (k in (req.body || {})) upd[k] = req.body[k];
@@ -117,7 +124,7 @@ r.put('/flows/:id', requireRole('engineer'), async (req, res) => {
 });
 
 r.delete('/flows/:id', requireRole('engineer'), async (req, res) => {
-  const f = await flowOr404(req.params.id);
+  const f = await changeableFlow(req.params.id);
   assertCanEdit(req.user, f.owner, `flow "${f.name}"`, 'delete');
   await Flow.collection.updateOne({ _id: f._id }, { $set: { deleted: true, name: `${f.name}~deleted~${newId().slice(0, 4)}` } });
   const urns = await col('dataset_uses').distinct('urn', { flow_id: f._id });
@@ -150,7 +157,7 @@ async function assertNotChangedByOthers(flow, body, me) {
 }
 
 r.post('/flows/:id/versions', requireRole('engineer'), async (req, res) => {
-  const f = await flowOr404(req.params.id);
+  const f = await changeableFlow(req.params.id);
   assertCanEdit(req.user, f, `flow "${f.name}"`);
   const b = req.body || {};
   await assertNotChangedByOthers(f, b, req.user.email);
@@ -158,7 +165,7 @@ r.post('/flows/:id/versions', requireRole('engineer'), async (req, res) => {
 });
 
 r.post('/flows/:id/runs', requireRole('engineer'), async (req, res) => {
-  const f = await flowOr404(req.params.id);
+  const f = await changeableFlow(req.params.id);
   assertCanEdit(req.user, f, `flow "${f.name}"`, 'run');
   const run = await createRun(f._id, req.user.email, req.body || {});
   try {
@@ -318,7 +325,7 @@ r.delete('/assets/:name', requireRole('engineer'), async (req, res) => {
 
 /** Hand a flow to another engineer or admin (admins only). */
 r.post('/flows/:id/owner', requireRole('admin'), async (req, res) => {
-  const f = await flowOr404(req.params.id);
+  const f = await changeableFlow(req.params.id);
   const owner = String(req.body?.owner || '').toLowerCase();
   const u = await User.findOne({ email: owner }).lean();
   if (!u || u.disabled || u.role === 'viewer') throw new HttpError(400, 'the new owner must be an active engineer or admin');
@@ -332,7 +339,7 @@ r.post('/flows/:id/owner', requireRole('admin'), async (req, res) => {
 
 /** Co-editors: people who may edit, publish and run the flow besides its owner. Set by the owner or an admin. */
 r.put('/flows/:id/editors', requireRole('engineer'), async (req, res) => {
-  const f = await flowOr404(req.params.id);
+  const f = await changeableFlow(req.params.id);
   assertCanEdit(req.user, f.owner, `flow "${f.name}"`, 'choose the co-editors of');
   const editors = await cleanEditors(req.body?.editors, f.owner);
   await Flow.collection.updateOne({ _id: f._id }, { $set: { editors, updated_at: new Date() } });

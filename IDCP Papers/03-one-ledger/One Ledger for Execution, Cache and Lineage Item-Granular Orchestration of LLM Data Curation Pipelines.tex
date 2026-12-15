@@ -1,0 +1,313 @@
+% One Ledger for Execution, Cache and Lineage  --  draft, LNCS format (single column)
+% Compile: pdflatex paper.tex (twice). Needs llncs.cls (TeX Live, MiKTeX, Overleaf "Springer LNCS" template).
+\documentclass[runningheads]{llncs}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+
+\begin{document}
+
+\title{One Ledger for Execution, Cache and Lineage: Item-Granular Orchestration of LLM Data Curation Pipelines}
+\titlerunning{One Ledger for Execution, Cache and Lineage}
+\author{Author Name}
+\authorrunning{Author Name}
+\institute{Affiliation}
+
+\maketitle
+
+\begin{abstract}
+A platform that curates training data for large language models keeps three kinds of books. An orchestrator records which tasks ran. A cache records which results can be reused. A lineage service records what was derived from what. In current stacks these are separate mechanisms with different granularities, tasks, files and datasets, and they can disagree. None of them works at the level at which users ask their questions: the single document, page or record. We present the design of IDCP, a data curation platform built around one \emph{item ledger}: a record for every run, step and item key. We show that this one record is sufficient for all three purposes. Execution state, with pause, resume and retry, is the state of the records. The cache is an index over finished records. Lineage is read from their keys. The ledger is kept in a document database without multi-document transactions; every write is idempotent, and four invariants give effectively-once results on top of at-least-once execution. We describe the data model, the protocol between ledger, drivers and workers, what the design costs, and where it stops. The paper is a design paper: the evaluation is specified, and its measurements are left as marked placeholders.
+\keywords{Data curation \and Workflow orchestration \and Data lineage \and Result caching \and LLM training data}
+\end{abstract}
+
+\section{Introduction}\label{sec:intro}
+
+The quality of a language model follows the quality of its training data, and that data is the output of long pipelines. Raw documents are converted to text, cleaned, split, filtered by rules and by models, deduplicated and published as datasets \cite{chen24datajuicer,nemocurator,liang25dataflow}. The pipelines are expensive: a single step may call a model on a GPU for every passage of a large corpus. They are also repeated. Sources grow, thresholds are tuned, an operator gets a new version, and each time the pipeline runs again.
+
+Three questions come up in every such project.
+
+\begin{itemize}
+\item \emph{What happened?} Which of the two million pages are done, which failed, which are still waiting, and can the run continue from where it stopped?
+\item \emph{What can be reused?} After a change, which results of the previous run are still valid?
+\item \emph{Where does it come from?} Which source document produced this training example, and what else must be removed if that document is withdrawn?
+\end{itemize}
+
+A typical stack answers them with three mechanisms. A workflow orchestrator \cite{airflow,dagster} tracks tasks and their attempts. A cache of artifacts, or the convention that a task is skipped when its output file exists, provides reuse. A lineage service receives events from the tasks and keeps a graph of datasets and jobs \cite{openlineage,provo}. The three have different units: the orchestrator sees a task that may cover a million records, the cache sees a file, the lineage graph sees a dataset. They are written at different moments by different components, so they can disagree: a task marked as failed has written half of its output, a lineage edge exists for an output that was later replaced, a cached file is reused although the code that made it has changed.
+
+This paper describes a design in which the three books are one. IDCP (Integrated Data Curation Platform) divides all work into \emph{items} and keeps a \emph{ledger} with one record for every run, step and item key. Our claim is that this record is the common denominator of the three questions:
+
+\begin{itemize}
+\item the \textbf{state} of a run is the multiset of the states of its records, so pause, resume, retry and partial re-runs are queries and updates on the ledger;
+\item the \textbf{cache} is an index over finished records by a key that combines the step's signature, the item's key and the content hash of its input;
+\item \textbf{lineage} is read from the records' keys and parent pointers at the level of items, and from the datasets that a run read and wrote at the level of datasets.
+\end{itemize}
+
+Because there is one record, there is nothing to reconcile. An item cannot be reused without being recorded as reused in the run that reused it, and it cannot appear in lineage without having been executed or reused.
+
+\paragraph{Contributions.} (1) The data model of an item-granular orchestrator: flows, steps of six shapes, items, the run lock and step signatures (Section~\ref{sec:model}). (2) The ledger and its protocol, with four invariants that hold without multi-document transactions (Section~\ref{sec:ledger}). (3) The derivation of execution control, caching and lineage from the ledger (Section~\ref{sec:derived}). (4) The architecture of the platform and its failure domains (Section~\ref{sec:arch}). (5) A discussion of costs and limits and a specified evaluation (Sections~\ref{sec:discussion} and~\ref{sec:eval}).
+
+\paragraph{Status.} IDCP is implemented; its registry currently holds 46 operators and it connects to relational, document, lakehouse, vector and file stores. This paper reports no performance numbers. Section~\ref{sec:eval} defines the experiments, and its result table is intentionally empty.
+
+\section{Requirements}\label{sec:req}
+
+Three workloads shaped the design. The first is tabular text at scale: on the order of a hundred Parquet files of several gigabytes each, to be filtered, scored and deduplicated across all files. The second is document conversion: scanned PDF files split into pages, recognized, cut into passages and assembled again. The third is model-in-the-loop curation, where a language model scores or rewrites every passage; such steps are slow, costly and not deterministic.
+
+From them we derive six requirements.
+
+\begin{itemize}
+\item \textbf{R1 Item-level recovery.} A failure costs the items in flight, not the step. A run can be paused and resumed.
+\item \textbf{R2 Reuse across runs.} A re-run after a change computes only what the change affects.
+\item \textbf{R3 Item-level lineage.} Any output can be traced to its source items and any source item to its outputs.
+\item \textbf{R4 Opaque single-unit operators.} Step logic is ordinary code written for one item or one batch, with no knowledge of the cluster.
+\item \textbf{R5 Heterogeneous sources and sinks.} Databases, object stores, file servers and lakehouse tables are read and written by the same model.
+\item \textbf{R6 Simple operations.} The platform must run on a small installation, including one without network access, with a single database and no distributed transactions.
+\end{itemize}
+
+Table~\ref{tab:granularity} shows why existing mechanisms, taken separately, do not meet R1--R3 together: each keeps its records at another granularity and for another lifetime. The entries describe the usual configuration of each class of system, not a limit of any particular product.
+
+\begin{table}[t]
+\caption{What each mechanism of a conventional stack records.}\label{tab:granularity}
+\centering
+\begin{tabular}{p{2.9cm}p{2.4cm}p{2.1cm}p{3.1cm}}
+\toprule
+Mechanism & Unit of record & Lifetime & Serves \\
+\midrule
+Workflow orchestrator & task and attempt & across runs & execution state \\
+Dataflow engine & block or partition & one job & recovery inside the job \\
+Artifact cache & file or step output & across runs & reuse \\
+Lineage service & dataset and job & across runs & lineage \\
+\midrule
+Item ledger (this paper) & run, step, item & across runs & all three \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Data Model}\label{sec:model}
+
+\paragraph{Flow and step.} A \emph{flow} is a directed acyclic graph of \emph{steps}. A step names an operator, sets its parameters and names the steps it reads. A step may carry a condition on item fields, resource settings, a batch size and quality checks.
+
+\paragraph{Operator.} An \emph{operator} is a Python class written for one worker that handles one item or one batch. It contains no cluster code: the platform creates instances on any node, reads inputs, calls the operator's methods, writes outputs and records every item. An operator declares what it reads (a file handle, text, a parsed document, a list of records), the extension of what it writes, its parameters, its resources and its \emph{shape}:
+
+\begin{itemize}
+\item \emph{map}: one item in, one output;
+\item \emph{split}: one item in, any number of child items;
+\item \emph{merge}: all children of one parent in, one output;
+\item \emph{aggregate}: the whole input of the step, or one group of it, in, one output; a parallel aggregate supplies a function for a slice of a group and a function that combines slice results;
+\item \emph{source}: produces items from a listing of external data;
+\item \emph{sink}: writes items to a place outside the run.
+\end{itemize}
+
+An operator also declares whether it is deterministic. Model calls are not, and their results are then not reused unless the designer of the flow says so.
+
+\paragraph{Item.} An \emph{item} is the unit of work of a step: one input, identified by a \emph{key} that is unique within the step. Keys are hierarchical. A source item takes its key from the listing; the children of a split take the parent's key extended by a running number; a merge returns to the parent's key; an aggregate uses the value of its group. An item also carries small scalar \emph{fields} computed from its output, such as a score, which conditions of later steps can test.
+
+\paragraph{Run lock and signature.} When a run starts, the platform resolves every step to a specific operator version and stores the resolved definition with the run. This \emph{run lock} is immutable, so a run is executed and later displayed exactly as it was started even if the flow is edited meanwhile. For each step the lock contains a \emph{signature}: a hash over the operator's identity, version and code hash, the parameter values, the shape and the other settings that influence results. Two executions of a step with equal signatures run the same code with the same parameters.
+
+\section{The Ledger}\label{sec:ledger}
+
+\subsection{Records and States}
+
+The ledger holds one record per run, step and key, with a unique index on this triple. A record stores the key and the parent key; the location, size and content fingerprint of the input; the state, the number of attempts, the worker that holds the item and the end of its lease; the cache key; the location and content hash of the output; the fields; and timestamps of creation, start and end together with the measured duration of the operator.
+
+Figure~\ref{fig:states} shows the states. An item is created \emph{pending}, or directly in a final state: \emph{skipped} when the step's condition is false (its input is passed on unchanged), \emph{reused} when the cache holds its result, and \emph{upstream-failed} when an item it depends on has failed for good. A pending item becomes \emph{running} when a driver claims it, and then \emph{done}, \emph{failed} after the last permitted attempt, or pending again after a failed attempt, a lost lease or a pause.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.86\textwidth]{fig2.png}
+\caption{States of a ledger record. Solid arrows are transitions of the protocol; the three states on the right are assigned when the record is created.}\label{fig:states}
+\end{figure}
+
+\subsection{Protocol}
+
+Three parties cooperate. The \emph{server} owns the ledger. A \emph{driver}, one per run, moves work between the ledger and the cluster. \emph{Workers} execute operators. The driver uses five operations.
+
+\begin{itemize}
+\item \textbf{Add source items.} The listing of a source step is written as finished items, and each of them is propagated at once.
+\item \textbf{Claim.} The driver asks for up to $b$ pending items of a step. The server selects them, largest first, and sets them to running with the driver's identity and a lease, by an update that is conditional on the state still being pending. It returns the records that the update actually changed.
+\item \textbf{Report.} When a task returns, the driver reports a result for each item. The server applies each result by an update that is conditional on the record being running and held by this driver. A report for a record that is no longer held, because its lease expired and it was handed out again, is counted as stale and ignored.
+\item \textbf{Heartbeat.} The driver renews the leases of its running items. On the same occasion the server returns expired items of the run to pending, creates the items of aggregate steps whose input is complete, and tells the driver whether the run has been paused or cancelled.
+\item \textbf{Release.} On pause or cancellation, the items in flight go back to pending without using up an attempt.
+\end{itemize}
+
+\paragraph{Propagation.} A successful report has two consequences that are carried out immediately. If the item has a cache key, its result is written to the cache. Then the items of the following steps are created: one item with the same key for a map, one per child for a split, and, for a merge, the parent's item as soon as the last of its children has arrived. Creation evaluates the next step's condition and consults the cache, so a new record is born pending, skipped or reused. Since each report creates the downstream records at once, items \emph{stream} through the flow: the first pages are being scored while later files are still being split.
+
+\subsection{Correctness without Transactions}
+
+The document database that holds the ledger is used without multi-document transactions (R6). Consistency rests on idempotent writes and four invariants.
+
+\begin{itemize}
+\item \textbf{I1 Uniqueness.} There is at most one record per run, step and key. Creating a record that exists has no effect.
+\item \textbf{I2 Single owner.} A running record is held by one driver. Only a report from the holder is applied.
+\item \textbf{I3 Monotone completion.} A record in a final state is changed only by an explicit request to retry.
+\item \textbf{I4 Causality.} A record of a step exists only if the items it depends on are finished, or have failed for good, in which case it is created as upstream-failed.
+\end{itemize}
+
+I1 is enforced by the unique index; I2 and I3 by the conditions of the updates; I4 by the fact that records are created only by propagation. Counters that track the arrival of children at a merge are kept as sets of member keys, so a repeated arrival does not count twice.
+
+Execution is at-least-once: a worker may die after it has written its output and before the report, and the item is then executed again. Results are nevertheless \emph{effectively once}, for three reasons. Outputs are written atomically to a location derived from run, step and key, so a second execution replaces the first with equal content for a deterministic operator. A stale report is rejected by I2. And propagation creates each downstream record at most once by I1, so nothing downstream is duplicated. Operators with effects outside the run, the sinks, are required to be idempotent themselves.
+
+\paragraph{A gap we do not hide.} A report is applied in several writes: the record becomes done, the cache entry is written, the downstream records are created. If the server stops between the first and the last of these, a finished item has no successors. Because creation is idempotent, the repair is simple: propagating every finished record of the run again is harmless and restores I4 in the forward direction. The present implementation reports a run that makes no progress for some time to its owner; running the repair automatically is future work.
+
+\section{What One Ledger Gives}\label{sec:derived}
+
+\subsection{Execution Control}
+
+A run is finished when no record is pending or running and no step can produce further items. Everything else that an orchestrator offers follows from the states.
+
+\emph{Pause and resume} are a release of the items in flight and, later, a new driver that claims pending items; there is no checkpoint to take or restore. \emph{Retry} sets failed records back to pending and removes the upstream-failed records below them, which propagation then creates afresh. \emph{Re-running from a step} starts a new run in which the cache is disabled for the chosen steps; everything before them is reused. A \emph{sample run} limits the number of source items, and the rest of the flow follows. \emph{Conditions} route items around a step by creating them as skipped. \emph{Lookups} let the condition of one step read the result of another, for instance a threshold computed by an aggregate; the looked-up value becomes part of the item's fingerprint, so a changed threshold decides the affected items again.
+
+\subsection{Cache}
+
+The cache key of an item is a hash of the step's signature, the item's key and the fingerprint of its input. The fingerprint of an item is the content hash of the output it was created from. When a record is created and the cache holds its key, the record is born reused, with the recorded output, fields and, for a split, children, and is propagated as if it had just been computed.
+
+Three properties follow from keeping the cache in the ledger's terms. First, reuse is \emph{visible}: a reused item is a record of the new run, with its state, and counts in the run's summary; a run in which everything was reused still shows every item. Second, reuse has \emph{early cutoff}: if a recomputed item produces the same content as before, its successors find their old cache keys and are reused. Third, invalidation is \emph{precise and automatic}: a new operator version or parameter value changes the signature of that step only, so its items are computed again while the steps before it are reused, and the steps after it are reused wherever the recomputed outputs did not change.
+
+For aggregates, the platform divides a large group into slices whose boundaries are derived from the members' keys, so that the insertion of a member changes only neighbouring slices; slices are records with cache keys of their own, and an incremental run recomputes the changed slices and the final combination.
+
+\subsection{Lineage}
+
+\emph{Item-level lineage} needs no additional records. A map keeps the key, a split extends it, a merge shortens it, and every record stores its parent key. The ancestors of an output at any earlier step are therefore found by truncating or extending its key, and the descendants of a source item are the records whose keys begin with its key. The run page of the platform shows this trace for any item, with the state and output of every stage.
+
+\emph{Dataset-level lineage} is derived from runs. A dataset is a table, a collection, a folder or a published result that users have registered or that a flow reads or writes. A run that reads a dataset in a source step and writes another in a sink links the two, and the union of these links over all runs is the lineage graph that the catalog displays, with the flows as the edges' labels. The same records feed the catalog's other views: the quality checks attached to a step or a dataset store their results per run; a change in the schema of a written dataset is detected at the end of the run and reported to its owners; and the impact view lists the flows and datasets downstream of a given dataset.
+
+Because both levels come from the ledger, they cannot contradict execution: a lineage link exists if and only if a recorded run moved data along it.
+
+\section{Architecture}\label{sec:arch}
+
+Figure~\ref{fig:arch} shows the components. The division of labour can be put in one sentence: the server decides \emph{what} is to be done, the driver \emph{who} does it, the cluster \emph{where}, and the workers do it.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig1.png}
+\caption{Architecture of IDCP. All state that must survive a failure is in the ledger and in storage; drivers and workers can be lost and replaced.}\label{fig:arch}
+\end{figure}
+
+\paragraph{Server.} The server exposes the interface for users and drivers, keeps flows, operators, runs, the ledger, the cache index and the catalog in a document database, and runs the scheduler that starts runs on a timetable or when a dataset has been written; when several server instances run, a lease decides which of them schedules. It executes no user code.
+
+\paragraph{Driver.} A driver is a small process, one per run. In a loop it asks the cluster how much capacity each step has, claims that many batches, submits each batch as a task or to an actor that holds a loaded operator, collects finished tasks, reports their results and sends the heartbeat. It holds no state that the ledger does not have: if a driver is lost, its leases expire and a new driver continues the run.
+
+\paragraph{Workers.} Operators run on a Ray cluster \cite{moritz18ray}. A generic host loads the operator class, reads each item's input in the declared form, calls the operator, writes the output atomically and returns the output's location, content hash and fields. Steps that need a model keep it loaded in actors; the driver releases a step's actors when the step can produce nothing more.
+
+\paragraph{Storage and connectors.} Data are held in storage backends labelled by purpose: \emph{cold} for raw inputs, \emph{warm} for the working outputs of runs, \emph{hot} for published results. Connectors give source and sink operators a uniform interface to relational and document databases, lakehouse tables, vector stores and file systems. Large inputs are passed by reference, and record operators stream rows, so the size of a file is not limited by the memory of a worker.
+
+\paragraph{Failure domains.} The loss of a worker costs the batches it was executing, which return to pending. The loss of a driver costs nothing but time. A restart of the server interrupts claims and reports, which the drivers repeat. Durable state is confined to the database and the storage backends.
+
+\section{Discussion}\label{sec:discussion}
+
+\paragraph{What the design costs.} Every transition of every item is a write to the database. The overhead per item is a few such writes and, for the driver, a share of a claim and a report. For items that represent seconds of work or more this is negligible; for items of milliseconds it would dominate. The platform therefore keeps items coarse where the work per record is small, with a file of rows as one item and row-wise streaming inside the operator, and it hands items to workers in batches. Choosing the size of items and batches is an optimization problem in its own right, with the per-item overhead on one side and the work lost at a failure and recomputed after a change on the other; we treat it as future work.
+
+\paragraph{Relation to other designs.} Table~\ref{tab:compare} places the design among related ones. Workflow orchestrators keep durable state per task and are indifferent to what a task processes. Dataflow engines track partitions and their lineage within a job, primarily to recover from failures \cite{zaharia12rdd}, and do not expose item-level state or reuse across jobs to the user. Scientific workflow engines are the closest relatives: they resume and reuse at the level of files, with rules keyed by inputs \cite{koster12snakemake,ditommaso17nextflow}. The item ledger differs from them in three respects. Items are created dynamically, by splits whose fan-out is known only at run time. Aggregates and merges are first-class, with groups that are sealed when their input is complete. And the ledger is a service that the catalog, the quality checks and the user interface query, not a directory of files or a log private to the engine.
+
+\begin{table}[t]
+\caption{Qualitative comparison of designs. ``Item'' means the unit a user reasons about (document, page, record block).}\label{tab:compare}
+\centering
+\begin{tabular}{p{2.7cm}p{2.3cm}p{2.5cm}p{3.0cm}}
+\toprule
+Design & Resume at & Reuse across runs & Lineage \\
+\midrule
+Workflow orchestrator & task & by convention (output exists) & datasets, by emitted events \\
+Dataflow engine & partition, within a job & none by default & partitions, within a job \\
+File-based workflow engine & file & file, keyed by inputs & files \\
+Item ledger & item & item, keyed by signature and content & items and datasets, from the same records \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Operators that are not deterministic.} A model call may return a different answer each time. The ledger treats such steps conservatively: their items are not reused unless the designer opts in. When reuse is enabled, the recorded output stands for the item, which makes later steps reproducible at the price of fixing one sample of the model's behaviour. The ledger records which choice was made, so the status of every result is known.
+
+\paragraph{Why not transactions.} Wrapping a report and its propagation in a transaction would close the gap described in Section~\ref{sec:ledger}. We chose idempotent writes instead, for two reasons: the fan-out of a split can be large, which makes long transactions over many records, and the design must run on minimal installations of the database. The price is the repair pass discussed above.
+
+\section{Evaluation Plan}\label{sec:eval}
+
+The design makes claims that can be measured. Table~\ref{tab:eval} lists the experiments; the result column is empty in this draft.
+
+\begin{table}[t]
+\caption{Planned experiments (to be filled with measurements; ``--'' marks a value not yet measured).}\label{tab:eval}
+\centering
+\begin{tabular}{p{3.1cm}p{6.5cm}r}
+\toprule
+Experiment & Measure & Result \\
+\midrule
+E1 Ledger overhead & time per item spent outside the operator, against item size and batch size & -- \\
+E2 Recovery & duplicated and missing outputs, and time to continue, after stopping a worker, a driver and the server during a run & -- \\
+E3 Reuse & fraction of items recomputed after a change of input, of a parameter of a middle step, and of an operator version & -- \\
+E4 Scale & throughput of claims and reports, and run time, for $10^4$ to $10^7$ items per run & -- \\
+E5 Baselines & run time and recomputation of the same flows on a task-level orchestrator with file caching and on a dataflow engine & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The workloads are the three of Section~\ref{sec:req}: Parquet text with a filter, a score and a deduplication over all files; PDF conversion with two levels of split and merge; and a scoring step that calls a language model served on the cluster. For E2, the expected result is zero duplicated and zero missing outputs in all three cases, with the server case depending on the repair pass. For E3, the expectation is that a change of a parameter recomputes exactly the items of that step and the items below it whose inputs changed. E5 requires care to be fair: the baselines are to be configured by their documented practices for resumption and caching, and the comparison reports what each recomputes and re-reads, not only elapsed time.
+
+\section{Related Work}\label{sec:related}
+
+\paragraph{Curation systems for language-model data.} Data-Juicer \cite{chen24datajuicer} and NeMo Curator \cite{nemocurator} provide large libraries of operators and scale them out on distributed engines; DataFlow \cite{liang25dataflow} adds model-driven construction of pipelines. Their focus is the operators and their composition. IDCP adopts the operator-library idea and contributes the bookkeeping underneath: what is recorded about every unit of work.
+
+\paragraph{Dynamic data collections and metadata.} TableVault \cite{zhao25tablevault} manages tables that are repeatedly extended and revised by model-driven workflows and records how each part was produced; the same authors argue for metadata management as a core service of such workflows \cite{zhao25metadata}. We share the view that execution records and metadata should not be separate; our unit is the item of a flow where theirs is the cell or column of a table.
+
+\paragraph{Orchestrators and lineage standards.} Workflow orchestrators \cite{airflow,dagster} schedule tasks and keep their history; OpenLineage \cite{openlineage} defines events by which jobs report the datasets they read and write, and W3C PROV \cite{provo} is the general model for such statements. An item ledger can emit these events from its records; the reverse, recovering item-level state from dataset-level events, is not possible.
+
+\paragraph{Dataflow engines.} MapReduce \cite{dean04mapreduce} re-executes failed tasks, and resilient distributed datasets \cite{zaharia12rdd} recover lost partitions from their lineage. Ray \cite{moritz18ray} provides tasks and actors with lineage-based reconstruction of objects. IDCP uses Ray for placement and execution and keeps its own durable record of progress above it.
+
+\paragraph{Reuse of computations.} Nectar \cite{gunda10nectar} caches the results of sub-computations in a data centre; Incoop \cite{bhatotia11incoop} makes MapReduce incremental with stable input splits and memoized tasks; file-based workflow engines reuse outputs keyed by inputs \cite{koster12snakemake,ditommaso17nextflow}; build systems give the general theory of rebuilding with recorded traces \cite{mokhov18build}. The item cache belongs to this family. Its particular trait is that it lives in the same records as execution and lineage.
+
+\paragraph{Provenance capture.} Fine-grained provenance has been captured in dataflow systems by propagating identifiers \cite{interlandi15titian} and in data-preparation pipelines by templates per operator class \cite{chapman20}. In an item ledger the identifiers are the keys that scheduling needs anyway.
+
+\section{Limitations and Future Work}\label{sec:limits}
+
+The ledger is a single logical store, and its write rate bounds the rate at which items can finish; very small items must be grouped. The repair of interrupted propagation is not yet automatic. Lineage is black-box: an output of an aggregate depends on all members of its group, and the rows inside a file item are not tracked individually. The combination function of a parallel aggregate runs as one task, which limits deduplication over very large inputs.
+
+Beyond closing these gaps, we see three directions. The first is a principled choice of item and batch size from quantities that the ledger already records. The second is lineage for data that changes outside the platform: tables that a scan of a data source finds, but no flow wrote, have no recorded lineage, and it could be inferred \cite{brzeski25,dutkiewicz26} with the recorded lineage as training signal. The third is to use the ledger for accountability: with every item of a published dataset traceable to its sources and to the versions of the operators that touched it, a dataset can carry its own evidence.
+
+\section{Conclusion}\label{sec:conclusion}
+
+Execution state, result cache and lineage are usually kept by three mechanisms at three granularities. For pipelines that curate data item by item, one record per run, step and item is enough for all three, and keeping only that record removes the possibility that they disagree. The design needs no transactions, only idempotent writes and four invariants, and it leaves drivers and workers without state of their own. IDCP implements it. What remains is to measure its costs and to push the model further, toward tuned granularity and toward lineage that extends beyond the platform's own runs.
+
+\begin{thebibliography}{99}
+
+\bibitem{airflow} Apache Software Foundation: Apache Airflow. \url{https://airflow.apache.org} (accessed 2026)
+
+\bibitem{bhatotia11incoop} Bhatotia, P., Wieder, A., Rodrigues, R., Acar, U.A., Pasquin, R.: Incoop: MapReduce for incremental computations. In: ACM Symposium on Cloud Computing (SoCC) (2011)
+
+\bibitem{brzeski25} Brzeski, M., Roman, A.: Inferring missing data lineage links from schema metadata using transformer-based models. In: Workshop on Applied AI for Database Systems and Applications (AIDB) at VLDB (2025)
+
+\bibitem{chapman20} Chapman, A., Missier, P., Simonelli, G., Torlone, R.: Capturing and querying fine-grained provenance of preprocessing pipelines in data science. Proceedings of the VLDB Endowment \textbf{14}(4), 507--520 (2020)
+
+\bibitem{chen24datajuicer} Chen, D., Huang, Y., Ma, Z., Chen, H., Pan, X., Ge, C., Gao, D., Xie, Y., Liu, Z., Gao, J., Li, Y., Ding, B., Zhou, J.: Data-Juicer: A one-stop data processing system for large language models. In: Companion of the International Conference on Management of Data (SIGMOD) (2024)
+
+\bibitem{dagster} Dagster Labs: Dagster: an orchestrator for data assets. \url{https://dagster.io} (accessed 2026)
+
+\bibitem{dean04mapreduce} Dean, J., Ghemawat, S.: MapReduce: Simplified data processing on large clusters. In: Symposium on Operating Systems Design and Implementation (OSDI), pp. 137--150 (2004)
+
+\bibitem{ditommaso17nextflow} Di Tommaso, P., Chatzou, M., Floden, E.W., Barja, P.P., Palumbo, E., Notredame, C.: Nextflow enables reproducible computational workflows. Nature Biotechnology \textbf{35}(4), 316--319 (2017)
+
+\bibitem{dutkiewicz26} Dutkiewicz, J., Misiorek, P., Wrembel, R.: Relational database data lineage ontology. arXiv preprint arXiv:2605.16068 (2026)
+
+\bibitem{gunda10nectar} Gunda, P.K., Ravindranath, L., Thekkath, C.A., Yu, Y., Zhuang, L.: Nectar: Automatic management of data and computation in datacenters. In: Symposium on Operating Systems Design and Implementation (OSDI) (2010)
+
+\bibitem{interlandi15titian} Interlandi, M., Shah, K., Tetali, S.D., Gulzar, M.A., Yoo, S., Kim, M., Millstein, T., Condie, T.: Titian: Data provenance support in Spark. Proceedings of the VLDB Endowment \textbf{9}(3), 216--227 (2015)
+
+\bibitem{koster12snakemake} K\"oster, J., Rahmann, S.: Snakemake -- a scalable bioinformatics workflow engine. Bioinformatics \textbf{28}(19), 2520--2522 (2012)
+
+\bibitem{provo} Lebo, T., Sahoo, S., McGuinness, D. (eds.): PROV-O: The PROV Ontology. W3C Recommendation (2013). \url{https://www.w3.org/TR/prov-o/}
+
+\bibitem{liang25dataflow} Liang, H., Ma, X., Liu, Z., et al.: DataFlow: An LLM-driven framework for unified data preparation and workflow automation in the era of data-centric AI. arXiv preprint arXiv:2512.16676 (2025)
+
+\bibitem{mokhov18build} Mokhov, A., Mitchell, N., Peyton Jones, S.: Build systems \`a la carte. Proceedings of the ACM on Programming Languages \textbf{2}(ICFP), 79:1--79:29 (2018)
+
+\bibitem{moritz18ray} Moritz, P., Nishihara, R., Wang, S., Tumanov, A., Liaw, R., Liang, E., Elibol, M., Yang, Z., Paul, W., Jordan, M.I., Stoica, I.: Ray: A distributed framework for emerging AI applications. In: Symposium on Operating Systems Design and Implementation (OSDI), pp. 561--577 (2018)
+
+\bibitem{nemocurator} NVIDIA: NeMo Curator: scalable data pre-processing and curation toolkit for LLMs. \url{https://github.com/NVIDIA/NeMo-Curator} (accessed 2026)
+
+\bibitem{openlineage} OpenLineage: an open framework for data lineage collection and analysis. \url{https://openlineage.io} (accessed 2026)
+
+\bibitem{zaharia12rdd} Zaharia, M., Chowdhury, M., Das, T., Dave, A., Ma, J., McCauley, M., Franklin, M.J., Shenker, S., Stoica, I.: Resilient distributed datasets: A fault-tolerant abstraction for in-memory cluster computing. In: USENIX Symposium on Networked Systems Design and Implementation (NSDI) (2012)
+
+\bibitem{zhao25metadata} Zhao, J., Krishnan, S.: Metadata management for AI-augmented data workflows. arXiv preprint arXiv:2508.06814 (2025)
+
+\bibitem{zhao25tablevault} Zhao, J., Krishnan, S.: TableVault: Managing dynamic data collections for LLM-augmented workflows. In: Workshop on Novel Optimizations for Visionary AI Systems (NOVAS) at SIGMOD (2025)
+
+\end{thebibliography}
+
+\end{document}

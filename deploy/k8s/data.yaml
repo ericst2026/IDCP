@@ -1,0 +1,197 @@
+# The data services: MongoDB, MinIO cold, MinIO warm, the search node. Each keeps its data in its own volume
+# (the cluster's default storage class; add storageClassName under volumeClaimTemplates to choose another).
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongo
+spec:
+  clusterIP: None
+  selector: { app: mongo }
+  ports: [{ name: mongo, port: 27017 }]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mongo
+spec:
+  serviceName: mongo
+  replicas: 1
+  selector:
+    matchLabels: { app: mongo }
+  template:
+    metadata:
+      labels: { app: mongo }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: mongo
+          image: mongo:7
+          imagePullPolicy: IfNotPresent
+          ports: [{ containerPort: 27017 }]
+          volumeMounts: [{ name: data, mountPath: /data/db }]
+          readinessProbe:
+            exec: { command: ["mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"] }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            requests: { cpu: 500m, memory: 1Gi }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 20Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: minio-cold
+spec:
+  selector: { app: minio-cold }
+  ports:
+    - { name: s3, port: 9000 }
+    - { name: console, port: 9001 }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: minio-cold
+spec:
+  serviceName: minio-cold
+  replicas: 1
+  selector:
+    matchLabels: { app: minio-cold }
+  template:
+    metadata:
+      labels: { app: minio-cold }
+    spec:
+      enableServiceLinks: false
+      securityContext: { fsGroup: 1001 }
+      containers:
+        - name: minio
+          image: bitnamilegacy/minio:2025.4.22
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: MINIO_ROOT_USER, value: idfp-cold }
+            - { name: MINIO_ROOT_PASSWORD, value: idfp-cold-secret }
+            - { name: MINIO_DEFAULT_BUCKETS, value: cold }
+            - { name: MINIO_CONSOLE_PORT_NUMBER, value: "9001" }
+          ports: [{ containerPort: 9000 }, { containerPort: 9001 }]
+          volumeMounts: [{ name: data, mountPath: /bitnami/minio/data }]
+          readinessProbe:
+            httpGet: { path: /minio/health/ready, port: 9000 }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 250m, memory: 512Mi }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 50Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: minio-warm
+spec:
+  selector: { app: minio-warm }
+  ports:
+    - { name: s3, port: 9000 }
+    - { name: console, port: 9001 }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: minio-warm
+spec:
+  serviceName: minio-warm
+  replicas: 1
+  selector:
+    matchLabels: { app: minio-warm }
+  template:
+    metadata:
+      labels: { app: minio-warm }
+    spec:
+      enableServiceLinks: false
+      securityContext: { fsGroup: 1001 }
+      containers:
+        - name: minio
+          image: bitnamilegacy/minio:2025.4.22
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: MINIO_ROOT_USER, value: idfp-warm }
+            - { name: MINIO_ROOT_PASSWORD, value: idfp-warm-secret }
+            - { name: MINIO_DEFAULT_BUCKETS, value: warm }
+            - { name: MINIO_CONSOLE_PORT_NUMBER, value: "9001" }
+          ports: [{ containerPort: 9000 }, { containerPort: 9001 }]
+          volumeMounts: [{ name: data, mountPath: /bitnami/minio/data }]
+          readinessProbe:
+            httpGet: { path: /minio/health/ready, port: 9000 }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 250m, memory: 512Mi }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 50Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: search
+spec:
+  selector: { app: search }
+  ports: [{ name: http, port: 9200 }]
+---
+# The search node (Elasticsearch + ICU). It can be rebuilt from MongoDB at any time, so it needs no backup.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: search
+spec:
+  serviceName: search
+  replicas: 1
+  selector:
+    matchLabels: { app: search }
+  template:
+    metadata:
+      labels: { app: search }
+    spec:
+      enableServiceLinks: false
+      securityContext: { fsGroup: 1000 }
+      initContainers:
+        # Elasticsearch needs vm.max_map_count >= 262144 on the node. If your cluster forbids privileged containers,
+        # delete this initContainer and set it on every node instead (install/kubernetes.md, step 1).
+        - name: sysctl
+          image: idcp-search:dev
+          imagePullPolicy: IfNotPresent
+          command: ["sysctl", "-w", "vm.max_map_count=262144"]
+          securityContext: { privileged: true, runAsUser: 0 }
+      containers:
+        - name: search
+          image: idcp-search:dev
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: discovery.type, value: single-node }
+            - { name: xpack.security.enabled, value: "false" }
+            - { name: xpack.ml.enabled, value: "false" }
+            # Java memory: 1g to try IDCP, 2g to 4g in production (keep the memory limit below at about twice this)
+            - { name: ES_JAVA_OPTS, value: "-Xms1g -Xmx1g" }
+          ports: [{ containerPort: 9200 }]
+          volumeMounts: [{ name: data, mountPath: /usr/share/elasticsearch/data }]
+          readinessProbe:
+            httpGet: { path: "/_cluster/health?wait_for_status=yellow&timeout=5s", port: 9200 }
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 10
+          resources:
+            requests: { cpu: 500m, memory: 2Gi }
+            limits: { memory: 2Gi }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 20Gi } }

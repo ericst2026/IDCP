@@ -1,6 +1,7 @@
 {
   "loading": "Chargement…",
   "noMatch": "Aucune correspondance.",
+  "pickDay": "Choisir un jour",
   "pageNotFound": "Page introuvable.",
   "brand": {
     "subtitle": "Integrated Data Curation Platform",

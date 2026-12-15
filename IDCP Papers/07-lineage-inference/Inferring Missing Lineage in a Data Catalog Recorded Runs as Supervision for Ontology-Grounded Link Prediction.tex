@@ -1,0 +1,345 @@
+% Inferring Missing Lineage in a Data Catalog  --  draft, LNCS format (single column)
+% Compile: pdflatex paper.tex (twice). Needs llncs.cls (TeX Live, MiKTeX, Overleaf "Springer LNCS" template).
+\documentclass[runningheads]{llncs}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+
+\begin{document}
+
+\title{Inferring Missing Lineage in a Data Catalog: Recorded Runs as Supervision for Ontology-Grounded Link Prediction}
+\titlerunning{Inferring Missing Lineage in a Data Catalog}
+\author{Author Name}
+\authorrunning{Author Name}
+\institute{Affiliation}
+
+\maketitle
+
+\begin{abstract}
+Lineage that is recorded is exact and incomplete: a platform knows the links that its own runs created and nothing about tables filled by other systems, by views, or by code that opens its own connection. Recent work infers such missing links by link prediction, over schema metadata or over a knowledge graph built from an ontology of relational lineage. Both need lineage to learn from, which has so far been simulated or taken from proprietary collections. We observe that a data curation platform holds this supervision as a by-product. In IDCP, the platform we study, the catalog combines two things: scans of data sources, which give the structure of every table without reading a row, and lineage recorded from the runs of published flows, which is certain for a part of those tables. We define a catalog lineage graph that aligns with the relational lineage ontology of Dutkiewicz et al.\ and with PROV, state which parts of that ontology a catalog without row access cannot populate and what it adds, and turn recorded lineage into training labels. The labels are refined from co-occurrence in a flow to reachability between steps. A hide-and-predict protocol removes the lineage of some flows and asks for it back, which reproduces the situation of a table filled by an unknown process. We show that, since unlabelled pairs contain the very links the method is meant to find, measured precision is a lower bound, and we identify a leak: features that exist only where lineage was recorded let a model learn recording instead of derivation. The evaluation is designed; its result tables are left as marked placeholders.
+\keywords{Data lineage \and Data catalog \and Knowledge graphs \and Ontologies \and Inductive link prediction \and Positive-unlabelled learning}
+\end{abstract}
+
+\section{Introduction}\label{sec:intro}
+
+A catalog shows a table of customer profiles with twenty columns, an owner and a note that it is refreshed nightly. It shows no lineage. Nothing that the organization's data platform runs writes this table; a job in another system does, or a view, or a script that connects to the database by itself. To the catalog the table has no origin, and a question such as ``which tables hold data derived from the customer master?'' receives an answer that is correct for the recorded part of the estate and silent on the rest.
+
+There are two ways to obtain lineage. It can be \emph{captured}, by instrumenting the systems that move data \cite{openlineage,chapman20,namaki20vamsa}. Captured lineage is exact, and it ends where instrumentation ends. Or it can be \emph{inferred} after the fact from what is visible of the data. Brzeski and Roman infer directional links between columns from schema metadata alone, with a bi-encoder that filters candidates and a cross-encoder that decides \cite{brzeski25}. Dutkiewicz et al.\ convert a relational database into a knowledge graph according to an ontology and predict lineage links with a path-based neural network in an inductive setting \cite{dutkiewicz26edbt}; their relational database data lineage (RDDL) ontology adds data types, integrity constraints, a hierarchy of database objects and execution processes, and improves prediction over the earlier model \cite{dutkiewicz26}.
+
+Inference needs examples of true lineage. In the cited work they come from transformation scenarios executed in a sample database, with lineage tracked during execution, or from large commercial collections. A team that wants to apply these methods to its own estate has neither.
+
+This paper starts from the observation that a data platform which both \emph{scans} data sources and \emph{records} the lineage of its own runs is in a special position. For the tables that its flows read and write, lineage is known with certainty. For all tables, including those no flow touches, structure is known from the scan. The first can supervise a model that is applied to the second. The setting is IDCP (Integrated Data Curation Platform). We describe what its catalog holds, define a knowledge graph over it, and work out how recorded lineage becomes training data and what can go wrong when it does. Link prediction itself is not part of the platform; the method is the contribution of this paper.
+
+\paragraph{Contributions.}
+\begin{itemize}
+\item A \emph{catalog lineage graph} built from scans and recorded runs, aligned with the RDDL ontology and PROV, with an account of what a catalog without row access cannot represent and what it adds: the platform's own activities, non-relational stores and time (Section~\ref{sec:graph}).
+\item Labels without labelling: positive examples from recorded lineage, refined from flows to steps (Proposition~\ref{prop:labels}), and a hide-and-predict protocol with inductive splits by flow and by source (Section~\ref{sec:labels}).
+\item Two cautions for evaluation: measured precision is a lower bound because unlabelled pairs contain true links (Proposition~\ref{prop:pu}), and features that are present only where lineage was recorded leak the label (Section~\ref{sec:leak}).
+\item A two-stage prediction design that combines the structural evidence of the graph with the textual evidence of names and comments, with the false-positive rate that a realistic base rate demands (Proposition~\ref{prop:base}).
+\item An evaluation design with three tasks (Section~\ref{sec:eval}).
+\end{itemize}
+
+\paragraph{Status.} Scans, the catalog and recorded dataset-level lineage exist in IDCP and are described as they are. The platform does not record lineage between columns and does not infer lineage. No measurements are reported; the result tables are empty on purpose.
+
+\section{What the Catalog Holds}\label{sec:catalog}
+
+\subsection{Scans}
+
+A scan connects to a registered data source and reads its \emph{structure}: tables, views and collections; for each, the columns with their database type, whether they may be empty, whether they belong to the primary key, the column they reference if they are a foreign key, and the comment stored in the database; estimated numbers of rows and bytes; and indexes. For stores without a declared schema and for folders of files, column names and types are taken from a small sample. A scan never keeps rows, and it does not read the definitions of views or stored procedures. Scans run when a source is registered, on a schedule and on request, within limits on the number of tables and on time.
+
+What a scan finds is kept as a \emph{found table}, with a hash of its structure, the time it was first seen and the time of the last scan. Only the current structure is kept; there is no history of earlier structures.
+
+\subsection{Recorded Lineage}
+
+A flow is a directed acyclic graph of steps. When a run of a \emph{published} version of a flow finishes, the catalog records every dataset that the run read or wrote, with the flow, the step, the role (read or write), the flow version and the number of runs. From these records it derives a lineage graph of datasets and flows: a dataset points to the flows that read it, a flow to the datasets it writes.
+
+The records are made only for steps that the catalog recognizes: the standard operators that read a named table, write a table, list or publish files, upload to a file store, and read or produce an exported dataset. The documentation names two gaps. An operator written by a user that opens a connection through the interface offered to operators leaves no record of the tables it touches; the flow definition states only which data source the step uses. And a standard read that is given a free query, and no table name, is not recorded either. Beyond these lies everything that happens outside the platform.
+
+After a successful published run, the platform also profiles a sample of the rows of the tables the run touched and stores, per field, the type of the values and the shares of rows in which the field is empty and present. This \emph{run-side} schema exists only for tables that runs read or write.
+
+\subsection{Three Kinds of Missing Lineage}
+
+\begin{itemize}
+\item \textbf{M1, outside.} A table is filled from other tables by a process that the platform does not run. Both tables are in the scan; no link is recorded.
+\item \textbf{M2, inside but unseen.} A step of a flow reads or writes a table through user code or a free query. The flow and the data source are known; the table is not.
+\item \textbf{M3, between columns.} Which column of a written table derives from which column of a read table is not recorded for any flow.
+\end{itemize}
+
+\section{The Catalog Lineage Graph}\label{sec:graph}
+
+We represent the catalog as a knowledge graph \cite{hogan21kg}: a set of typed nodes and of triples with a relation from a fixed vocabulary. Figure~\ref{fig:graph} shows the classes and relations.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig1.png}
+\caption{Classes and relations of the catalog lineage graph. Structure comes from scans, activities from recorded runs, and evidence relations between columns are computed. A recorded derivation between tables is shown solid, a derivation to be predicted dashed.}\label{fig:graph}
+\end{figure}
+
+\paragraph{From a scan.} A \emph{Source} holds \emph{Tables}; a table has \emph{Columns}; a column has a \emph{DataType}, may be nullable, and may take part in a \emph{Key}; a foreign key references a table. The kind of a table (table, view, collection, folder of files) is a subclass. Comments and names are kept as literals for the textual stage of prediction. Estimated row counts enter as coarse classes of size.
+
+\paragraph{From runs.} A \emph{Flow} has \emph{Steps}; a step \emph{reads} or \emph{writes} a table. In the terms of PROV \cite{provo}, tables are entities, steps and their runs are activities, reading is use and writing is generation. A table is \emph{derivedFrom} another, a specialization of the PROV relation of the same meaning, when a run established it (Section~\ref{sec:labels}).
+
+\paragraph{Computed.} Between columns of different tables we add \emph{evidence} relations: \emph{sameName} after normalization, and \emph{sameType} for compatible types. They are symmetric and cheap, and they give a path-based model something to walk on between two tables that share no flow and no key.
+
+\subsection{Alignment with the RDDL Ontology}
+
+The RDDL ontology \cite{dutkiewicz26} models a relational database for the purpose of lineage discovery. Its central classes are Table, Column, Row and the value of a cell; it adds a hierarchy of database objects with views, queries and stored code, classes for data types and for constraints with primary and foreign keys, and classes for the execution of queries, procedures and functions. Lineage is expressed by four properties derived from the PROV derivation relation, between tables, columns, rows and values. Table~\ref{tab:align} compares this with what a catalog can populate.
+
+\begin{table}[t]
+\caption{The RDDL ontology and the catalog lineage graph.}\label{tab:align}
+\centering
+\begin{tabular}{p{3.4cm}p{3.1cm}p{4.2cm}}
+\toprule
+RDDL element & In the catalog graph & Remark \\
+\midrule
+Table, Column & yes & from scans \\
+View and other kinds of object & as a kind of table & the definition of a view is not read \\
+DataType, nullability & yes & declared type; run-side value types only where runs exist \\
+PrimaryKey, ForeignKey, referenced table & yes & from scans \\
+Row, cell value & no & scans keep no rows \\
+Query, stored code and their executions & no & not read by scans \\
+Derivation between tables & yes, for recorded flows & the relation to predict elsewhere \\
+Derivation between columns & not recorded & task M3 \\
+Derivation between rows and values & no & outside the catalog \\
+(not in RDDL) Flow, Step & added & activities of the platform \\
+(not in RDDL) Source; collections, folders & added & several stores, not all relational \\
+(not in RDDL) first seen, last written & added & time, as far as observed \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two differences shape everything that follows. First, the experiments reported for the RDDL ontology predict derivation between \emph{rows}, in a graph that contains rows and cell values \cite{dutkiewicz26}. A catalog that does not read rows has neither. It must predict derivation between tables and between columns from structure alone, which is the setting of Brzeski and Roman \cite{brzeski25}, though with a graph instead of text as the primary representation. Whether the gains that a richer ontology brings at the level of rows carry over to a graph without rows is an open question that the evaluation is designed to answer. Second, where the RDDL ontology represents executions of queries inside the database, the catalog graph represents the executions it knows: the steps of flows. They are the source of labels.
+
+\section{Labels Without Labelling}\label{sec:labels}
+
+\subsection{From Flows to Steps}
+
+The lineage graph of the platform connects datasets with flows. Read naively, it says that every table a flow writes is derived from every table the flow reads. For a flow with several independent branches this is wrong.
+
+\begin{definition}[Recorded derivation]\label{def:labels}
+Let $L_{\mathrm{flow}}$ be the set of pairs $(A,B)$ of tables such that some published version of a flow reads $A$ and writes $B$. Let $L_{\mathrm{step}}$ be the set of pairs $(A,B)$ such that in some published version a step that reads $A$ is an ancestor, through inputs and lookups, of a step that writes $B$.
+\end{definition}
+
+Both sets are computed from stored data: the records of uses name the step, and the flow version stores the graph of steps.
+
+\begin{proposition}[Refinement]\label{prop:labels}
+(a) $L_{\mathrm{step}}\subseteq L_{\mathrm{flow}}$. (b) If steps exchange data only through their declared inputs and lookups, every pair $(A,B)$ for which a recorded run moved data from $A$ into $B$ is in $L_{\mathrm{step}}$. (c) For a flow with $k$ independent branches, each reading one table and writing one, $L_{\mathrm{flow}}$ contains $k^2$ pairs and $L_{\mathrm{step}}$ contains $k$.
+\end{proposition}
+
+\begin{proof}
+(a) An ancestor and its descendant are steps of the same flow version. (b) Data that reaches the writing step passed along edges of the step graph from the reading step, which is then an ancestor. (c) Every read is paired with every write in $L_{\mathrm{flow}}$ and only with the write of its own branch in $L_{\mathrm{step}}$. \qed
+\end{proof}
+
+The condition in (b) is part of the contract that the platform sets for operators, which are required to keep no hidden state. $L_{\mathrm{step}}$ remains an upper bound on derivation in a strict sense, since a branch that is only used to look up a filter value contributes no data to the result; it is, however, the tightest statement available without looking into operators, and we use it as the set of positive examples at the level of tables.
+
+\subsection{Hide and Predict}
+
+Labelled pairs are useful only if predicting them resembles predicting the missing ones. We obtain the resemblance by construction. Choose a set $H$ of flows and remove from the graph everything that is known through them: their Flow and Step nodes, their read and write relations and the derivations they establish. The tables they touch remain, with their scanned structure. To the model, these tables now look exactly like the tables of kind M1: present in a source, described by columns, types and keys, and without an origin. The task is to return the removed derivations.
+
+For M2 the protocol hides less: the flow stays, with the data source it declares, and only the relation from the step to the table is removed. The candidates for the answer are then the tables of one source, not of all sources, which makes M2 the easier task by orders of magnitude.
+
+\subsection{Inductive Splits}
+
+A model that is to be used on tables without lineage must not have seen them in training. We follow the inductive setting of the cited work, in which training and test graphs share relation types and no nodes \cite{teru20grail,dutkiewicz26}, and distinguish three splits of increasing difficulty. In a split \emph{by flow}, the hidden flows are a random sample; tables they share with visible flows remain connected to activities, which helps the model. In a split \emph{by source}, all tables of some sources, with all flows that touch them, form the test graph; this corresponds to applying the model to a newly registered database. In a split \emph{by time}, the test graph consists of tables first seen after a date. The second split is the one that matters for the claim of the paper.
+
+\subsection{Unlabelled Is Not Negative}
+
+Every pair of tables that is not in $L_{\mathrm{step}}$ is unlabelled. Among the unlabelled pairs are the links of kinds M1 and M2 that exist in reality: they are the reason for the exercise. Treating unlabelled pairs as negatives, as link prediction usually does, has a known consequence in learning from positive and unlabelled data \cite{elkan08pu,bekker20pu}, which we state for the present case.
+
+\begin{proposition}[Precision is a lower bound]\label{prop:pu}
+Let a model predict a set of pairs, of which $t$ are labelled positives, $u$ are true links that are unlabelled and $f$ are not links. The measured precision $t/(t+u+f)$ is at most the true precision $(t+u)/(t+u+f)$, with equality only if $u=0$.
+\end{proposition}
+
+\begin{proof}
+The denominators agree and $t\le t+u$. \qed
+\end{proof}
+
+The better a model is at the actual task, the larger $u$ becomes and the more its measured precision understates it. A sample of high-scoring unlabelled pairs therefore has to be judged by people who know the estate; this is the only part of the evaluation that needs manual work, and it is also the first useful output of the method.
+
+Recall is affected in the opposite direction. Measured recall refers to labelled positives, which were all produced by standard operators: copies, selections, renamings, joins and totals of a regular kind. The missing links come from user code and foreign systems and may be less regular. Measured recall is then optimistic. A partial remedy is a stratum of hard positives that the platform does record: pairs in $L_{\mathrm{step}}$ whose path between the reading and the writing step passes through a step of user code. Their endpoints are recorded, their transformation is opaque.
+
+\subsection{A Leak}\label{sec:leak}
+
+A subtler problem concerns features. Run-side schemas, the time of the last write and the count of runs exist only for tables that flows touched. In the hide-and-predict protocol these attributes survive the hiding unless they are removed, and they survive on exactly the tables that have hidden lineage. A model can then separate positives from negatives by asking whether a table has a run-side profile. It would learn to recognize \emph{recording}, score perfectly, and be useless on tables of kind M1, none of which has such a profile.
+
+The rule that follows is simple and easy to violate: every attribute that the platform derives from runs must be hidden together with the runs. Only what a scan provides may describe a table whose lineage is hidden. The evaluation includes the comparison with and without the rule as a test of the protocol itself.
+
+\section{Predicting Links}\label{sec:predict}
+
+\subsection{The Base Rate}
+
+The number of candidate pairs grows with the square of the number of tables, and at the level of columns with the square of the number of columns. True links are rare. Brzeski and Roman report that in their data one candidate pair in 90,000 is a valid link \cite{brzeski25}.
+
+\begin{proposition}[Required false-positive rate]\label{prop:base}
+Let a share $\pi$ of the candidate pairs be links, and let a classifier accept a link with probability $r$ and a non-link with probability $\varphi$. Its precision is
+\[
+\frac{\pi r}{\pi r+(1-\pi)\varphi},
+\]
+and a precision of at least $p$ requires $\varphi\le\dfrac{\pi r(1-p)}{(1-\pi)\,p}$.
+\end{proposition}
+
+\begin{proof}
+The first expression is the share of true links among accepted pairs; the second solves the inequality for $\varphi$. \qed
+\end{proof}
+
+With $\pi=1/90{,}000$, $r=0.9$ and $p=0.5$, the bound is $\varphi\le 10^{-5}$: one false acceptance in a hundred thousand non-links for every second suggestion to be right. Results that are measured against a sample of a few thousand negatives, a common and practical choice, describe a far more favourable ratio and cannot be read as precision at the scale of a catalog. We therefore report ranking measures per target table together with precision at the true ratio of candidates.
+
+\subsection{Two Stages}
+
+The design follows from the base rate. A first stage reduces the candidates with tests that need no model or a cheap one: tables that share no column name after normalization and no compatible column type are dropped, as are pairs whose sizes contradict a derivation by selection or copying; within the remainder, an embedding of names and comments ranks sources for each target, as in the first stage of \cite{brzeski25}. For M2 the declared data source of the step restricts the candidates in addition.
+
+A second stage scores the surviving pairs on the graph. For a pair of tables, a sample of paths that connect them is described by the sequence of its relation types, not by the identity of the nodes on it, and a network compares the encoded paths with an embedding of the target relation; this is the path-based approach of Zhang and Liu \cite{zhang24path} that the RDDL experiments use, and it is inductive because relation types are shared between graphs while nodes are not. Typical paths between a derived table and its origin run through columns with the same name and a compatible type; through a foreign key from the derived table to a table that its origin references as well; and, where some lineage is recorded, through flows that read one of the two tables and write a neighbour of the other. Models that encode the enclosing subgraph \cite{teru20grail} or pass messages between relations \cite{wang21pathcon} are alternatives at this stage, and a cross-encoder over the textual description of the two tables \cite{brzeski25} is the reference to beat.
+
+\subsection{Direction and Consistency}
+
+A derivation has a direction, and the cheap evidence has none: two tables have the same column names whichever was made from the other. Direction must come from asymmetric signals. A derived table often lacks the keys and constraints of an operational one, has wider or more generic column types, and, if it is a total, far fewer rows. A table that recorded flows already write is more likely a target than a table that many flows read. And a table first seen long after another is unlikely to be its origin, a signal that is available only for tables that appeared after scanning began, since only the time of first observation is known. None of these is a rule; they are relations and attributes in the graph from which a model may learn, and the evaluation reports the accuracy of direction separately.
+
+The levels of lineage constrain each other. A derivation between columns implies a derivation between their tables, as in the hierarchy of the RDDL ontology. A predicted link between two tables that no pair of their columns supports is doubtful, and a predicted set of links that closes a cycle with recorded derivations deserves a second look. These constraints are applied after scoring, to reorder and to flag, not to overrule.
+
+\subsection{Columns}
+
+For M3 the platform records nothing, and labels must be constructed. For flows that consist of standard record operators, the flow definition names the fields that are selected, renamed, cast and written, so that for many columns of a written table the originating column of a read table can be traced statically through the steps. Such labels are derived, not recorded: they are as good as the description of each operator, and they exist only where no user code lies on the path. We treat them as a second, noisier source of supervision and report results on them separately.
+
+\subsection{What the Catalog Cannot See}
+
+Three kinds of evidence that the literature uses are absent by design. There are no values: the overlap of the values of two columns, a strong signal of derivation by copying, cannot be computed from a scan. There are no definitions of views or procedures, which would settle many links without any learning. And there is no history of structures: that two tables changed in the same week is evidence of a dependency that a catalog with only the current structure cannot offer. The method is to be judged with these absences in mind. It answers the question of how much lineage can be recovered by a system that is allowed to read structure and nothing else.
+
+\subsection{Use of a Prediction}
+
+An inferred link is a hypothesis with a score. It is never equal in standing to a recorded one, and any graph that shows both must keep them apart, since impact analysis and audits rest on the difference between what was observed and what was guessed. Its natural use is as a ranked list of questions to the owner of a table: ``is this table made from that one?''. Each answer is a new label.
+
+\section{Evaluation Design}\label{sec:eval}
+
+\paragraph{Data.} Two collections. The first is constructed: databases in which flows carry out transformation scenarios of the kinds used in \cite{dutkiewicz26}, that is, selections, joins and unions, each as a plain copy, a linear and a non-linear transformation of values, every scenario once with standard operators and once with a step of user code between a standard read and a standard write. Recorded lineage is then complete by construction, and held-out scenarios give exact ground truth, including for M2. The second is the catalog of a deployment, where ground truth is the recorded lineage and a manually judged sample of predictions.
+
+\paragraph{Tasks.} T1: derivation between tables with the lineage of a share of flows hidden (M1). T2: the table used by a step whose access is hidden, given its data source (M2). T3: derivation between columns on statically derived labels (M3).
+
+\paragraph{Models.} B0, overlap of column names. B1, keys and types without learning. B2, bi-encoder and cross-encoder over names and comments. G1, path-based scoring on the graph from scans only. G2, the same with flows and steps of visible lineage. Ablations remove data types, keys, comments and evidence relations in turn, to measure what each part of the ontology contributes without rows.
+
+Table~\ref{tab:eval} lists the experiments, and Table~\ref{tab:results} the layout of the main result.
+
+\begin{table}[t]
+\caption{Planned experiments (``--'' marks a value not yet measured).}\label{tab:eval}
+\centering
+\begin{tabular}{p{3.2cm}p{6.5cm}r}
+\toprule
+Experiment & Measure & Result \\
+\midrule
+E1 Tables & precision, recall, area under the precision-recall curve and Hits@10 for T1, by split (flow, source, time) & -- \\
+E2 Steps & Hits@1 and Hits@10 for T2 & -- \\
+E3 Columns & the measures of E1 for T3 & -- \\
+E4 Label refinement & E1 with $L_{\mathrm{flow}}$ against $L_{\mathrm{step}}$ as positives; number of pairs in each & -- \\
+E5 Leak & E1 with and without run-side attributes on hidden tables & -- \\
+E6 Unlabelled pairs & share of true links among the 200 highest-scoring unlabelled pairs, judged manually & -- \\
+E7 Hard positives & recall on links through user code against links through standard operators & -- \\
+E8 Ontology parts & E1 with data types, keys, comments or evidence relations removed & -- \\
+E9 Direction & share of predicted links with the right direction & -- \\
+E10 Cost & time for candidate generation and scoring against the number of tables & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{Layout of the main result of E1 for the split by source. All values are to be measured.}\label{tab:results}
+\centering
+\begin{tabular}{lcccc}
+\toprule
+Model & Precision & Recall & AUC-PR & Hits@10 \\
+\midrule
+B0 name overlap & -- & -- & -- & -- \\
+B1 keys and types & -- & -- & -- & -- \\
+B2 text encoders & -- & -- & -- & -- \\
+G1 graph, scans only & -- & -- & -- & -- \\
+G2 graph with visible flows & -- & -- & -- & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Expectations.} We expect G2 to exceed G1 in the split by flow and to lose most of this advantage in the split by source, where no activity is visible near the test tables; the leak of Section~\ref{sec:leak} to produce near-perfect scores that vanish when the rule is applied; and textual and structural evidence to be complementary. Whether a graph without rows supports useful precision at the true base rate is the open question; a negative answer would be a result as well. These are expectations, not findings.
+
+\paragraph{Threats to validity.} Constructed scenarios are more regular than real jobs. Recorded lineage over-represents what standard operators do. Manual judgement of unlabelled pairs depends on who judges. And an estate in which names follow strict conventions makes the task easier than one that grew.
+
+\section{Related Work}\label{sec:related}
+
+\paragraph{Capturing lineage.} Lineage of views \cite{cui00}, provenance semirings \cite{green07} and lineage of attributes \cite{dosso20attribute} define derivation for queries; for pipelines, provenance is captured by templates per operator \cite{chapman20}, by tracing through user-defined functions \cite{yamada23} or by static analysis of scripts \cite{namaki20vamsa}. OpenLineage \cite{openlineage} standardizes the events by which systems report it. All of these presuppose access to the process that transforms the data.
+
+\paragraph{Inferring lineage.} The two lines of work closest to ours are discussed throughout: inference from schema metadata with transformer models \cite{brzeski25}, which borrows from schema matching \cite{rahm01matching} and stresses direction and class imbalance, and discovery by link prediction over an ontology-grounded knowledge graph \cite{dutkiewicz26edbt,dutkiewicz26}. Zhao proposes a common, parameterized description of the logical lineage of data science operations across libraries and discusses how such patterns may be inferred when only materialized lineage graphs are available \cite{zhao25constraints}. Lineage among published training datasets has also been reconstructed after the fact, by tracing their instances back to a small number of original sources \cite{huang26rlvr}. Our contribution to this line is the source of supervision and the protocol around it, not a new model.
+
+\paragraph{Link prediction in knowledge graphs.} Embedding methods such as TransE \cite{bordes13transe} learn a vector for every entity and cannot score entities unseen in training; surveys compare them \cite{rossi21kge,hamilton17replearn}. Inductive methods reason over the subgraph around a pair \cite{teru20grail}, over the relational context and paths \cite{wang21pathcon,zhang24path}, or over hyper-relational facts \cite{yu26thor}. Catalogs are a natural application: every newly registered source is a graph of unseen entities with familiar relations.
+
+\paragraph{Ontologies of provenance.} PROV-O \cite{provo} is the common upper model; the RDDL ontology specializes its derivation relation for relational objects \cite{dutkiewicz26}. In research data management, a relational system for experiment workflows has been modelled with an ontology, converted into a knowledge graph and validated with shape constraints \cite{garcia26semantics}. Our graph is a small application profile across both: entities from RDDL, activities from the platform.
+
+\paragraph{Platforms.} Curation platforms \cite{chen24datajuicer,liang25dataflow} and systems that manage changing collections in model-driven workflows \cite{zhao25tablevault,zhao25metadata} record what their own operators do. The more of an estate such a platform touches, the more supervision it holds for the rest.
+
+\section{Limitations}\label{sec:limits}
+
+The method reads structure only. Where the origin of a table shows in its values and not in its columns, it has nothing to go on. Labels come from one platform's operators and carry their regularities. The protocol simulates missing lineage by hiding recorded lineage, and the two may differ in ways that the hard stratum only partly covers. Derivation between tables is taken as reachability between steps, an upper bound. Column labels are derived from operator descriptions and inherit their errors. Exported datasets and folders of files have little structure for a graph to use, and the method is, in effect, a method for tables. Finally, an inferred link that a person confirms is still not an observation of a process; what ran, when and with which code remains unknown.
+
+\section{Conclusion}\label{sec:conclusion}
+
+Recorded lineage and inferred lineage are usually treated as alternatives. In a catalog that scans sources and records its own runs they are complementary in a precise way: the recorded part is a set of certain examples, the scanned part describes every table in the same vocabulary, and a model trained on the one can be asked about the other. Making this work is mostly a matter of care: labels taken at the level of steps and not of flows, runs hidden together with everything derived from them, unlabelled pairs not mistaken for negatives, and precision reported at the base rate at which it will be needed. The ontology of relational lineage supplies the vocabulary. Whether structure alone carries enough signal is what the designed experiments are to decide.
+
+\begin{thebibliography}{99}
+
+\bibitem{bekker20pu} Bekker, J., Davis, J.: Learning from positive and unlabeled data: a survey. Machine Learning \textbf{109}(4), 719--760 (2020)
+
+\bibitem{bordes13transe} Bordes, A., Usunier, N., Garcia-Dur\'an, A., Weston, J., Yakhnenko, O.: Translating embeddings for modeling multi-relational data. In: Advances in Neural Information Processing Systems (NIPS) (2013)
+
+\bibitem{brzeski25} Brzeski, M., Roman, A.: Inferring missing data lineage links from schema metadata using transformer-based models. In: Workshop on Applied AI for Database Systems and Applications (AIDB) at VLDB (2025)
+
+\bibitem{chapman20} Chapman, A., Missier, P., Simonelli, G., Torlone, R.: Capturing and querying fine-grained provenance of preprocessing pipelines in data science. Proceedings of the VLDB Endowment \textbf{14}(4), 507--520 (2020)
+
+\bibitem{chen24datajuicer} Chen, D., Huang, Y., Ma, Z., Chen, H., Pan, X., Ge, C., Gao, D., Xie, Y., Liu, Z., Gao, J., Li, Y., Ding, B., Zhou, J.: Data-Juicer: A one-stop data processing system for large language models. In: Companion of the International Conference on Management of Data (SIGMOD) (2024)
+
+\bibitem{cui00} Cui, Y., Widom, J., Wiener, J.L.: Tracing the lineage of view data in a warehousing environment. ACM Transactions on Database Systems \textbf{25}(2), 179--227 (2000)
+
+\bibitem{dosso20attribute} Dosso, D., Davidson, S.B., Silvello, G.: Data provenance for attributes: attribute lineage. In: USENIX Workshop on the Theory and Practice of Provenance (TaPP) (2020)
+
+\bibitem{dutkiewicz26edbt} Dutkiewicz, J., Misiorek, P., Wrembel, R.: Data lineage discovery in databases based on knowledge graph link prediction. In: Workshops of the EDBT/ICDT Joint Conference (2026)
+
+\bibitem{dutkiewicz26} Dutkiewicz, J., Misiorek, P., Wrembel, R.: Relational database data lineage ontology. arXiv preprint arXiv:2605.16068 (2026)
+
+\bibitem{elkan08pu} Elkan, C., Noto, K.: Learning classifiers from only positive and unlabeled data. In: ACM SIGKDD International Conference on Knowledge Discovery and Data Mining (KDD), pp. 213--220 (2008)
+
+\bibitem{garcia26semantics} Garc\'ia V\'azquez, S., Dudarev, V., Ludwig, A., Stricker, M., Acosta, M.: Integrating semantics into research data management: modelling and validating materials science experiment workflows. arXiv preprint arXiv:2608.20879 (2026)
+
+\bibitem{green07} Green, T.J., Karvounarakis, G., Tannen, V.: Provenance semirings. In: ACM SIGMOD-SIGACT-SIGART Symposium on Principles of Database Systems (PODS), pp. 31--40 (2007)
+
+\bibitem{hamilton17replearn} Hamilton, W.L., Ying, R., Leskovec, J.: Representation learning on graphs: methods and applications. IEEE Data Engineering Bulletin \textbf{40}(3), 52--74 (2017)
+
+\bibitem{hogan21kg} Hogan, A., Blomqvist, E., Cochez, M., et al.: Knowledge graphs. ACM Computing Surveys \textbf{54}(4), 71:1--71:37 (2021)
+
+\bibitem{huang26rlvr} Huang, H.Y., Liu, W., Tang, C., Lee, S., Yang, K., Chen, Y., Yang, S., Wu, Y.: RLVR datasets and where to find them: tracing data lineage for better training data. arXiv preprint arXiv:2605.26971 (2026)
+
+\bibitem{provo} Lebo, T., Sahoo, S., McGuinness, D. (eds.): PROV-O: The PROV Ontology. W3C Recommendation (2013). \url{https://www.w3.org/TR/prov-o/}
+
+\bibitem{liang25dataflow} Liang, H., Ma, X., Liu, Z., et al.: DataFlow: An LLM-driven framework for unified data preparation and workflow automation in the era of data-centric AI. arXiv preprint arXiv:2512.16676 (2025)
+
+\bibitem{namaki20vamsa} Namaki, M.H., Floratou, A., Psallidas, F., Krishnan, S., Agrawal, A., Wu, Y., Zhu, Y., Weimer, M.: Vamsa: Automated provenance tracking in data science scripts. In: ACM SIGKDD International Conference on Knowledge Discovery and Data Mining (KDD), pp. 1542--1551 (2020)
+
+\bibitem{openlineage} OpenLineage: an open framework for data lineage collection and analysis. \url{https://openlineage.io} (accessed 2026)
+
+\bibitem{rahm01matching} Rahm, E., Bernstein, P.A.: A survey of approaches to automatic schema matching. The VLDB Journal \textbf{10}(4), 334--350 (2001)
+
+\bibitem{rossi21kge} Rossi, A., Barbosa, D., Firmani, D., Matinata, A., Merialdo, P.: Knowledge graph embedding for link prediction: a comparative analysis. ACM Transactions on Knowledge Discovery from Data \textbf{15}(2), 14:1--14:49 (2021)
+
+\bibitem{teru20grail} Teru, K.K., Denis, E.G., Hamilton, W.L.: Inductive relation prediction by subgraph reasoning. In: International Conference on Machine Learning (ICML) (2020)
+
+\bibitem{wang21pathcon} Wang, H., Ren, H., Leskovec, J.: Relational message passing for knowledge graph completion. In: ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD) (2021)
+
+\bibitem{yamada23} Yamada, M., Kitagawa, H., Amagasa, T., Matono, A.: Augmented lineage: traceability of data analysis including complex UDF processing. The VLDB Journal \textbf{32}(5), 963--983 (2023)
+
+\bibitem{yu26thor} Yu, W., Lu, Y., Yang, D.: THOR: Inductive link prediction over hyper-relational knowledge graphs. arXiv preprint arXiv:2602.05424 (2026)
+
+\bibitem{zhang24path} Zhang, C., Liu, X.: Inductive link prediction in knowledge graphs using path-based neural networks. In: International Joint Conference on Neural Networks (IJCNN) (2024)
+
+\bibitem{zhao25constraints} Zhao, J.: Learning lineage constraints for data science operations. arXiv preprint arXiv:2506.18252 (2025)
+
+\bibitem{zhao25metadata} Zhao, J., Krishnan, S.: Metadata management for AI-augmented data workflows. arXiv preprint arXiv:2508.06814 (2025)
+
+\bibitem{zhao25tablevault} Zhao, J., Krishnan, S.: TableVault: Managing dynamic data collections for LLM-augmented workflows. In: Workshop on Novel Optimizations for Visionary AI Systems (NOVAS) at SIGMOD (2025)
+
+\end{thebibliography}
+
+\end{document}

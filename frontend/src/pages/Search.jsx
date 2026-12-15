@@ -23,6 +23,7 @@ const OTHER = ['flow', 'operator', 'check_rule', 'doc'];
 // the filters of the Datasets tab, in this order (labels: data:searchPage.facets.*)
 const FACETS = ['kind', 'source', 'tag', 'owner', 'quality'];
 const PAGE = 20;
+const PER_TYPE = 5; // the Other tab's "All" view: the best few of each type, then "Show all N"
 // a dataset's health (data:quality.state.*): its checks' latest results; late: no new data in time
 const HEALTH_BADGE = { pass: 'up', warn: 'warn', fail: 'failed', late: 'warn' };
 const OTHER_LINK = { flow: '/flows', operator: '/operators', check_rule: '/check-rules', doc: '/docs' };
@@ -44,6 +45,7 @@ export default function Search() {
   const [params, setParams] = useSearchParams();
   const q = params.get('q') || '';
   const tab = TABS.includes(params.get('tab')) ? params.get('tab') : 'datasets';
+  const show = OTHER.includes(params.get('show')) ? params.get('show') : ''; // the Other tab: one type, or all ('')
   const filters = Object.fromEntries(FACETS.map((k) => [k, params.get(k) || '']).filter(([, v]) => v));
   const filterKey = FACETS.map((k) => filters[k] || '').join('|');
   const [text, setText] = useState(q);
@@ -70,14 +72,26 @@ export default function Search() {
     return () => clearTimeout(timer);
   }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const query = (from) => ({ q, from, ...(tab === 'datasets' ? { type: 'dataset', size: PAGE, ...filters } : { type: OTHER.join(','), size: 100 }) });
+  const query = (from) => ({ q, from, ...(tab === 'datasets' ? { type: 'dataset', size: PAGE, ...filters } : { type: show, size: PAGE }) });
+  // the Other tab's "All" view: the best few of each type (one request each), with the counts of every type
+  const everyType = async () => {
+    const parts = await Promise.all(OTHER.map((type) => api('/search/meta', { query: { q, from: 0, type, size: PER_TYPE } })));
+    return { ...parts[0], hits: parts.flatMap((r) => r.hits), total: OTHER.reduce((a, k) => a + (parts[0].types?.[k] || 0), 0) };
+  };
   useEffect(() => {
-    if (tab === 'contents') return;
+    if (tab === 'contents') {
+      // the Contents tab searches by itself; only the numbers on the other two tabs follow the words
+      const mine = ++seq.current;
+      api('/search/meta', { query: { q, from: 0, type: 'dataset', size: 1 } })
+        .then((r) => { if (mine === seq.current) setRes((p) => ({ ...p, types: r.types, engine: r.engine, note: r.note })); })
+        .catch(() => {});
+      return;
+    }
     const mine = ++seq.current;
     setLoading(true);
     setError('');
-    api('/search/meta', { query: query(0) })
-      .then((r) => { if (mine === seq.current) { setRes({ ...r, tab }); setMore([]); } })
+    (tab === 'other' && !show ? everyType() : api('/search/meta', { query: query(0) }))
+      .then((r) => { if (mine === seq.current) { setRes({ ...r, tab, show }); setMore([]); } })
       .catch((e) => { if (mine === seq.current) setError(e.message); })
       .finally(() => { if (mine === seq.current) setLoading(false); });
     // the second group: found tables (the filters that apply to them: kind, data source)
@@ -87,7 +101,7 @@ export default function Search() {
         .then((r) => { if (mine === seq.current) setFound({ total: r.total, hits: r.hits }); })
         .catch(() => { if (mine === seq.current) setFound({ total: 0, hits: [] }); });
     }
-  }, [q, tab, filterKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [q, tab, show, filterKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const tableQuery = (from) => ({ q, from, type: 'table', size: PAGE, ...filters });
 
   const showMore = async () => {
@@ -100,7 +114,7 @@ export default function Search() {
   };
 
   const counts = res?.types || {}; // per type: the same on every tab (the tab's type and the filters are left out)
-  const cur = res?.tab === tab ? res : null; // the results of this tab (not those of the tab just left)
+  const cur = res?.tab === tab && (tab !== 'other' || res.show === show) ? res : null; // the results of this tab (not those of the tab just left)
   const otherCount = OTHER.reduce((a, k) => a + (counts[k] || 0), 0);
   const tabCount = { datasets: (counts.dataset || 0) + (counts.table || 0), other: otherCount };
   const hits = [...(cur?.hits || []), ...more.flat()];
@@ -116,7 +130,7 @@ export default function Search() {
       </div>
       <div className="tabs">
         {TABS.map((k) => (
-          <button key={k} className={tab === k ? 'on' : ''} onClick={() => change({ tab: k === 'datasets' ? '' : k })}>
+          <button key={k} className={tab === k ? 'on' : ''} onClick={() => change({ tab: k === 'datasets' ? '' : k, show: '' })}>
             {t(`searchPage.tabs.${k}`)}{res && k !== 'contents' && <span className="tab-count">{tabCount[k]}</span>}
           </button>
         ))}
@@ -148,20 +162,36 @@ export default function Search() {
 
       {openTable && <FoundTableModal id={openTable} onClose={() => setOpenTable(null)} />}
 
-      {tab === 'other' && cur && (
+      {tab === 'other' && res && (
         <div className="search-results">
-          {!cur.total && <Empty q={q} />}
-          {OTHER.map((type) => {
+          <div className="row" style={{ flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+            <button className={`small ${show ? '' : 'primary'}`} onClick={() => change({ show: '' })}>{t('searchPage.allTypes')}<span className="tab-count">{otherCount}</span></button>
+            {OTHER.map((type) => (
+              <button key={type} className={`small ${show === type ? 'primary' : ''}`} disabled={!counts[type] && show !== type} onClick={() => change({ show: type })}>
+                {t(`searchPage.types.${type}`)}<span className="tab-count">{counts[type] || 0}</span>
+              </button>
+            ))}
+          </div>
+          {!cur && <p className="small muted">{t('common:loading')}</p>}
+          {cur && !cur.total && <Empty q={q} />}
+          {cur && !show && OTHER.map((type) => {
             const list = hits.filter((h) => h.type === type);
             if (!list.length) return null;
             return (
               <section key={type} className="search-group">
                 <h3>{t(`searchPage.types.${type}`)} <span className="small muted">{counts[type] || 0}</span></h3>
                 {list.map((h) => <OtherHit key={`${h.type}:${h.id}`} h={h} />)}
-                {(counts[type] || 0) > list.length && <p className="small muted">{t('searchPage.moreOther', { count: counts[type] - list.length })} <Link to={OTHER_LINK[type]}>{t('searchPage.openList')}</Link></p>}
+                {(counts[type] || 0) > list.length && <button className="small" style={{ alignSelf: 'flex-start' }} onClick={() => change({ show: type })}>{t('searchPage.showAllType', { count: counts[type] })}</button>}
               </section>
             );
           })}
+          {cur && show && (
+            <section className="search-group">
+              {hits.map((h) => <OtherHit key={`${h.type}:${h.id}`} h={h} />)}
+              {hits.length < cur.total && <button onClick={showMore}>{t('searchPage.showMore', { count: cur.total - hits.length })}</button>}
+              <p className="small muted"><Link to={OTHER_LINK[show]}>{t('searchPage.openList')}</Link></p>
+            </section>
+          )}
         </div>
       )}
     </div>

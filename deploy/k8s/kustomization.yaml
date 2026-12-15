@@ -1,0 +1,33 @@
+# IDCP on Kubernetes:   kubectl apply -k deploy/k8s      (step by step: install/kubernetes.md)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: idcp
+resources:
+  - namespace.yaml
+  - config.yaml
+  - data.yaml
+  - ray.yaml
+  - api.yaml
+  - web.yaml
+
+# The images. As they are, the cluster's nodes must already hold them (loaded from the offline bundle).
+# With a registry of your own, set newName (and newTag), for example newName: registry.example.internal/idcp/idcp-api
+images:
+  - name: idcp-api
+    newName: idcp-api
+    newTag: dev
+  - name: idcp-ray
+    newName: idcp-ray
+    newTag: dev
+  - name: idcp-search
+    newName: idcp-search
+    newTag: dev
+  - name: idcp-web
+    newName: idcp-web
+    newTag: dev
+  - name: mongo
+    newName: mongo
+    newTag: "7"
+  - name: bitnamilegacy/minio
+    newName: bitnamilegacy/minio
+    newTag: 2025.4.22

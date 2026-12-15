@@ -19,12 +19,14 @@ import os
 import posixpath
 from typing import Any
 
+from ..records import orc_module
+
 from .base import Connector, ConnectorError, bool_setting, field, require, timed, to_jsonable
 
 CAT = "Files & object storage"
 AUTH = "Authentication"
 ADV = "Options"
-STRUCTURED = {".parquet": "parquet", ".pq": "parquet", ".csv": "csv", ".tsv": "tsv", ".jsonl": "jsonl", ".ndjson": "jsonl",
+STRUCTURED = {".parquet": "parquet", ".pq": "parquet", ".orc": "orc", ".csv": "csv", ".tsv": "tsv", ".jsonl": "jsonl", ".ndjson": "jsonl",
               ".json": "json", ".xlsx": "xlsx"}
 
 
@@ -239,6 +241,12 @@ class FileConnector(Connector):
                 with self.open(f["path"]) as fh:
                     groups = pq.ParquetFile(fh).metadata.num_row_groups
                 out += [{"file": f["path"], "fmt": fmt, "rg": i, "c": cols, "fp": f["fingerprint"]} for i in range(groups)]
+            elif fmt == "orc":  # one partition per stripe, like Parquet's row groups
+                require("pyarrow")
+                orc = orc_module()
+                with self.open(f["path"]) as fh:
+                    stripes = orc.ORCFile(fh).nstripes
+                out += [{"file": f["path"], "fmt": fmt, "rg": i, "c": cols, "fp": f["fingerprint"]} for i in range(max(stripes, 1))]
             else:
                 out.append({"file": f["path"], "fmt": fmt, "c": cols, "fp": f["fingerprint"]})
         return out
@@ -251,6 +259,12 @@ class FileConnector(Connector):
             pq = require("pyarrow.parquet", "pyarrow")
             with self.open(path) as fh:
                 rows = pq.ParquetFile(fh).read_row_group(int(part.get("rg") or 0), columns=cols).to_pylist()
+        elif fmt == "orc":
+            require("pyarrow")
+            orc = orc_module()
+            with self.open(path) as fh:
+                f = orc.ORCFile(fh)
+                rows = f.read_stripe(int(part.get("rg") or 0), columns=cols).to_pylist() if f.nstripes else []
         elif fmt == "xlsx":
             openpyxl = require("openpyxl")
             wb = openpyxl.load_workbook(io.BytesIO(self.read_bytes(path)), read_only=True, data_only=True)
@@ -271,7 +285,7 @@ class FileConnector(Connector):
                         rows = data.get("data") or data.get("rows") or [data]
                     else:
                         rows = data if isinstance(data, list) else [data]
-        if cols and fmt != "parquet":
+        if cols and fmt not in ("parquet", "orc"):
             rows = [{c: r.get(c) for c in cols} for r in rows]
         rows = [r if isinstance(r, dict) else {"value": r} for r in rows]
         return to_jsonable(rows[: int(limit)] if limit else rows)

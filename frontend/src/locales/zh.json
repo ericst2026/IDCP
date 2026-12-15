@@ -702,6 +702,7 @@
  "gets the imported one as its next version": "将导入的流程作为其下一个版本",
  "has finished.": "完成后开始。",
  "ignore the cache for every step": "所有步骤均忽略缓存",
+ "compute every item again (do not reuse results of earlier runs)": "重新计算每一项（不复用以前运行的结果）",
  "include passwords and keys": "包含密码和密钥",
  "is kept as it is": "保持不变",
  "is left as it is": "保持原样",

@@ -1,0 +1,423 @@
+% How Big Should an Item Be?  --  draft, LNCS format (single column)
+% Compile: pdflatex paper.tex (twice). Needs llncs.cls (TeX Live, MiKTeX, Overleaf "Springer LNCS" template).
+\documentclass[runningheads]{llncs}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+
+\begin{document}
+
+\title{How Big Should an Item Be? A Checkpoint-Interval Law for Work Granularity in Item-Ledger Data Pipelines}
+\titlerunning{How Big Should an Item Be?}
+\author{Author Name}
+\authorrunning{Author Name}
+\institute{Affiliation}
+
+\maketitle
+
+\begin{abstract}
+Pipelines that curate training data for large language models divide their work into items: a file, a page, a block of rows. The size of an item is usually set by habit. We argue that it should be set by a law. In a pipeline that records every item in a ledger, the item plays two roles that classical checkpoint theory does not separate. A group of items handed to one worker is the unit of commitment: a failure loses the whole group. A single item is the unit of memoization: a change in its input recomputes all of it in the next run. We model both roles and derive two square-root laws. The best work per task is $\tau^\star=\sqrt{2c_d/\lambda_{\mathrm{eff}}}$, where $c_d$ is the dispatch overhead and $\lambda_{\mathrm{eff}}$ adds to the failure rate a term $(p-1)/W$ that comes from load imbalance at the end of a run. The best work per item is $s^\star=\sqrt{c_h/\kappa}$, where $c_h$ is the cost of a cache hit and $\kappa$ is the rate at which changes strike the input. We prove that the two choices separate, give a tuning rule that reads its parameters from the ledger, and describe the item-ledger platform IDCP in which both granularities exist as settings. This draft states the model and the experimental design; measurements are left as marked placeholders.
+\keywords{Data pipelines \and Checkpointing \and Incremental computation \and Task granularity \and Data curation}
+\end{abstract}
+
+\section{Introduction}\label{sec:intro}
+
+Preparing data for large language models is pipeline work. Documents are converted to text, split into pages and passages, filtered, scored by models, deduplicated and written out \cite{chen24datajuicer,nemocurator,liang25dataflow}. A run may touch hundreds of files of several gigabytes each, and the same pipeline is run again whenever the sources, the code or a threshold change. Systems that support this work divide it into \emph{items}, the smallest pieces that are scheduled, retried and cached on their own.
+
+How large should an item be? In practice the answer is a default: one input file per item, pieces of 256~MB, eight items per task. These defaults hide a three-way trade-off. Small items waste time on overhead, because every item is dispatched, opened, committed and recorded. Large items lose more work when a worker fails, leave workers idle at the end of a run, and reuse less of an earlier run when only part of the input changed.
+
+One part of this trade-off is classical. In high-performance computing, a long job saves a checkpoint every $\tau$ seconds, and the best $\tau$ balances the cost $c$ of a checkpoint against the work lost at a failure. Young's first-order answer is $\tau^\star=\sqrt{2cM}$ for a mean time between failures $M$ \cite{young74}, later refined by Daly \cite{daly06}. An item-based pipeline resembles a checkpointed job: finished items are never lost, so the item boundary is a checkpoint.
+
+The resemblance is incomplete in three ways, and they are the subject of this paper.
+
+\begin{itemize}
+\item \textbf{Two units, not one.} A pipeline hands a \emph{batch} of items to a worker as one task and commits the batch when the task returns. The unit of commitment is the task; the unit of naming and caching is the item. They can be chosen separately.
+\item \textbf{Imbalance acts like failure.} With $p$ workers, the last tasks of a run leave some workers idle. We show that this loss has the same form as the loss from failures and can be folded into an effective failure rate. For runs of moderate length it is the larger term.
+\item \textbf{Items are reused across runs.} A checkpoint serves one execution. An item also serves the next run: if its input is unchanged, its result is reused. A change anywhere in an item recomputes the whole item, so the change rate of the input pushes item size down, with no counterpart in checkpoint theory.
+\end{itemize}
+
+\paragraph{Contributions.} (1) A cost model of an item-ledger pipeline with two decision variables, the work per item $s$ and the number of items per task $b$ (Section~\ref{sec:model}). (2) A \emph{task law}: the best work per task is $\sqrt{2c_d/\lambda_{\mathrm{eff}}}$ with $\lambda_{\mathrm{eff}}=\lambda+(p-1)/W$, together with the exact optimum for exponential failures (Section~\ref{sec:task}). (3) An \emph{item law}: under a Poisson model of change, the best work per item for incremental re-runs is $\sqrt{c_h/\kappa}$, and the best achievable cost of an incremental run is about $2\sqrt{\kappa c_h}$ of a full run (Section~\ref{sec:item}). (4) A \emph{decoupling theorem}: the two optimizations separate, so batch size and item size can be tuned independently (Section~\ref{sec:decoupling}). (5) A procedure that estimates every parameter from the records an item ledger already keeps, and an experimental design to test the laws (Sections~\ref{sec:estimate} and~\ref{sec:design}).
+
+\paragraph{Status of this draft.} The model, the laws and their proofs are complete. The numbers in Section~\ref{sec:decoupling} are worked examples computed from the formulas with illustrative parameter values; they are not measurements. Section~\ref{sec:design} describes the experiments; its result table is intentionally empty.
+
+\section{Background: Item-Ledger Pipelines}\label{sec:background}
+
+We use the term \emph{item-ledger pipeline} for a system with the following properties. A pipeline (a \emph{flow}) is a directed acyclic graph of \emph{steps}. Each step applies one \emph{operator}, written for a single unit of work, to a stream of \emph{items}. A central \emph{ledger} holds one record per run, step and item key. The record stores the state of the item (pending, running, done, failed, reused), the location and content hash of its output, and timestamps.
+
+Our reference system is IDCP (Integrated Data Curation Platform), a platform for building and running data curation flows. Operators are Python classes that run on a Ray cluster \cite{moritz18ray}; a server keeps the ledger in a document database. Four mechanisms of IDCP matter for this paper.
+
+\begin{itemize}
+\item \textbf{Batches.} A driver claims up to $b$ pending items of a step in one call (the step setting \emph{batch size}, 8 by default) and hands them to one worker as a single task. Results are reported when the task returns. If the worker is lost, every item of the task goes back to pending. The task is therefore the unit of commitment.
+\item \textbf{Leases.} A claimed item carries a lease that the driver renews with a heartbeat. An item whose lease expires is handed out again. Outputs are written atomically, and all ledger writes are idempotent, so a repeated execution is harmless.
+\item \textbf{Item cache.} Each item has a cache key, a hash of the step's signature (operator identity, code hash, parameters), the item key and the fingerprint of its input. When a run creates an item whose cache key is known, the item is marked \emph{reused} and its recorded output is passed on without computation. The item is therefore the unit of memoization.
+\item \textbf{Size controls.} Item size is set where items are created: by the source listing (one file per item), by split operators (for example, a Parquet splitter with a target piece size), and by the slice size of parallel aggregates. Pending items are claimed largest first.
+\end{itemize}
+
+Nothing below depends on other details of IDCP. The same structure appears, under other names, in workflow engines that resume and cache per file \cite{koster12snakemake,ditommaso17nextflow} and in data processing engines that recover lost partitions from lineage \cite{zaharia12rdd}.
+
+\section{Cost Model}\label{sec:model}
+
+We consider one step of a run; a run with streaming between steps is treated as one step whose work is the total work (Section~\ref{sec:task}). Table~\ref{tab:notation} lists the notation.
+
+\begin{table}[t]
+\caption{Notation. Times are in seconds of one worker.}\label{tab:notation}
+\centering
+\begin{tabular}{lp{9.6cm}}
+\toprule
+Symbol & Meaning \\
+\midrule
+$W$ & total work of the step: the sum of the pure computation time of all items \\
+$p$ & number of workers that serve the step \\
+$s$ & work per item (mean) \\
+$b$ & items per task; $\tau=bs$ is the work per task \\
+$c_d$ & dispatch overhead per task: claim, scheduling, transfer, report \\
+$c_i$ & commit overhead per computed item: open input, write output, ledger and cache writes \\
+$c_h$ & overhead per reused item: cache lookup, ledger insert, propagation \\
+$\lambda$ & failure rate of a worker while it executes a task; $M=1/\lambda$ \\
+$R$ & recovery delay after a failure: detection and re-dispatch \\
+$\kappa$ & change intensity: change clusters per second of work, between two runs \\
+$\ell$ & mean length of a change cluster, in seconds of work \\
+$n$ & expected number of incremental re-runs per full run \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+We make five assumptions.
+
+\begin{itemize}
+\item \textbf{A1 (divisible work).} The work of a step can be cut at any point of its input order; an item of work $s$ costs $s+c_i$ when computed and $c_h$ when reused.
+\item \textbf{A2 (task commit).} A task of $b$ items costs $c_d$ in addition to its items, and its results are committed together at its end.
+\item \textbf{A3 (failures).} While a worker executes a task, failures arrive as a Poisson process of rate $\lambda$. A failure loses the progress of the running task and costs a delay $R$.
+\item \textbf{A4 (pull scheduling).} An idle worker takes the next pending task; there is no preemption.
+\item \textbf{A5 (changes).} Between two runs, change clusters strike the input as a Poisson process of intensity $\kappa$ along the work axis, each covering a stretch of length $\ell$. An item is recomputed if and only if a cluster intersects it; item boundaries do not move when the input changes.
+\end{itemize}
+
+All costs are expressed per unit of useful work. A \emph{waste ratio} of $0.02$ means that the step consumes two percent more worker time than its pure computation.
+
+\section{The Task Law: Commit Granularity}\label{sec:task}
+
+\subsection{Failures}
+
+Consider one task with work $\tau$ and overhead $c=c_d+bc_i$. Let $T$ be the worker time until it completes, including lost attempts.
+
+\begin{proposition}[Expected task time]\label{prop:time}
+Under A2 and A3,
+\[
+\mathbb{E}[T]=(M+R)\left(e^{(\tau+c)/M}-1\right).
+\]
+\end{proposition}
+
+\begin{proof}
+Write $x=\tau+c$. With probability $e^{-\lambda x}$ no failure occurs and $T=x$. Otherwise the first failure occurs at a time $t<x$, the delay $R$ is paid, and the task starts again with the same distribution. Since $\mathbb{E}[t \mid t<x]=1/\lambda-xe^{-\lambda x}/(1-e^{-\lambda x})$, conditioning on the first failure gives $\mathbb{E}[T]=e^{-\lambda x}x+(1-e^{-\lambda x})(R+\mathbb{E}[T])+1/\lambda\,(1-e^{-\lambda x})-xe^{-\lambda x}$. Solving for $\mathbb{E}[T]$ yields the claim. \qed
+\end{proof}
+
+The waste ratio of the step is $H=\mathbb{E}[T]/\tau-1$. Expanding the exponential to second order for $\tau+c\ll M$ and using $c/\tau=c_d/\tau+c_i/s$ gives
+\begin{equation}\label{eq:waste}
+H(s,\tau)\approx\frac{c_i}{s}+\frac{c_d}{\tau}+\frac{\lambda\tau}{2}+\lambda(c+R).
+\end{equation}
+The first term depends only on the item size, the second and third only on the task size, and the last is a small constant when $c_i\ll s$.
+
+\begin{theorem}[Task law]\label{thm:task}
+To first order, the waste ratio~\eqref{eq:waste} is minimized over the task size by
+\begin{equation}\label{eq:tasklaw}
+\tau^\star=\sqrt{\frac{2c_d}{\lambda}},
+\end{equation}
+independently of the item size. The minimum of the two task-level terms is $\eta=\sqrt{2c_d\lambda}$.
+\end{theorem}
+
+\begin{proof}
+The terms of~\eqref{eq:waste} that depend on $\tau$ are $c_d/\tau+\lambda\tau/2$, a convex function of $\tau$ whose derivative vanishes at $\tau^2=2c_d/\lambda$. Substituting gives $c_d/\tau^\star+\lambda\tau^\star/2=2\sqrt{c_d\lambda/2}=\sqrt{2c_d\lambda}$. \qed
+\end{proof}
+
+Equation~\eqref{eq:tasklaw} is Young's formula \cite{young74} with one difference that matters in practice: the overhead under the root is the \emph{dispatch} overhead $c_d$ only. The commit overhead $c_i$ is paid per item whatever the batch size, so it does not influence the best batch. For a fixed overhead per task, the exact optimum is also available in closed form.
+
+\begin{proposition}[Exact optimum]\label{prop:exact}
+For a fixed overhead $c$ per task, $\mathbb{E}[T]/\tau$ is minimized by
+\[
+\tau^\star=M\left(1+\mathcal{W}_0\left(-e^{-1-c/M}\right)\right),
+\]
+where $\mathcal{W}_0$ is the principal branch of the Lambert function. For $c\ll M$ this reduces to $\sqrt{2cM}$.
+\end{proposition}
+
+\begin{proof}
+By Proposition~\ref{prop:time} we minimize $f(\tau)=(e^{(\tau+c)/M}-1)/\tau$. Setting $f'(\tau)=0$ gives $e^{(\tau+c)/M}(\tau/M-1)=-1$. With $u=\tau/M-1$ this reads $ue^{u}=-e^{-1-c/M}$, whose solution in $(-1,0)$ is $u=\mathcal{W}_0(-e^{-1-c/M})$. Near the branch point, $\mathcal{W}_0(-e^{-1}+\delta)\approx-1+\sqrt{2e\delta}$; with $\delta\approx c/(eM)$ this gives $\tau^\star\approx M\sqrt{2c/M}$. \qed
+\end{proof}
+
+Closed forms of this kind are known in the checkpointing literature \cite{daly06,bougeret11}. We state the result because it bounds the error of the first-order law: the two optima agree within five percent whenever $c<M/100$, and because the cost is flat near its minimum the difference in cost is smaller still.
+
+\subsection{Imbalance at the End of a Run}
+
+Failures are rare on a healthy cluster, so~\eqref{eq:tasklaw} alone would recommend very large tasks. A second loss prevents this. When the pending work of a step runs out, the workers do not finish together.
+
+\begin{proposition}[Tail equivalence]\label{prop:tail}
+Let a step of total work $W$ consist of equal tasks of work $\tau$, served by $p$ workers under A4. If the number of tasks modulo $p$ is uniformly distributed, the expected idle worker time at the end of the step is $(p-1)\tau/2$. Relative to $W$, this equals the loss $\lambda'\tau/2$ caused by failures of rate
+\[
+\lambda'=\frac{p-1}{W}.
+\]
+\end{proposition}
+
+\begin{proof}
+Let the step have $N=W/\tau$ tasks and let $r=N \bmod p$. The step ends after $\lceil N/p\rceil$ rounds. If $r=0$ no worker is idle; otherwise $p-r$ workers are idle for one round of length $\tau$. Averaging over $r$ gives $\tau\,(1/p)\sum_{r=1}^{p-1}(p-r)=(p-1)\tau/2$. Dividing by $W$ gives $(p-1)\tau/(2W)$, which has the form $\lambda'\tau/2$ of the failure term in~\eqref{eq:waste}. \qed
+\end{proof}
+
+The task law therefore holds with the \emph{effective failure rate}
+\begin{equation}\label{eq:lambdaeff}
+\lambda_{\mathrm{eff}}=\lambda+\frac{p-1}{W},
+\qquad
+\tau^\star=\sqrt{\frac{2c_d}{\lambda_{\mathrm{eff}}}} .
+\end{equation}
+The two parts of $\lambda_{\mathrm{eff}}$ are equal when $W=(p-1)M$. For a run shorter than about $p$ times the mean time between failures, which is the common case, granularity is governed by balance and not by faults. A run of 8 workers with a mean time between failures of one day is dominated by the tail term unless its total work exceeds seven worker-days.
+
+\paragraph{Unequal tasks.} For tasks of different sizes, greedy scheduling completes within $W/p+(1-1/p)\tau_{\max}$, where $\tau_{\max}$ is the largest task \cite{graham69}. The idle time is thus at most $(p-1)\tau_{\max}$, twice the expectation of Proposition~\ref{prop:tail} with the largest task in place of the mean. Two consequences follow. First, the relevant size is the size of the largest item, so splitting a few very large inputs helps more than shrinking all items. Second, claiming the largest pending items first, as IDCP does, is the classical rule for reducing this tail \cite{graham69}.
+
+\paragraph{Streaming between steps.} If workers released by one step are used by other steps of the same run, the tail is paid once per run and not once per step, and $W$ in~\eqref{eq:lambdaeff} is the work of the run. Steps that hold dedicated resources, for example a model loaded on a GPU, pay their own tail.
+
+\section{The Item Law: Memoization Granularity}\label{sec:item}
+
+We now consider a re-run of the pipeline after its input has changed. Every item is created again. An item whose input is unchanged is found in the cache at cost $c_h$; an item that a change has touched is computed again.
+
+By A5, an item of work $s$ is recomputed when a change cluster begins within the item or within $\ell$ before it, which has probability
+\begin{equation}\label{eq:rho}
+\rho(s)=1-e^{-\kappa(s+\ell)} .
+\end{equation}
+Recomputed items are executed in tasks and pay the task-level waste. With the task size chosen by Theorem~\ref{thm:task}, that waste is $\eta=\sqrt{2c_d\lambda_{\mathrm{eff}}}$. The cost of an incremental run, per unit of the total work $W$, is
+\begin{equation}\label{eq:incr}
+G(s)=\frac{c_h}{s}+\rho(s)\left(1+\eta+\frac{c_i}{s}\right).
+\end{equation}
+
+\begin{theorem}[Item law]\label{thm:item}
+For $\kappa(s+\ell)\ll1$, the cost~\eqref{eq:incr} is minimized by
+\begin{equation}\label{eq:itemlaw}
+s^\star=\sqrt{\frac{c_h+\kappa\ell c_i}{\kappa(1+\eta)}} ,
+\end{equation}
+and the minimum is
+\begin{equation}\label{eq:price}
+G^\star\approx2\sqrt{\kappa(1+\eta)(c_h+\kappa\ell c_i)}+\kappa\bigl((1+\eta)\ell+c_i\bigr).
+\end{equation}
+For isolated changes ($\ell\to0$) and small task-level waste, $s^\star\approx\sqrt{c_h/\kappa}$ and $G^\star\approx2\sqrt{\kappa c_h}$.
+\end{theorem}
+
+\begin{proof}
+With $\rho(s)\approx\kappa(s+\ell)$, equation~\eqref{eq:incr} becomes
+\[
+G(s)\approx\frac{c_h+\kappa\ell c_i}{s}+\kappa(1+\eta)s+\kappa(1+\eta)\ell+\kappa c_i .
+\]
+The first two terms have the form $a/s+ds$, minimized at $s=\sqrt{a/d}$ with value $2\sqrt{ad}$; the other terms do not depend on $s$. \qed
+\end{proof}
+
+Three remarks interpret the theorem.
+
+\paragraph{The price of incrementality.} Equation~\eqref{eq:price} bounds what item-level caching can achieve. Even with the best item size, an incremental run costs a fraction of about $2\sqrt{\kappa c_h}$ of a full run. Half of it is spent checking unchanged items and half recomputing the items that changes touched. The only levers are a cheaper cache hit and a lower change intensity, that is, changes that are more clustered.
+
+\paragraph{Clustering matters, not volume.} The law depends on the intensity $\kappa$ of clusters, not on the number of changed records. Appending a million rows at the end of a table is one cluster. Editing one row in every thousandth block is many. For the same number of changed rows the best item size differs by orders of magnitude, which is why a single default cannot fit both a growing log and a slowly edited reference table.
+
+\paragraph{Stable boundaries.} Assumption A5 requires that item boundaries stay in place when the input changes. Cutting the input every $k$ records violates it: one inserted record shifts every later boundary and invalidates every later item. Boundaries must be derived from the data, as in content-defined chunking \cite{muthitacharoen01lbfs}. IDCP uses this rule for the slices of parallel aggregates: a slice ends after a member whose key hash meets a condition, so an insertion disturbs only the neighbouring slices. Slice sizes then vary between half and twice the target, and $s$ in~\eqref{eq:itemlaw} is the mean.
+
+When changes are dense, the first-order form is not accurate, and the stationarity condition of~\eqref{eq:incr} is solved numerically. The qualitative behaviour is unchanged until $\kappa s^\star$ approaches one, where almost every item is touched and caching no longer pays.
+
+\subsection{Pipelines That Are Run Once and Pipelines That Are Run Often}
+
+A full run reuses nothing. Its cost per unit of work is $G_0(s)=1+\eta+c_i/s$ for $s\le\tau^\star$, which favours large items. If a pipeline is run once in full and then $n$ times incrementally, the lifetime cost is $J(s)=G_0(s)+nG(s)$.
+
+\begin{corollary}[Lifetime item size]\label{cor:life}
+To first order, $J$ is minimized by
+\begin{equation}\label{eq:life}
+s^\star(n)=\min\left\{\sqrt{\frac{c_h+\kappa\ell c_i+c_i/n}{\kappa(1+\eta)}},\; s_{\max}\right\},
+\qquad
+s_{\max}=\sqrt{\frac{2(c_d+c_i)}{\lambda_{\mathrm{eff}}}} .
+\end{equation}
+\end{corollary}
+
+\begin{proof}
+For $s\le\tau^\star$, $J(s)\approx(c_i+n(c_h+\kappa\ell c_i))/s+n\kappa(1+\eta)s$ plus terms independent of $s$, minimized as in Theorem~\ref{thm:item}. An item cannot usefully exceed one task; for a task of one item the overhead is $c_d+c_i$, and Theorem~\ref{thm:task} gives $s_{\max}$. \qed
+\end{proof}
+
+The corollary separates two regimes. A pipeline that is run once ($n\to0$) should use the largest items that the task law allows. A pipeline that is re-run often ($n\to\infty$) should use the items of Theorem~\ref{thm:item}, however small. The transition occurs near $n\approx c_i/c_h$: when the pipeline is re-run more often than the ratio of the commit overhead to the cache-hit overhead, memoization decides the item size.
+
+\section{Decoupling and a Tuning Rule}\label{sec:decoupling}
+
+\begin{theorem}[Decoupling]\label{thm:decoupling}
+Let $J(s,b)$ be the lifetime cost with $b$ items per task. For every item size $s\le\tau^\star$, the best batch is $b^\star=\tau^\star/s$, and $\tau^\star$ depends only on $c_d$ and $\lambda_{\mathrm{eff}}$. With this batch, the best item size is~\eqref{eq:life}, which depends on the task level only through the constant $\eta$. Hence
+\[
+\min_{s,b}J(s,b)=\min_{s}\Bigl[\min_{\tau}J(s,\tau/s)\Bigr],
+\]
+and the inner minimizer does not depend on $s$.
+\end{theorem}
+
+\begin{proof}
+In both $G_0$ and $G$ the task size enters only through $c_d/\tau+\lambda_{\mathrm{eff}}\tau/2$, multiplied by a positive factor ($1$ and $\rho(s)$) that does not depend on $\tau$. The minimizer over $\tau$ is therefore $\tau^\star$ of~\eqref{eq:lambdaeff} for every $s$, provided $b=\tau^\star/s\ge1$. Substituting the minimum $\eta$ gives the functions of $s$ analysed above. \qed
+\end{proof}
+
+The theorem explains why a batch setting is useful at all: it lets the unit of commitment follow the failure and balance economics while the unit of memoization follows the change economics. A system with one granularity must compromise between them. Both optima are flat. A task size of $\gamma\tau^\star$ raises the task-level waste from $\eta$ to $\eta(\gamma+1/\gamma)/2$, so an error of a factor of two costs a quarter of $\eta$, and the same holds for the item size. Estimates within a factor of two are sufficient.
+
+\paragraph{Worked examples.} Table~\ref{tab:regimes} evaluates the task law for illustrative parameter values. A long run on a stable cluster wants tasks of about a minute. A short run wants tasks of ten seconds, because of the tail. Preemptible workers shorten tasks, and a step with a costly dispatch lengthens them. For the item law, take a cache-hit cost $c_h=5$~ms. With one change cluster per 1000 seconds of work, the law gives $s^\star=2.2$~s and an incremental run that costs $0.45\%$ of a full run. An item of 60 seconds, a plausible default, gives $\rho=1-e^{-0.06}=5.8\%$, thirteen times more. At one cluster per 100 seconds, $s^\star=0.71$~s and $G^\star=1.4\%$; at one per 10\,000 seconds, $s^\star=7.1$~s and $G^\star=0.14\%$.
+Figure~\ref{fig:curves} plots both cost functions for these values. Both curves are flat around their minima and steep far from them: a size that is wrong by a factor of ten costs several times the optimum.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig1.png}
+\caption{Model curves for illustrative parameters (computed from the formulas; not measurements). (a) Task-level waste $c_d/\tau+\lambda_{\mathrm{eff}}\tau/2$ for the long and the short run of Table~\ref{tab:regimes}. (b) Cost $G(s)$ of an incremental run for three change intensities, with $c_h=5$~ms. Dots mark the optima given by the two laws.}\label{fig:curves}
+\end{figure}
+
+\begin{table}[t]
+\caption{Task law for illustrative parameters (computed from~\eqref{eq:lambdaeff}; not measurements). $p=8$ in all rows; $W$ is given in worker-hours.}\label{tab:regimes}
+\centering
+\begin{tabular}{lrrrrr}
+\toprule
+Regime & $c_d$ (s) & $M$ & $W$ (h) & $\tau^\star$ (s) & $\eta$ \\
+\midrule
+Long run, stable cluster & 0.05 & 24 h & 80 & 52.8 & 0.19\% \\
+Short run & 0.05 & 24 h & 2 & 10.1 & 0.99\% \\
+Preemptible workers & 0.05 & 1 h & 80 & 18.2 & 0.55\% \\
+Costly dispatch & 2.00 & 24 h & 80 & 334 & 1.20\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Algorithm 1 (tuning a step).} The laws suggest the following procedure, run after each execution of a flow.
+
+\begin{enumerate}
+\item Estimate $c_d$, $c_i$, $c_h$, $\lambda$, $\kappa$ and $\ell$ from the ledger (Section~\ref{sec:estimate}); take $p$ and $W$ from the run.
+\item Compute $\lambda_{\mathrm{eff}}$ and $\tau^\star$ by~\eqref{eq:lambdaeff}, and $\eta=\sqrt{2c_d\lambda_{\mathrm{eff}}}$.
+\item Compute the item size $s^\star(n)$ by~\eqref{eq:life}, with $n$ taken from the flow's schedule.
+\item Where the step's items are created by a split or a slice setting, propose the piece size that gives work $s^\star$; never exceed the memory limit of a worker.
+\item Propose the batch size $b^\star=\max(1,\mathrm{round}(\tau^\star/s))$ for the actual mean item work $s$.
+\item Apply a proposal only if it differs from the current setting by more than a factor of two.
+\end{enumerate}
+
+Step~6 follows from the flatness of the optima and avoids invalidating the cache for a negligible gain, since a change of piece size changes item boundaries.
+
+\section{Estimating the Parameters from the Ledger}\label{sec:estimate}
+
+The laws are useful only if their parameters are observable. An item ledger records, for every item, when it was created, claimed and finished, how long the operator ran, how many attempts were needed and whether the result was reused. These records suffice.
+
+\begin{itemize}
+\item \textbf{Work per item.} $s$ is the mean of the recorded operator durations of computed items; $W$ is their sum.
+\item \textbf{Overheads.} For a task, the time between claim and report minus the sum of its items' durations is $c_d+bc_i$. Tasks of different sizes occur naturally (the last task of a step is short; steps have different settings), so a linear fit of this quantity against $b$ gives $c_d$ as intercept and $c_i$ as slope.
+\item \textbf{Cache-hit cost.} $c_h$ is the elapsed time of a fully cached re-run divided by its number of reused items.
+\item \textbf{Failure rate.} $\lambda$ is the number of tasks lost to a crashed worker or an expired lease, divided by the total time items spent in the running state.
+\item \textbf{Change process.} Comparing two consecutive runs of a step in key order, a maximal sequence of adjacent recomputed items is one cluster. The number of clusters divided by $W$ estimates $\kappa$, and the mean work of a cluster minus $s$ estimates $\ell$.
+\end{itemize}
+
+The estimate of $\kappa$ is biased when items are large, because two clusters that fall into the same or adjacent items are counted once. The bias is of order $\kappa s$ and is corrected by inverting~\eqref{eq:rho}: if a fraction $\hat\rho$ of items was recomputed, $\hat\kappa=-\ln(1-\hat\rho)/(s+\ell)$.
+
+\section{Experimental Design}\label{sec:design}
+
+This section specifies the experiments that test the laws. No results are reported in this draft.
+
+\paragraph{Hypotheses.} \textbf{H1}: with injected failures and a long run, the measured waste ratio as a function of batch size has its minimum within a factor of 1.5 of $\tau^\star=\sqrt{2c_d/\lambda}$. \textbf{H2}: without failures, the waste ratio depends on $W$ and $p$ as predicted by the tail term $(p-1)/W$. \textbf{H3}: under injected changes, the cost of an incremental run as a function of item size has its minimum within a factor of 1.5 of $s^\star$ and a value within 25\% of $G^\star$. \textbf{H4}: the best batch size does not depend on the change intensity, and the best item size does not depend on the failure rate (decoupling).
+
+\paragraph{Workloads.} Three flows cover the range of overheads: (a) a row filter and quality score over Parquet text data, with items made by a Parquet splitter, so that item size is a free parameter; (b) document conversion, where PDF files are split into pages and pages are processed one by one; (c) a scoring step that calls a language model served on the cluster, where dispatch is costly.
+
+\paragraph{Factors.} Table~\ref{tab:factors} lists the factors. Failures are injected by stopping a worker process at exponentially distributed times. Changes are injected between two runs by rewriting rows of the source, either at uniformly random positions or in contiguous blocks.
+
+\begin{table}[t]
+\caption{Factors of the experiments.}\label{tab:factors}
+\centering
+\begin{tabular}{llp{5.6cm}}
+\toprule
+Factor & Hypotheses & Levels \\
+\midrule
+Batch size $b$ & H1, H2, H4 & 1, 2, 4, \ldots, 256 \\
+Item size $s$ & H3, H4 & target piece size from 1~MB to 2~GB \\
+Failure rate $\lambda$ & H1, H4 & none; one per 2 h, 30 min and 5 min of worker time \\
+Workers $p$ & H2 & 2, 4, 8, 16 \\
+Total work $W$ & H2 & 0.5, 2, 8 and 32 worker-hours \\
+Changed rows & H3, H4 & 0.01\%, 0.1\%, 1\% of rows \\
+Change pattern & H3 & uniform; blocks of $10^2$, $10^4$, $10^6$ rows \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Measures.} For every run we take from the ledger the total operator time, the total time of workers in the running state and the idle time between the first claim and the last report. The waste ratio is the worker time divided by the operator time, minus one. For incremental runs we record the fraction of reused items and the run cost relative to the full run. Each configuration is repeated five times; we report the median and the range.
+
+\paragraph{Planned comparison.} Table~\ref{tab:results} is the main result table. For each workload and regime it compares the predicted optimum with the measured optimum, and the waste of the default settings with the waste of the settings proposed by Algorithm~1.
+
+\begin{table}[t]
+\caption{Predicted (p) and measured (m) optima, in seconds, and the waste ratio $H$ with the default and with the tuned settings (to be filled with measurements; ``--'' marks a value not yet measured).}\label{tab:results}
+\centering
+\begin{tabular}{lrrrrrr}
+\toprule
+Workload & $\tau^\star_{\mathrm{p}}$ & $\tau^\star_{\mathrm{m}}$ & $s^\star_{\mathrm{p}}$ & $s^\star_{\mathrm{m}}$ & $H_{\mathrm{default}}$ & $H_{\mathrm{tuned}}$ \\
+\midrule
+(a) Parquet rows & -- & -- & -- & -- & -- & -- \\
+(b) PDF pages & -- & -- & -- & -- & -- & -- \\
+(c) Model scoring & -- & -- & -- & -- & -- & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Related Work}\label{sec:related}
+
+\paragraph{Checkpoint intervals.} Young \cite{young74} and Daly \cite{daly06} derive the optimal interval for a single job; later work treats parallel jobs and general failure laws \cite{bougeret11}, and rollback recovery in distributed systems is surveyed in \cite{elnozahy02}. These models have one unit, the interval, and one execution. We add the batch as a second unit, the balance tail as a second source of loss, and reuse across executions as a second purpose.
+
+\paragraph{Recovery by recomputation.} Data processing engines recover lost partitions by replaying their lineage rather than by restoring state \cite{dean04mapreduce,zaharia12rdd}. The size of a partition then determines the recomputation after a failure, as an item does here, but partition size is chosen for memory and shuffle cost and is not connected to a change process.
+
+\paragraph{Task granularity.} Very small tasks have been proposed to remove stragglers and improve fairness \cite{ousterhout13tiny}, and speculative execution addresses slow tasks in heterogeneous clusters \cite{zaharia08late}. Our tail term makes the benefit of small tasks quantitative and comparable with their overhead, and the bound of Graham \cite{graham69} supplies the worst case.
+
+\paragraph{Incremental computation.} Memoization of function calls \cite{pugh89} and self-adjusting computation \cite{acar02} reuse results of unchanged inputs; systems such as Nectar \cite{gunda10nectar}, Incoop \cite{bhatotia11incoop} and differential dataflow \cite{mcsherry13} bring the idea to cluster computing, and build systems formalize it as traces keyed by input hashes \cite{mokhov18build}. Incoop uses content-defined chunking \cite{muthitacharoen01lbfs} so that input splits are stable. These systems fix the size of the memoized unit by configuration. The item law states what that size should be, given the measured change process and the measured cost of a cache hit.
+
+\paragraph{Pipelines for language-model data.} Data-Juicer \cite{chen24datajuicer}, NeMo Curator \cite{nemocurator} and DataFlow \cite{liang25dataflow} provide operator libraries and execution engines for curation; TableVault \cite{zhao25tablevault} manages collections that are repeatedly updated by model-driven workflows. They expose partition, block or batch sizes as tuning knobs without a rule for setting them. Our laws apply to any of them once the per-unit overheads are measured.
+
+\section{Limitations}\label{sec:limits}
+
+The model is first-order and its assumptions can fail. Work is not always divisible (A1): a single large document, or a group that an aggregate must see as a whole, sets a lower bound on item size. Failures are not always memoryless (A3): correlated failures, such as the loss of a node that hosts several workers, raise the loss per failure but not its form. Operators with a long start-up, such as loading a model, add a per-worker cost that our overheads do not include; it favours fewer, longer-lived workers but does not change the trade-off per task. The change model (A5) is stationary; a source whose changes arrive in bursts is better described by two intensities. Finally, the laws optimize worker time. When the binding constraint is memory, or the latency of the first results, the best sizes are smaller than the laws suggest.
+
+The item law also assumes that the cache is exact: an item is recomputed whenever its input fingerprint changes. Operators that are not deterministic, such as calls to language models, are usually excluded from caching, and for such steps only the task law applies.
+
+\section{Conclusion}\label{sec:conclusion}
+
+An item in a ledger-based pipeline is more than a checkpoint. It is committed in batches and reused across runs, and each of these roles has its own best size. The work per task should be $\sqrt{2c_d/\lambda_{\mathrm{eff}}}$, where the effective failure rate includes the imbalance at the end of a run. The work per item should be $\sqrt{c_h/\kappa}$ for a pipeline that is re-run often, and as large as a task for a pipeline that is run once. The two choices separate, and every parameter can be read from the ledger. The next step is the experimental programme of Section~\ref{sec:design}, followed by a tuner that proposes batch and piece sizes after each run.
+
+\begin{thebibliography}{99}
+
+\bibitem{acar02} Acar, U.A., Blelloch, G.E., Harper, R.: Adaptive functional programming. In: ACM SIGPLAN-SIGACT Symposium on Principles of Programming Languages (POPL), pp. 247--259 (2002)
+
+\bibitem{bhatotia11incoop} Bhatotia, P., Wieder, A., Rodrigues, R., Acar, U.A., Pasquin, R.: Incoop: MapReduce for incremental computations. In: ACM Symposium on Cloud Computing (SoCC) (2011)
+
+\bibitem{bougeret11} Bougeret, M., Casanova, H., Rabie, M., Robert, Y., Vivien, F.: Checkpointing strategies for parallel jobs. In: International Conference for High Performance Computing, Networking, Storage and Analysis (SC) (2011)
+
+\bibitem{chen24datajuicer} Chen, D., Huang, Y., Ma, Z., Chen, H., Pan, X., Ge, C., Gao, D., Xie, Y., Liu, Z., Gao, J., Li, Y., Ding, B., Zhou, J.: Data-Juicer: A one-stop data processing system for large language models. In: Companion of the International Conference on Management of Data (SIGMOD) (2024)
+
+\bibitem{daly06} Daly, J.T.: A higher order estimate of the optimum checkpoint interval for restart dumps. Future Generation Computer Systems \textbf{22}(3), 303--312 (2006)
+
+\bibitem{dean04mapreduce} Dean, J., Ghemawat, S.: MapReduce: Simplified data processing on large clusters. In: Symposium on Operating Systems Design and Implementation (OSDI), pp. 137--150 (2004)
+
+\bibitem{ditommaso17nextflow} Di Tommaso, P., Chatzou, M., Floden, E.W., Barja, P.P., Palumbo, E., Notredame, C.: Nextflow enables reproducible computational workflows. Nature Biotechnology \textbf{35}(4), 316--319 (2017)
+
+\bibitem{elnozahy02} Elnozahy, E.N., Alvisi, L., Wang, Y.M., Johnson, D.B.: A survey of rollback-recovery protocols in message-passing systems. ACM Computing Surveys \textbf{34}(3), 375--408 (2002)
+
+\bibitem{graham69} Graham, R.L.: Bounds on multiprocessing timing anomalies. SIAM Journal on Applied Mathematics \textbf{17}(2), 416--429 (1969)
+
+\bibitem{gunda10nectar} Gunda, P.K., Ravindranath, L., Thekkath, C.A., Yu, Y., Zhuang, L.: Nectar: Automatic management of data and computation in datacenters. In: Symposium on Operating Systems Design and Implementation (OSDI) (2010)
+
+\bibitem{koster12snakemake} K\"oster, J., Rahmann, S.: Snakemake -- a scalable bioinformatics workflow engine. Bioinformatics \textbf{28}(19), 2520--2522 (2012)
+
+\bibitem{liang25dataflow} Liang, H., Ma, X., Liu, Z., et al.: DataFlow: An LLM-driven framework for unified data preparation and workflow automation in the era of data-centric AI. arXiv preprint arXiv:2512.16676 (2025)
+
+\bibitem{mcsherry13} McSherry, F., Murray, D.G., Isaacs, R., Isard, M.: Differential dataflow. In: Conference on Innovative Data Systems Research (CIDR) (2013)
+
+\bibitem{mokhov18build} Mokhov, A., Mitchell, N., Peyton Jones, S.: Build systems \`a la carte. Proceedings of the ACM on Programming Languages \textbf{2}(ICFP), 79:1--79:29 (2018)
+
+\bibitem{moritz18ray} Moritz, P., Nishihara, R., Wang, S., Tumanov, A., Liaw, R., Liang, E., Elibol, M., Yang, Z., Paul, W., Jordan, M.I., Stoica, I.: Ray: A distributed framework for emerging AI applications. In: Symposium on Operating Systems Design and Implementation (OSDI), pp. 561--577 (2018)
+
+\bibitem{muthitacharoen01lbfs} Muthitacharoen, A., Chen, B., Mazi\`eres, D.: A low-bandwidth network file system. In: ACM Symposium on Operating Systems Principles (SOSP), pp. 174--187 (2001)
+
+\bibitem{nemocurator} NVIDIA: NeMo Curator: scalable data pre-processing and curation toolkit for LLMs. \url{https://github.com/NVIDIA/NeMo-Curator} (accessed 2026)
+
+\bibitem{ousterhout13tiny} Ousterhout, K., Panda, A., Rosen, J., Venkataraman, S., Xin, R., Ratnasamy, S., Shenker, S., Stoica, I.: The case for tiny tasks in compute clusters. In: Workshop on Hot Topics in Operating Systems (HotOS) (2013)
+
+\bibitem{pugh89} Pugh, W., Teitelbaum, T.: Incremental computation via function caching. In: ACM SIGPLAN-SIGACT Symposium on Principles of Programming Languages (POPL), pp. 315--328 (1989)
+
+\bibitem{young74} Young, J.W.: A first order approximation to the optimum checkpoint interval. Communications of the ACM \textbf{17}(9), 530--531 (1974)
+
+\bibitem{zaharia12rdd} Zaharia, M., Chowdhury, M., Das, T., Dave, A., Ma, J., McCauley, M., Franklin, M.J., Shenker, S., Stoica, I.: Resilient distributed datasets: A fault-tolerant abstraction for in-memory cluster computing. In: USENIX Symposium on Networked Systems Design and Implementation (NSDI) (2012)
+
+\bibitem{zaharia08late} Zaharia, M., Konwinski, A., Joseph, A.D., Katz, R., Stoica, I.: Improving MapReduce performance in heterogeneous environments. In: Symposium on Operating Systems Design and Implementation (OSDI), pp. 29--42 (2008)
+
+\bibitem{zhao25tablevault} Zhao, J., Krishnan, S.: TableVault: Managing dynamic data collections for LLM-augmented workflows. In: Workshop on Novel Optimizations for Visionary AI Systems (NOVAS) at SIGMOD (2025)
+
+\end{thebibliography}
+
+\end{document}

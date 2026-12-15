@@ -4,7 +4,7 @@
  *
  *   GET    /datasets/:urn/content            settings, columns, the index's state, recent indexing jobs, may_manage, may_search
  *   POST   /datasets/:urn/content/estimate   before turning it on: rows or files, columns, index size, time of the first run
- *   PUT    /datasets/:urn/content            {enabled, columns: null | [names], language: auto | <code>, updated}
+ *   PUT    /datasets/:urn/content            {enabled, columns: null | [names], updated, deleted}
  *   POST   /datasets/:urn/content/reindex    a full indexing now (queued)
  *   GET    /datasets/:urn/content/search     ?q= &column= &filters=<JSON [{column, gte, lte, value}]> &from= &size=
  *   GET    /datasets/:urn/content/row        ?row=  a row's values (a passage links to its row)
@@ -22,7 +22,7 @@ import { requireRole } from '../middleware/auth.js';
 import { audit } from '../models/index.js';
 import { HttpError } from '../utils/util.js';
 import { col } from '../config/db.js';
-import { adminList, checkNow, contentInfo, dropContent, estimate, reindex, rowOf, searchableFor, searchDataset, searchMany, setContent } from '../services/contentIndex.js';
+import { adminList, checkNow, contentInfo, contentJobs, dropContent, estimate, reindex, rowOf, searchableFor, searchDataset, searchMany, setContent } from '../services/contentIndex.js';
 
 const r = Router();
 
@@ -39,6 +39,8 @@ function filtersOf(v) {
 }
 
 r.get('/datasets/:urn/content', async (req, res) => res.json(await contentInfo(req.params.urn, req.user)));
+
+r.get('/datasets/:urn/content/jobs', async (req, res) => res.json(await contentJobs(req.params.urn, { skip: req.query.skip, limit: req.query.limit })));
 
 r.post('/datasets/:urn/content/estimate', requireRole('engineer'), async (req, res) => res.json(await estimate(req.params.urn, req.user)));
 

@@ -27,7 +27,6 @@ export const NAMESPACES = ['common', 'editor', 'data', 'library', 'admin'];
 
 export const LANGUAGES = [['en', 'English'], ['zh', '中文'], ['fr', 'Français']];
 const DICTS = { zh, fr };
-const LOCALES = { en: 'en-US', zh: 'zh-CN', fr: 'fr-FR' };
 const KEY = 'idfp.lang';
 const ATTRS = ['placeholder', 'title', 'aria-label', 'data-tip'];
 const SKIP = '.doc-body, .op-description, code, pre, .cm-editor, .no-i18n, textarea, script, style';
@@ -49,7 +48,6 @@ export function initialLanguage() {
 
 export const currentLanguage = () => lang;
 export { i18next };
-export const currentLocale = () => LOCALES[lang] || undefined;
 
 /** Translate one English text (for code that builds texts itself: dialogs, alerts). */
 export function tr(text) {

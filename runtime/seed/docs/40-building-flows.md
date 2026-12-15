@@ -572,8 +572,8 @@ checks** catch that. They are **optional**: a step without checks works exactly 
 **How they work.**
 
 1. When every item of the run is done, the platform reads the step's data once: its output rows, or for a step that
-   writes to a data source (`datasource_write`), the rows it wrote. Data in rows means tables, JSON, JSON Lines, CSV
-   and Parquet; files such as PDFs have no rows to check: a step with such files gives *not checked* for every check. Checks run only when the run would otherwise succeed (a run
+   writes to a data source (`datasource_write`), the rows it wrote. Data in rows means tables, JSON, JSON Lines, CSV,
+   Parquet and ORC; files such as PDFs have no rows to check: a step with such files gives *not checked* for every check. Checks run only when the run would otherwise succeed (a run
    that already failed is not checked).
 2. Each check gives **passed**, **failed**, or **not checked** (the data could not be read).
 3. A failed check of severity **error** (or one that could not be checked) **fails the run**, with the reason in the

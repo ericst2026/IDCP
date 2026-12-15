@@ -118,6 +118,20 @@ const DAY = {
 // a plain day ("2026-12-10", e.g. Usage per day) is that calendar day, not midnight UTC
 const toDate = (t) => (typeof t === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(t) ? new Date(`${t}T00:00:00`) : new Date(t));
 const day = (d, f) => DAY[f](d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate()));
+/** How a day is typed in the person's format: "yyyy.mm.dd.", "dd/mm/yyyy" … */
+export const dayPattern = (f = dateFormat) => (DAY[f] || DAY.dots)('yyyy', 'mm', 'dd');
+/** "2026-12-10" shown in the person's format ('' when empty). */
+export const isoToDay = (iso, f = dateFormat) => (/^\d{4}-\d{2}-\d{2}$/.test(iso || '') ? (DAY[f] || DAY.dots)(...iso.split('-')) : '');
+/** A day typed in the person's format → "2026-12-10", or null when it is not a real day. */
+export function dayToIso(text, f = dateFormat) {
+  const n = String(text || '').match(/\d+/g);
+  if (!n || n.length !== 3) return null;
+  const [y, m, d] = f === 'dmy' ? [n[2], n[1], n[0]] : f === 'mdy' ? [n[2], n[0], n[1]] : n;
+  if (y.length !== 4) return null;
+  const date = new Date(Number(y), Number(m) - 1, Number(d));
+  if (date.getFullYear() !== Number(y) || date.getMonth() !== Number(m) - 1 || date.getDate() !== Number(d)) return null;
+  return `${y}-${pad(m)}-${pad(d)}`;
+}
 const clock = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 
 /** A date: "2026.12.10." (in the person's format). */

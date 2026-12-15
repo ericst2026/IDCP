@@ -939,7 +939,7 @@
   },
   "searchPage": {
     "title": "Recherche",
-    "intro": "Trouvez les jeux de données, leurs colonnes, les flux, les opérateurs, les règles de contrôle et les pages de documentation. Chaque mot saisi doit apparaître ; la fin du dernier mot peut manquer.",
+    "intro": "Trouvez les jeux de données, leurs colonnes, les flux, les opérateurs, les règles de contrôle et les pages de documentation, ainsi que le contenu des jeux de données consultables. Chaque mot saisi doit apparaître ; un mot peut n’être que son début (« invo » trouve « invoice ») et une petite faute de frappe est admise.",
     "placeholder": "Rechercher noms, colonnes, descriptions, étiquettes, responsables…",
     "tabs": {
       "datasets": "Jeux de données",
@@ -966,8 +966,8 @@
       "check_rule": "Règles de contrôle",
       "doc": "Pages de documentation"
     },
-    "moreOther_one": "{{count}} de plus.",
-    "moreOther_other": "{{count}} de plus.",
+    "allTypes": "Tout",
+    "showAllType": "Tout afficher ({{count}})",
     "openList": "Ouvrir la liste",
     "facets": {
       "kind": "Type",
@@ -1191,7 +1191,7 @@
     "intro": "Rendez les lignes et les textes de ce jeu de données cherchables, ici et sur la page Recherche (onglet Contenus). IDCP tient l’index à jour : après qu’un flux écrit le jeu de données, et avec une recherche des changements externes toutes les heures.",
     "turnOn": "Activer…",
     "turnOff": "Désactiver",
-    "change": "Colonnes et langue…",
+    "change": "Colonnes…",
     "reindex": "Indexer de nouveau",
     "notConfigured": "La recherche de contenu n’est pas disponible : aucun serveur de recherche n’est configuré (Administration → Paramètres → Recherche).",
     "askOwner": "Ses propriétaires (ou un administrateur) peuvent l’activer.",
@@ -1210,17 +1210,15 @@
       "limit": "au plus {{size}}",
       "skipped_one": "{{count}} fichier ignoré",
       "skipped_other": "{{count}} fichiers ignorés",
-      "language": "Langue",
-      "languageAuto": "détectée par ligne ou par passage",
-      "languageSet": "fixée à {{lang}}",
       "columns": "Colonnes",
       "columnsAuto": "choisies automatiquement",
       "current": "Tenu à jour",
       "changesOnly": "seulement les lignes modifiées (par {{column}})",
       "everything": "tout de nouveau à chaque fois (pas de colonne « mis à jour le »)",
       "latestVersion": "la dernière version",
-      "files": "les fichiers modifiés sont indexés de nouveau",
-      "runs": "Indexations"
+      "files": "seulement les fichiers nouveaux, modifiés et supprimés (vérifié toutes les heures)",
+      "runs": "Indexations",
+      "deletedBy": "les lignes où {{column}} est vrai ne sont pas trouvées"
     },
     "states": {
       "ready": "prêt",
@@ -1237,7 +1235,9 @@
       "done": "terminé",
       "failed": "échec",
       "cancelled": "annulé",
-      "stats": "{{docs}} documents ({{rows}} lignes, {{passages}} passages)"
+      "more": "Afficher plus ({{count}} restantes)",
+      "stats_one": "{{docs}} document ({{rows}} lignes, {{passages}} passages)",
+      "stats_other": "{{docs}} documents ({{rows}} lignes, {{passages}} passages)"
     },
     "reasons": {
       "enabled": "activé",
@@ -1245,7 +1245,8 @@
       "run": "après une exécution",
       "check": "changement externe",
       "manual": "à la main",
-      "server": "nouveau serveur de recherche"
+      "server": "nouveau serveur de recherche",
+      "schedule": "planifiée"
     },
     "modes": {
       "full": "tout",
@@ -1273,14 +1274,18 @@
       "personal": "données personnelles",
       "secret": "ressemble à un secret",
       "automatic": "Revenir au choix automatique",
-      "language": "Langue",
-      "languageHelp": "Automatique : détectée pour chaque ligne ou passage. Choisissez-en une si tous les textes sont dans la même langue.",
-      "auto": "automatique",
       "updated": "Colonne « mis à jour le »",
       "noUpdated": "aucune : tout indexer à chaque fois",
       "updatedHelp": "Avec elle (et une clé), seules les lignes modifiées sont indexées de nouveau.",
       "confirmOn": "Activer",
-      "confirmChange": "Enregistrer et indexer de nouveau"
+      "confirmChange": "Enregistrer et indexer de nouveau",
+      "searchColumns": "Rechercher des colonnes…",
+      "picked": "Cherchable",
+      "pickedYes": "cherchable",
+      "pickedNo": "exclue",
+      "deleted": "Colonne « supprimée »",
+      "noDeleted": "aucune (les lignes sont vraiment effacées)",
+      "deletedHelp": "Une colonne vrai/faux qui marque une ligne comme supprimée. Les lignes où elle est vraie restent dans l’index mais ne sont jamais trouvées. Pour supprimer une ligne, mettez-la à vrai et mettez à jour la colonne « mise à jour », afin que la prochaine indexation voie le changement."
     },
     "search": {
       "title": "Chercher dans ce jeu de données",
@@ -1293,6 +1298,8 @@
       "found_other": "{{count}} résultats",
       "more": "Afficher plus ({{count}})",
       "building": "Indexation en cours : la recherche marche quand la première indexation est finie.",
+      "gone": "Disparu : la dernière analyse de la source de données n’a pas trouvé cette table ou ce dossier. Rien n’est trouvé ici tant qu’il n’est pas revenu ; l’index est gardé.",
+      "tooShort": "Saisissez au moins 2 caractères.",
       "notConfigured": "La recherche de contenu n’est pas disponible : aucun serveur de recherche n’est configuré.",
       "unavailable": "La recherche de contenu n’est pas disponible : le serveur de recherche ne répond pas. Réessayez plus tard."
     },
@@ -1316,6 +1323,14 @@
       "other": "non cherchable"
     },
     "contents": {
+      "pick": "Choisir des jeux de données (tous si aucun)",
+      "filters": "Filtres",
+      "filtersSet": "Filtres ({{count}})",
+      "foundIn": "Trouvé dans",
+      "only": "Chercher seulement dans {{name}}",
+      "moreFound": "+{{count}} de plus",
+      "fewer": "Moins",
+      "andMore": "et {{count}} de plus",
       "in": "Chercher dans",
       "all": "Tous ({{count}})",
       "none": "Aucun jeu de données que vous pouvez chercher n’a encore de contenu cherchable.",
@@ -1324,8 +1339,24 @@
       "why": {
         "no_column": "pas cette colonne",
         "building": "en cours d’indexation",
-        "not_allowed": "non autorisé"
+        "not_allowed": "non autorisé",
+        "gone": "disparu"
       }
+    },
+    "schedule": {
+      "title": "Indexation planifiée",
+      "on": "Seulement les lignes modifiées, à chaque déclenchement de {{cron}} ({{zone}})",
+      "next": "prochaine {{time}}",
+      "setBy": "définie par {{who}}",
+      "off": "Pas de planification : indexé après les exécutions qui l’écrivent, ou avec Indexer de nouveau.",
+      "change": "Planifier",
+      "turnOff": "Désactiver",
+      "enabled": "Indexer les lignes modifiées selon une planification",
+      "needUpdated": "la colonne « mis à jour le »",
+      "needDeleted": "la colonne « supprimé »",
+      "needKey": "une colonne clé (clé primaire)",
+      "missing": "Une planification nécessite {{list}} : choisissez-les dans Colonnes…",
+      "rule": "À chaque déclenchement, seules les lignes modifiées depuis la dernière indexation sont indexées : les lignes dont « mis à jour le » est plus récent, et les lignes marquées dans la colonne « supprimé » sont masquées de la recherche. La table a donc besoin d’une colonne « mis à jour le », d’une colonne vrai/faux « supprimé » et d’une clé. Pour modifier ou supprimer une ligne, mettez à jour « mis à jour le » en même temps (supprimer = mettre « supprimé » à vrai). Les lignes réellement retirées de la table, ou modifiées sans « mis à jour le » plus récent, restent telles quelles jusqu’à une indexation complète : utilisez Indexer de nouveau. Une colonne ajoutée ou supprimée rend complète la prochaine indexation planifiée."
     }
   }
 }

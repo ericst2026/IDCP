@@ -31,8 +31,8 @@ export const config = {
   leaseSeconds: num(process.env.IDFP_LEASE_SECONDS, 600),
   schedulerEnabled: process.env.IDFP_SCHEDULER !== '0',
   schedulerIntervalMs: num(process.env.IDFP_SCHEDULER_INTERVAL_MS, 10_000),
-  // schedules (cron) run in this time zone: the server's own (the first value; admins change it in Settings → General)
-  timezone: process.env.IDFP_TIMEZONE || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+  // schedules (cron) run at this UTC offset ("UTC" or e.g. "+09:00"; the first value, admins change it in Settings → General)
+  timezone: process.env.IDFP_TIMEZONE || 'UTC',
   // storage monitoring: health check of every backend (latency history), and usage measured in the background
   storageCheckMs: num(process.env.IDFP_STORAGE_CHECK_MS, 5 * 60_000),
   storageMeasureMs: num(process.env.IDFP_STORAGE_MEASURE_MS, 6 * 3600_000),

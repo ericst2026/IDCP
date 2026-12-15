@@ -198,7 +198,7 @@ The sidebar groups are **Dashboard**, **Data catalog** (Search, Datasets, Lineag
 | Tab | Setting | Default | Allowed |
 |---|---|---|---|
 | General | Default language | English | English, 中文, Français |
-| General | Time zone | `IDFP_TIMEZONE`, else the server's own (usually `UTC`) | `UTC-12` … `UTC+14` |
+| General | Time zone | `IDFP_TIMEZONE`, else `UTC` | `UTC-12` … `UTC+14` |
 | General | Date and time format | `2026.12.31.` / `2026.12.31 14:05:09` | 5 formats |
 | General | Table searches | 60 minutes | 0 – 10080 minutes (one week) |
 | General | Stored secrets | — | read only |
@@ -234,7 +234,7 @@ Three groups: **Language and time**, **Features** and **Security**.
 **Time zone (UTC offset)**
 
 - **What it does:** every schedule runs at this offset from UTC: flows' cron schedules, the automatic backup and the automatic cleanup.
-- **Default:** the `IDFP_TIMEZONE` environment value; without it, the server's own time zone (in a container this is usually `UTC`).
+- **Default:** the `IDFP_TIMEZONE` environment value (`UTC` or an offset such as `+09:00`); without it, `UTC`.
 - **Choices:** `UTC`, the whole hours `UTC-12` … `UTC+14`, and the offsets with minutes such as `UTC+5:30`, `UTC+5:45` or `UTC-3:30`. **Use this computer's (UTC…)** takes your computer's current offset; it is shown only when it differs from the saved one.
 - **When you change it:** after **Save settings**, schedules fire at the new offset from their next time on. A flow's schedule shows the offset under its cron field, and the Backups and Cleanup tabs show the next run.
 - **Advice:** the offset is **fixed**: summer time does not change it. If your clocks move forward or back during the year, change it here on the same day, or schedules run one hour early or late. An older installation may still hold a zone name: it is shown by its offset today; pick an offset and save to replace it.
@@ -629,7 +629,7 @@ keep the search server and Ray from being overloaded:
 | **Index size per dataset** | indexing stops at this size, with a message on the dataset's page (2,048 MB by default) |
 | **Indexing runs at the same time** | the others wait in a queue (1 by default) |
 | **CPUs per indexing run** | parts of a dataset indexed at once (1 by default). Indexing runs at a lower priority than other runs |
-| **Look for outside changes every** | a cheap check for datasets changed outside IDCP (60 minutes by default) |
+| **Look for outside changes every** | a cheap check for folders and exported datasets changed outside IDCP (60 minutes by default); tables follow their owners' indexing schedules |
 | **Passage length** / **Passage overlap** | long texts are cut into passages of about 1,000 characters, 100 repeated at the start of the next one. A change applies at the next full indexing |
 | **Tags that mean personal data** | columns with one of these tags are left out unless the owner picks them (`pii`, `personal`, `personal-data` by default) |
 

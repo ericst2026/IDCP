@@ -1,0 +1,329 @@
+% Policies as Lineage Constraints  --  draft, LNCS format (single column)
+% Compile: pdflatex paper.tex (twice). Needs llncs.cls (TeX Live, MiKTeX, Overleaf "Springer LNCS" template).
+\documentclass[runningheads]{llncs}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+
+\begin{document}
+
+\title{Policies as Lineage Constraints: Checking Data-Use Rules When a Flow Is Saved}
+\titlerunning{Policies as Lineage Constraints}
+\author{Author Name}
+\authorrunning{Author Name}
+\institute{Affiliation}
+
+\maketitle
+
+\begin{abstract}
+Rules about the use of data, such as ``personal data must not reach a public dataset unless it has been masked'' or ``a training set may be built only from licensed sources'', are statements about paths: where data comes from, what it passes through and where it ends. A data platform knows these paths as lineage, and it knows them in two tenses. Recorded lineage says what past runs did. The definition of a flow says what the next run will do. We propose to state data-use rules as constraints on lineage and to check them in the second tense, at the moment a flow is saved, so that a flow that would violate a rule cannot be published or run. The setting is IDCP, a data curation platform that already has the ingredients, though not the method: tags that mark columns as personal data, a validator that refuses to save a flow with errors, an operator that masks fields, a check that detects personal data in content, and a lineage graph. We define policies of two forms, forbidden paths with sanitizing steps and required origins, and reduce both to the propagation of tags through steps. Propagation within a flow is one pass over its steps; across flows it is a fixpoint. Our main result is that the fixpoint need not be recomputed: if every flow is checked alone against the labels of the datasets at its boundary, the global rule holds, and saving one flow never requires looking at another unless a label rises. We state where soundness ends, at steps whose data access the platform cannot see, and how declared data sources bound the damage. The evaluation is designed with planted marker values as ground truth; its result tables are left as marked placeholders.
+\keywords{Data governance \and Policy checking \and Data lineage \and Information flow \and Personal data \and Data pipelines}
+\end{abstract}
+
+\section{Introduction}\label{sec:intro}
+
+An engineer builds a flow that reads a table of customer profiles, takes a sample and publishes it to a folder that partner teams can read. The flow is correct: it runs, the sample is well formed, every quality check passes. It is also a violation, because the profiles contain e-mail addresses that were copied, three flows upstream, from the customer master. Nobody involved did anything unusual. The author of the first flow did not know that the profiles would be published. The author of the last flow did not know what the profiles contain. The rule that was broken, that personal data is not published unmasked, is written in a document that neither flow can read.
+
+Rules of this kind are usually enforced in one of two ways. Access control decides who may read a dataset; it says nothing about what happens to the data after it was legitimately read. Audits look at what happened; they find the violation after the sample was published. What the rule actually constrains is neither a person nor an event. It is a \emph{path}: from a column of a certain kind, through steps of certain kinds, to a destination of a certain kind.
+
+Paths of data are lineage, and a data platform has lineage in two forms. One is recorded from runs and describes the past. The other is implicit in the definition of every flow: which tables its steps read, what they do with the fields, where they write. This second form is available before anything runs. It is checked already, for other purposes: a platform that validates a flow when it is saved inspects exactly this definition.
+
+This paper proposes to treat data-use rules as constraints on lineage and to check them where flows are validated. Our setting is IDCP (Integrated Data Curation Platform). We describe what the platform has, namely tags, a validator, a masking operator, a content check and a lineage graph, and we are explicit that it does not connect them: no policy is checked in IDCP today. The connection is the method of this paper.
+
+\paragraph{Contributions.}
+\begin{itemize}
+\item Two forms of policy over lineage, \emph{forbidden paths} with sanitizers and \emph{required origins}, and their reduction to the propagation of tags (Section~\ref{sec:policies}, Lemma~\ref{lem:require}).
+\item Tag propagation through steps by transfer functions read from flow definitions, with a conservative rule for steps that cannot be inspected (Section~\ref{sec:propagation}).
+\item A modularity theorem: local checks of single flows against the labels of the datasets they touch imply the global policy (Theorem~\ref{thm:modular}), and a bound on the work that a change of labels causes (Proposition~\ref{prop:cost}).
+\item An account of the two tenses of lineage, of the moments at which a policy is checked, and of the limits of soundness (Sections~\ref{sec:moments} and~\ref{sec:limits-sound}).
+\item An evaluation design in which marker values planted in tagged columns provide ground truth (Section~\ref{sec:eval}).
+\end{itemize}
+
+\paragraph{Status.} The pieces named above exist in IDCP and are described as they are. Policies, tag propagation and their checking at save time are proposed here and are not features of the platform. No measurements are reported; the result tables are empty on purpose.
+
+\section{What the Platform Has}\label{sec:background}
+
+\paragraph{Flows and validation.} A flow is a directed acyclic graph of steps; each step applies an operator with parameters. When a flow is saved, a validator inspects its definition and returns errors and warnings, each as a pair of a step and a message. The rules are structural: every step names exactly one operator or a piece of code; inputs exist and the graph is acyclic; parameters are among those the operator declares and have the declared types; conditions parse and refer to declared parameters; data sources and storage backends that the steps name are registered; merges and aggregates name their groups; quality checks are well formed and do not contradict one another. A flow with errors cannot be saved as a new version, published or run. When a run starts, further checks apply to values that are only known then, such as targets given through parameters.
+
+\paragraph{Datasets and lineage.} The catalog holds datasets: tables of data sources, folders of storage backends and of file stores, and exported results of flows. From the runs of published flows it records which step read or wrote which dataset, and it derives a lineage graph of datasets and flows. Only the standard reading and writing operators are recorded.
+
+\paragraph{Tags.} Datasets carry free tags. Columns carry descriptions and tags that the owners of the dataset set. A configurable list of column tags, by default three spellings of ``personal data'', marks a column as personal. Today the mark has one effect: such columns are left out of the content search index unless an owner explicitly includes them.
+
+\paragraph{Masking and detection.} A standard operator masks named fields by hashing them, redacting them or keeping the last four characters. A built-in quality check counts the rows that contain an e-mail address, a telephone number or a payment card number and fails if their share exceeds a limit.
+
+\paragraph{Restricted sources.} A data source can be restricted so that only runs started by an administrator may use it. A step that accesses a data source through the operator interface must declare the source; access to an undeclared source is refused at run time.
+
+Table~\ref{tab:pieces} relates these pieces to the roles they would play in policy checking. Each exists for a purpose of its own. None refers to another: a column tagged as personal can be read by any flow and written anywhere, and whether it was masked on the way is not examined.
+
+\begin{table}[t]
+\caption{Existing pieces of the platform and the role each would take in policy checking.}\label{tab:pieces}
+\centering
+\begin{tabular}{p{3.0cm}p{3.3cm}p{4.4cm}}
+\toprule
+Piece & Purpose today & Role in the method \\
+\midrule
+Column tags & leave personal columns out of search & labels at the origin \\
+Dataset tags & grouping and search & conditions on destinations \\
+Flow validator & structural errors at save & the place of the check \\
+Masking operator & a transformation like others & sanitizer \\
+Personal-data check & a quality check on content & detector for mislabelled columns \\
+Lineage graph & display and impact & the paths between flows; audit \\
+Declared data sources & access at run time & bound for steps that cannot be inspected \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Policies over Lineage}\label{sec:policies}
+
+Let $T$ be a finite set of tags. A \emph{labelling} $\lambda$ assigns a set of tags $\lambda(d.a)\subseteq T$ to every field $a$ of every dataset $d$. The label of a dataset is the union over its fields, $\Lambda(d)=\bigcup_a\lambda(d.a)$. Sets of tags are ordered by inclusion and joined by union; this is the simplest of the lattices used for information flow \cite{denning76lattice}. Labels at the origin, $\lambda_0$, are the column tags that owners set.
+
+A destination condition $\psi$ is a predicate on datasets that the catalog can evaluate: a dataset tag, a kind, a storage backend, a data source.
+
+\begin{definition}[Forbidden path]\label{def:forbid}
+A policy $\mathsf{forbid}(\ell,\psi,X)$ consists of a tag $\ell$, a destination condition $\psi$ and a set $X$ of \emph{sanitizers}, each a kind of step together with the fields it is applied to. It holds if no data that originates in a field tagged $\ell$ reaches a dataset satisfying $\psi$ along a path of steps and datasets on which the data does not pass a sanitizer in $X$.
+\end{definition}
+
+\begin{definition}[Required origin]\label{def:require}
+A policy $\mathsf{require}(\rho,\psi)$ consists of a condition $\rho$ on datasets and a destination condition $\psi$. It holds if every dataset from which a dataset satisfying $\psi$ is derived, directly or through other datasets, and which is not itself written by a flow, satisfies $\rho$.
+\end{definition}
+
+The example of the introduction is $\mathsf{forbid}(\mathit{personal},\ \text{tag } \mathit{public},\ \{\text{mask}\})$. A rule on licences is $\mathsf{require}(\text{tag } \mathit{licensed},\ \text{tag } \mathit{training})$. A rule that data of one source stays inside the platform is a forbidden path from every field of that source to every dataset on an external store, without sanitizers.
+
+\begin{lemma}[Reduction]\label{lem:require}
+Let $n$ be a fresh tag, and let $\lambda_0'$ extend $\lambda_0$ by placing $n$ on every field of every dataset that no flow writes and that does not satisfy $\rho$. Then $\mathsf{require}(\rho,\psi)$ holds if and only if $\mathsf{forbid}(n,\psi,\emptyset)$ holds under $\lambda_0'$.
+\end{lemma}
+
+\begin{proof}
+A dataset satisfying $\psi$ is derived from an origin without $\rho$ exactly if data from a field of that origin, all of which carry $n$, reaches it along some path; with no sanitizers, every path counts. \qed
+\end{proof}
+
+One mechanism therefore serves both forms: the propagation of tags, with the removal of a tag at a sanitizer. The policy language is deliberately small. A policy is data, a triple or a pair, in the same spirit in which the platform's check rules are expressions that are parsed and never executed.
+
+\section{Propagation}\label{sec:propagation}
+
+\subsection{Through a Step}
+
+A step $s$ has a \emph{transfer function} $\tau_s$ that maps a labelling of its input fields to a labelling of its output fields. We require two properties. It is \emph{monotone}: more tags on the inputs never yield fewer tags on the outputs. It is \emph{sound}: if the value of an output field can depend on the value of an input field, the tags of the input field are among those of the output field, except for a tag that a sanitizer of a policy removes there.
+
+For the standard record operators, the transfer function is read from the parameters of the step, which a flow version stores (Table~\ref{tab:transfer}). A step that selects, renames or casts fields carries the tags along with the fields. A step that derives a field from a template over other fields gives it the union of their tags. A join keeps the tags of each side's fields. A step that groups and totals gives each total the tags of the field it is computed from. The masking operator, applied to a field in a mode that a policy accepts, removes the policy's tag from that field and leaves every other field as it is.
+
+\begin{table}[t]
+\caption{Transfer of tags through classes of steps. $\lambda$ is the labelling of the input.}\label{tab:transfer}
+\centering
+\begin{tabular}{p{3.5cm}p{7.7cm}}
+\toprule
+Step & Tags of an output field \\
+\midrule
+Filter, sort, sample, deduplicate & those of the same input field (explicit mode); in addition those of the fields in the condition or key (strict mode) \\
+Select, rename, cast & those of the input field it comes from \\
+Derive from a template & the union over the fields in the template \\
+Join & those of the field on the side it comes from \\
+Group and total & for a total, those of the totalled field; for a group field, its own \\
+Mask field $a$ (accepted mode) & for $a$: its tags without the policy's tag; other fields unchanged \\
+User code, free query & every output field: the union over all input fields, and over all columns of every data source the step declares \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Explicit and strict mode.} A filter on a field does not copy the field, but the set of rows that pass depends on it. The literature on information flow calls this an implicit flow \cite{sabelfeld03ifc}. Whether a rule about personal data is meant to cover it is a decision of the rule's owner, not of the analysis. In \emph{explicit} mode, tags follow values only. In \emph{strict} mode, the tags of the fields in a filter condition, a join key or a deduplication key are added to every output field. We give both and report both.
+
+\paragraph{Steps that cannot be inspected.} For an operator written by a user, for inline code and for a read by free query, the parameters say nothing about fields. The transfer function is then the most conservative one: every output field receives every tag of every input field. Such a step may also read tables on its own. Here the platform offers a bound: a step can reach a data source through the operator interface only if it declares the source. A step of this kind is therefore taken to read every column of every source it declares, and its outputs receive the union of their tags; if it may write, every dataset of the declared sources is taken to receive the tags of its inputs. This is coarse, and its cost in false alarms is measured in the evaluation.
+
+\subsection{Through a Flow}
+
+A flow is acyclic. Its steps are visited once in topological order. The labelling of what a reading step produces is taken from the dataset it reads; each further step applies its transfer function to the labellings of the steps it reads; a writing step yields, for the dataset $d$ it writes and each field $b$, a set of tags. We write $\tau_f(\Lambda)(d.b)$ for this result, where $\Lambda$ is the labelling of the datasets that the flow $f$ reads. The pass costs one application of a transfer function per step. The function $\tau_f$ is monotone and sound if those of the steps are.
+
+\subsection{Across Flows}
+
+Datasets written by one flow are read by others, and the graph of datasets and flows may contain cycles even though each flow has none. The tags that can reach each field are then the least solution of a system of inclusions, one per flow and written field, and the textbook way to compute it is to iterate from the origin labels until nothing changes \cite{kildall73unified,kam77monotone}. The iteration terminates because sets of tags only grow and $T$ is finite. It is also something that one would not want to run over a whole estate every time someone saves a flow. The next section shows that this is not necessary.
+
+\section{Checking One Flow at a Time}\label{sec:modular}
+
+Let every field of every dataset in the catalog carry a \emph{stored} label $\Lambda(d.b)$. For datasets that no flow writes, it is at least the origin label. For the others it is whatever the last checks left there.
+
+\begin{definition}[Consistency]\label{def:consistent}
+A stored labelling $\Lambda$ is \emph{consistent} if (i) $\lambda_0(d.a)\subseteq\Lambda(d.a)$ for every field, and (ii) for every published flow $f$, every dataset $d$ that it writes and every field $b$ of $d$: $\tau_f(\Lambda)(d.b)\subseteq\Lambda(d.b)$.
+\end{definition}
+
+Condition (ii) is \emph{local}: it mentions one flow and the labels of the datasets that this flow reads and writes.
+
+\begin{theorem}[Modular soundness]\label{thm:modular}
+Let $\Lambda$ be consistent and let all transfer functions be monotone and sound. Then for every dataset $d$ and field $b$, every tag of an origin field from which data can reach $d.b$, through any number of flows and without passing a sanitizer for that tag, is in $\Lambda(d.b)$. In particular, if $\ell\notin\Lambda(d)$ for every dataset $d$ that satisfies $\psi$, the policy $\mathsf{forbid}(\ell,\psi,X)$ holds.
+\end{theorem}
+
+\begin{proof}
+By induction on the number $k$ of flows on a path by which data reaches $d.b$ from an origin field $o$ tagged $\ell$. For $k=0$ the field is the origin itself and (i) applies. For $k+1$, the last flow $f$ on the path writes $d.b$ from fields of datasets it reads, and the data reached one of those fields, say $e.c$, along a path of $k$ flows. By the induction hypothesis, $\ell\in\Lambda(e.c)$. Since the data passes from $e.c$ to $d.b$ inside $f$ without a sanitizer for $\ell$, soundness and monotonicity of $\tau_f$ give $\ell\in\tau_f(\Lambda)(d.b)$, and (ii) gives $\ell\in\Lambda(d.b)$. \qed
+\end{proof}
+
+The theorem is the familiar fact that any solution of the inclusions lies above the least one, turned into a working rule: it is enough to \emph{maintain} a consistent labelling, and maintaining it is cheap.
+
+\begin{proposition}[Saving a flow]\label{prop:save}
+Let $\Lambda$ be consistent, and let a new version $f'$ replace $f$. (a) If condition (ii) holds for $f'$ under $\Lambda$, then $\Lambda$ is consistent afterwards, and no other flow needs to be examined. (b) Otherwise, let $\Lambda'$ raise the label of each field that $f'$ writes to the union of its stored label and $\tau_{f'}(\Lambda)$. If a raised label puts a forbidden tag on a dataset that satisfies $\psi$, the new version violates the policy. If not, consistency is restored by re-checking the flows that read a dataset whose label was raised, and repeating.
+\end{proposition}
+
+\begin{proof}
+(a) Condition (ii) for every other flow mentions only $\Lambda$, which did not change. (b) After the raise, (ii) holds for $f'$; it may fail only for flows that read a raised label, since $\tau$ is monotone and all other inputs are as before. \qed
+\end{proof}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig1.png}
+\caption{Two flows and one policy. Each flow is checked alone when it is saved. The check of the second flow uses the stored label of the dataset \texttt{profiles} and does not look at the first flow.}\label{fig:policies}
+\end{figure}
+
+\begin{example}
+In Figure~\ref{fig:policies}, the column \texttt{email} of the table \texttt{customers} is tagged as personal. The flow \emph{build-profiles} reads the table and derives profiles that it exports. When it is saved, its pass gives the exported field the tag, and the stored label of \texttt{profiles} is raised accordingly; no destination condition is met, so the save succeeds. The flow \emph{publish-sample} reads \texttt{profiles} and publishes to a folder tagged as public. When it is saved, its pass reads the stored label of \texttt{profiles}, carries the tag to the publishing step and finds the policy violated. The validator reports an error at that step, and the flow cannot be published or run. If \emph{build-profiles} masks the field, the label of \texttt{profiles} is empty and both saves pass. If the mask is later removed from \emph{build-profiles}, the save of that flow raises the label of \texttt{profiles}, the reader \emph{publish-sample} is re-checked, and the violation is reported to the person who removed the mask, at the time of removal.
+\end{example}
+
+\begin{proposition}[Work caused by a change]\label{prop:cost}
+The check of one flow costs one application of a transfer function per step. Over any sequence of saves and tag changes in which labels only rise, the number of re-checks of flows is at most $|T|\cdot\sum_d w_d\cdot r_d$, where $w_d$ is the number of fields of dataset $d$ and $r_d$ the number of flows that read it.
+\end{proposition}
+
+\begin{proof}
+The label of a field can rise at most $|T|$ times, and each rise causes at most $r_d$ re-checks. \qed
+\end{proof}
+
+The bound is loose; what matters is its shape. The flows that must be examined after a change are the readers of the datasets whose labels rose, which is the set that the platform's impact page already lists for a dataset. Labels can also fall, when a mask is added or a tag is withdrawn. A stored label that is too high stays consistent, so nothing breaks; the labelling merely becomes less precise, and a periodic recomputation from the origin restores precision.
+
+\paragraph{Granularity.} The same construction works with one label per dataset instead of one per field. It is then cheaper and reports more: a flow that reads a table with one personal column is treated as reading personal data even if it selects other columns only. Every violation found at the level of fields is found at the level of datasets, and not conversely. The evaluation measures the difference as false alarms.
+
+\section{Two Tenses and Four Moments}\label{sec:moments}
+
+A policy can be checked at several moments, on different evidence (Table~\ref{tab:moments}).
+
+\begin{table}[t]
+\caption{Moments at which a policy over lineage can be checked.}\label{tab:moments}
+\centering
+\begin{tabular}{p{2.5cm}p{3.9cm}p{4.3cm}}
+\toprule
+Moment & Evidence & Effect of a violation \\
+\midrule
+A flow is saved & the flow definition; stored labels & an error at a step; no new version, no run \\
+A run starts & as above, with parameters resolved & the run is refused \\
+A run has finished & recorded reads and writes & a finding for an audit; a use that was not predicted \\
+A tag or a policy changes & stored labels; readers of the dataset & flows that now violate are listed for their owners \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The first two moments use lineage in the future tense and \emph{prevent}. Targets that a flow takes from parameters are not known when it is saved; the check for those steps is completed when a run starts, where the platform already verifies that the targets exist. The third moment uses lineage in the past tense. It cannot prevent, but it tests the analysis: every read and write that a run records should have been predicted from the definition of the flow. For the standard operators this holds by construction, since the catalog records a use from the same parameters from which the prediction is made. A recorded use that was not predicted is a defect of a transfer function and is worth an alarm of its own. The fourth moment arises because rules and labels change independently of flows: when an owner tags a column as personal, flows that were compliant yesterday may not be today. They are found by raising the label and following Proposition~\ref{prop:save}; nothing needs to run.
+
+\section{Where Soundness Ends}\label{sec:limits-sound}
+
+Theorem~\ref{thm:modular} has three assumptions, and each fails somewhere.
+
+\emph{Labels at the origin are complete.} A column that holds personal data and was never tagged carries nothing to propagate. The analysis reasons about tags, not about content. The platform's content check is the complement: placed on datasets that satisfy a destination condition, it detects addresses and numbers that arrive without a label. A detection there is evidence of a missing tag upstream.
+
+\emph{Transfer functions are sound.} For standard operators this is a property to be verified for each operator, once. For steps that cannot be inspected, soundness is bought with the conservative rule, under one condition that the platform enforces only in part: a step reaches data sources through the operator interface, which demands a declaration. Code that opens a network connection by other means is outside the analysis, as it is outside recorded lineage.
+
+\emph{A sanitizer sanitizes.} Whether a hash of an e-mail address is no longer personal data is a legal and technical question that the analysis does not answer; it records which steps the policy's owner accepts. Keeping the last four characters of a field may be acceptable for a card number and not for a short name. The policy must name modes, not only the operator.
+
+A fourth limit is one of scope. Everything that reads a dataset outside the platform is beyond the lineage graph. A policy over lineage constrains what the platform's flows do with data. It complements access control at the store and does not replace it.
+
+\section{Evaluation Design}\label{sec:eval}
+
+\paragraph{Corpus.} Sources with tables in which some columns are tagged; flows of the standard operators that read, transform and write them, in chains of one to four flows connected by exported datasets; and destinations with and without the tags that policies mention. A share of steps is replaced by user code to vary the share of steps that cannot be inspected.
+
+\paragraph{Ground truth by markers.} Every tagged column is filled with values that contain a unique marker. After the flows have run, the marker is searched in every dataset. A marker in a dataset that satisfies a destination condition is an actual violation; its absence, an actual non-violation. This ground truth is independent of the analysis: it observes where the data went.
+
+\paragraph{Cases.} Direct copies; derivations through templates; passage through two and three flows; passage through user code; masking in an accepted and in a rejected mode; dependence through a filter condition only; and compliant controls of each kind.
+
+Table~\ref{tab:eval} lists the experiments.
+
+\begin{table}[t]
+\caption{Planned experiments (``--'' marks a value not yet measured).}\label{tab:eval}
+\centering
+\begin{tabular}{p{3.2cm}p{6.5cm}r}
+\toprule
+Experiment & Measure & Result \\
+\midrule
+E1 Detection & violations reported at save against marker ground truth: recall and precision, by case & -- \\
+E2 Modularity & flows examined per save and per tag change, against a global recomputation; agreement of the two results & -- \\
+E3 Granularity & false alarms with labels per dataset against labels per field & -- \\
+E4 Opaque steps & precision of E1 against the share of steps that cannot be inspected & -- \\
+E5 Modes & additional reports in strict mode; share of them with a marker at the destination & -- \\
+E6 Two tenses & recorded reads and writes that were not predicted from the flow definition & -- \\
+E7 Missing tags & violations missed because a column was untagged, and the share that the content check finds & -- \\
+E8 Cost & time of the check per save against the number of steps and fields & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Expectations.} Recall in E1 should be complete for explicit flows through standard operators, by Theorem~\ref{thm:modular}; a miss would reveal an unsound transfer function. Precision should fall with the share of opaque steps and be clearly lower with labels per dataset. E2 should show that a save examines one flow in the common case. These are expectations, not findings.
+
+\paragraph{Threats to validity.} Markers show copies of values and not every dependence; a total over marked values contains no marker. Synthetic flows are tidier than real ones. And the usefulness of the method depends on how diligently columns are tagged, which no experiment on a constructed corpus can show.
+
+\section{Related Work}\label{sec:related}
+
+\paragraph{Information flow.} Denning's lattice model \cite{denning76lattice} and the language-based tradition that followed \cite{sabelfeld03ifc}, including decentralized labels with declassification \cite{myers97dlm}, are the theory behind tag propagation; the fixpoint formulation is that of monotone dataflow analysis \cite{kildall73unified,kam77monotone}. We apply this machinery not to programs but to flow definitions, where the operators are few, their parameters name the fields, and the unit of modular analysis, a flow with datasets at its boundary, coincides with the unit that a person saves and owns.
+
+\paragraph{Privacy compliance of data pipelines.} Sen et al.\ check privacy policies, written in a language designed for policy authors, against the data flows of a large map-reduce code base, with a data inventory that maps schema elements to data types \cite{sen14bootstrapping}. Their system analyses jobs after they are written and reports violations to auditors. We share the view of a policy as a constraint on flows of typed data; the differences are the moment, at save and blocking, the modular use of stored labels, and the reliance on operator parameters instead of program analysis. Hippocratic databases attach purposes to data inside the database \cite{agrawal02hippocratic}, and usage control extends access control to obligations after access \cite{park04ucon}; both govern queries and sessions, not pipelines between stores.
+
+\paragraph{Provenance and security.} Provenance has been proposed as a basis for access decisions \cite{park12pbac} and studied as something that must itself be protected \cite{cheney11provsec}. Honest Computing argues for demonstrable lineage as the foundation of rule-based data protection \cite{guitton24honest}. Our use of provenance is prospective: the lineage that a flow will produce is checked before it exists.
+
+\paragraph{Policy languages and declarative validation.} General policy engines evaluate authorization requests against rules \cite{opa,cutler24cedar}. Shape constraints validate knowledge graphs of workflows against declared patterns \cite{garcia26semantics}. Explicit contracts have been proposed for pipeline patterns \cite{rucco25etlt}. A policy over lineage could be expressed in any of these; the contribution here is the reduction to labels and the modular check, not a language.
+
+\paragraph{Lineage capture.} OpenLineage \cite{openlineage} and PROV \cite{provo} describe recorded lineage; fine-grained capture for pipelines \cite{chapman20} would sharpen the audit of the third moment. Where lineage is missing, it can be inferred \cite{brzeski25,dutkiewicz26}; inferred links are hypotheses, and we would not base a blocking decision on them.
+
+\paragraph{Curation platforms.} Systems that prepare training data \cite{chen24datajuicer,nemocurator,liang25dataflow} provide operators that remove or mask personal data. Whether such an operator lies on every path to a published dataset is the question that they leave to the author of a pipeline, and that this paper answers mechanically.
+
+\section{Limitations}\label{sec:limits}
+
+Beyond the limits of soundness in Section~\ref{sec:limits-sound}: the policy forms are two, and rules that count, such as ``no more than a thousand records per day'', or that depend on consent attached to individual rows, are outside them. Tags are per column; data whose sensitivity depends on the row cannot be labelled. Items that are not tables, such as documents, have no fields, and a label can only be attached to the whole item. The conservative treatment of opaque steps can make a policy unusable in an estate where most steps are user code. Labels that fall are only recovered by recomputation. Finally, blocking at save moves a decision to the author of a flow, who then needs a way to ask for an exception; the process around a refusal is not a technical matter and is not treated here.
+
+\section{Conclusion}\label{sec:conclusion}
+
+A rule about what may happen to data is a rule about paths, and the paths of the next run are written in the flow that is about to be saved. Checking the rule there turns a finding of an audit into a validation error with a step and a message, shown to the person who can fix it. The check composes: with labels stored on datasets, each flow is examined alone, and a change is followed only as far as labels rise. What it cannot see, it must assume the worst about, and how much that costs in false alarms is the question on which its practical value depends. The platform we studied has every part needed for the construction and none of the connections; the connections are simple, and the designed experiments are to show whether they are also sufficient.
+
+\begin{thebibliography}{99}
+
+\bibitem{agrawal02hippocratic} Agrawal, R., Kiernan, J., Srikant, R., Xu, Y.: Hippocratic databases. In: International Conference on Very Large Data Bases (VLDB), pp. 143--154 (2002)
+
+\bibitem{brzeski25} Brzeski, M., Roman, A.: Inferring missing data lineage links from schema metadata using transformer-based models. In: Workshop on Applied AI for Database Systems and Applications (AIDB) at VLDB (2025)
+
+\bibitem{chapman20} Chapman, A., Missier, P., Simonelli, G., Torlone, R.: Capturing and querying fine-grained provenance of preprocessing pipelines in data science. Proceedings of the VLDB Endowment \textbf{14}(4), 507--520 (2020)
+
+\bibitem{chen24datajuicer} Chen, D., Huang, Y., Ma, Z., Chen, H., Pan, X., Ge, C., Gao, D., Xie, Y., Liu, Z., Gao, J., Li, Y., Ding, B., Zhou, J.: Data-Juicer: A one-stop data processing system for large language models. In: Companion of the International Conference on Management of Data (SIGMOD) (2024)
+
+\bibitem{cheney11provsec} Cheney, J.: A formal framework for provenance security. In: IEEE Computer Security Foundations Symposium (CSF), pp. 281--293 (2011)
+
+\bibitem{cutler24cedar} Cutler, J.W., Disselkoen, C., Eline, A., et al.: Cedar: A new language for expressive, fast, safe, and analyzable authorization. Proceedings of the ACM on Programming Languages \textbf{8}(OOPSLA1) (2024)
+
+\bibitem{denning76lattice} Denning, D.E.: A lattice model of secure information flow. Communications of the ACM \textbf{19}(5), 236--243 (1976)
+
+\bibitem{dutkiewicz26} Dutkiewicz, J., Misiorek, P., Wrembel, R.: Relational database data lineage ontology. arXiv preprint arXiv:2605.16068 (2026)
+
+\bibitem{garcia26semantics} Garc\'ia V\'azquez, S., Dudarev, V., Ludwig, A., Stricker, M., Acosta, M.: Integrating semantics into research data management: modelling and validating materials science experiment workflows. arXiv preprint arXiv:2608.20879 (2026)
+
+\bibitem{guitton24honest} Guitton, F., Oehmichen, A., Boss\'e, \'E., Guo, Y.: Honest Computing: Achieving demonstrable data lineage and provenance for driving data and process-sensitive policies. arXiv preprint arXiv:2407.14390 (2024)
+
+\bibitem{kam77monotone} Kam, J.B., Ullman, J.D.: Monotone data flow analysis frameworks. Acta Informatica \textbf{7}(3), 305--317 (1977)
+
+\bibitem{kildall73unified} Kildall, G.A.: A unified approach to global program optimization. In: ACM SIGACT-SIGPLAN Symposium on Principles of Programming Languages (POPL), pp. 194--206 (1973)
+
+\bibitem{provo} Lebo, T., Sahoo, S., McGuinness, D. (eds.): PROV-O: The PROV Ontology. W3C Recommendation (2013). \url{https://www.w3.org/TR/prov-o/}
+
+\bibitem{liang25dataflow} Liang, H., Ma, X., Liu, Z., et al.: DataFlow: An LLM-driven framework for unified data preparation and workflow automation in the era of data-centric AI. arXiv preprint arXiv:2512.16676 (2025)
+
+\bibitem{myers97dlm} Myers, A.C., Liskov, B.: A decentralized model for information flow control. In: ACM Symposium on Operating Systems Principles (SOSP), pp. 129--142 (1997)
+
+\bibitem{nemocurator} NVIDIA: NeMo Curator: scalable data pre-processing and curation toolkit for LLMs. \url{https://github.com/NVIDIA/NeMo-Curator} (accessed 2026)
+
+\bibitem{opa} Open Policy Agent: policy-based control for cloud native environments. \url{https://www.openpolicyagent.org} (accessed 2026)
+
+\bibitem{openlineage} OpenLineage: an open framework for data lineage collection and analysis. \url{https://openlineage.io} (accessed 2026)
+
+\bibitem{park12pbac} Park, J., Nguyen, D., Sandhu, R.: A provenance-based access control model. In: International Conference on Privacy, Security and Trust (PST), pp. 137--144 (2012)
+
+\bibitem{park04ucon} Park, J., Sandhu, R.: The UCON$_{\mathrm{ABC}}$ usage control model. ACM Transactions on Information and System Security \textbf{7}(1), 128--174 (2004)
+
+\bibitem{rucco25etlt} Rucco, C., Saad, M., Longo, A.: Formalizing ETLT and ELTL design patterns and proposing enhanced variants: a systematic framework for modern data engineering. arXiv preprint arXiv:2511.03393 (2025)
+
+\bibitem{sabelfeld03ifc} Sabelfeld, A., Myers, A.C.: Language-based information-flow security. IEEE Journal on Selected Areas in Communications \textbf{21}(1), 5--19 (2003)
+
+\bibitem{sen14bootstrapping} Sen, S., Guha, S., Datta, A., Rajamani, S.K., Tsai, J., Wing, J.M.: Bootstrapping privacy compliance in big data systems. In: IEEE Symposium on Security and Privacy, pp. 327--342 (2014)
+
+\end{thebibliography}
+
+\end{document}
