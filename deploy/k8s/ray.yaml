@@ -1,4 +1,6 @@
 # Ray: one head (it only coordinates; run drivers live here) and the workers that do the work.
+# Two images from docker/ray.Dockerfile: idcp-ray-head and idcp-ray-worker. Each starts Ray by itself; the settings
+# below (NODE_IP, RAY_ADDRESS, NUM_CPUS) are all it needs.
 # More workers:   kubectl -n idcp scale deployment ray-worker --replicas=4
 apiVersion: v1
 kind: Service
@@ -28,12 +30,11 @@ spec:
       securityContext: { fsGroup: 100 }
       containers:
         - name: ray
-          image: idcp-ray:dev
+          image: idcp-ray-head:dev
           imagePullPolicy: IfNotPresent
-          command: ["/bin/bash", "-c"]
-          args: ["ray start --head --num-cpus=0 --port=6379 --dashboard-host=0.0.0.0 --dashboard-port=8265 --node-ip-address=$(POD_IP) --block"]
+          # the image starts: ray start --head --num-cpus=0 --port=6379 --dashboard-port=8265 --node-ip-address=$NODE_IP --block
           env:
-            - { name: POD_IP, valueFrom: { fieldRef: { fieldPath: status.podIP } } }
+            - { name: NODE_IP, valueFrom: { fieldRef: { fieldPath: status.podIP } } }
             - { name: PYTHONPATH, value: /app/runtime }
           ports: [{ containerPort: 6379 }, { containerPort: 8265 }]
           volumeMounts:
@@ -66,13 +67,14 @@ spec:
       securityContext: { fsGroup: 100 }
       containers:
         - name: ray
-          image: idcp-ray:dev
+          image: idcp-ray-worker:dev
           imagePullPolicy: IfNotPresent
-          command: ["/bin/bash", "-c"]
-          # --num-cpus is how many steps this worker runs at once; keep it equal to the CPU limit below
-          args: ["ray start --address=ray-head:6379 --num-cpus=4 --node-ip-address=$(POD_IP) --block"]
+          # the image starts: ray start --address=$RAY_ADDRESS --num-cpus=$NUM_CPUS --node-ip-address=$NODE_IP --block
           env:
-            - { name: POD_IP, valueFrom: { fieldRef: { fieldPath: status.podIP } } }
+            - { name: NODE_IP, valueFrom: { fieldRef: { fieldPath: status.podIP } } }
+            - { name: RAY_ADDRESS, value: "ray-head:6379" }
+            # how many steps this worker runs at once; keep it equal to the CPU limit below
+            - { name: NUM_CPUS, value: "4" }
             - { name: PYTHONPATH, value: /app/runtime }
           volumeMounts:
             - { name: hot, mountPath: /data/hot }

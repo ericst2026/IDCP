@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
   IDCP directly on Windows (no Docker), in one command: every step of install\windows.md, part B.
-  Works without internet: everything comes from the offline bundle.
+  Works without internet: everything comes from the kit (idcp-onprem-<version> or idcp-devkit-<version>).
 
   It is meant for developing and trying IDCP on one PC: runs do their work inside the API (no Ray), and cold and
   warm storage are plain folders. At the end MongoDB, the search node, the API and the web app each run in their
@@ -9,15 +9,15 @@
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File install-windows-native.ps1
-  powershell -ExecutionPolicy Bypass -File install-windows-native.ps1 -Bundle E:\idcp-offline -Install D:\idcp
+  powershell -ExecutionPolicy Bypass -File install-windows-native.ps1 -Kit E:\idcp-onprem-1.0.0 -Install D:\idcp
   powershell -ExecutionPolicy Bypass -File install-windows-native.ps1 -NoSearch          # without the search node
 
   The script can be run again: a step that is already done is skipped, and keys that exist are kept. Run it again
   after a restart of the computer to start IDCP (or use tools\native\start-windows.ps1).
 #>
 param(
-  # the offline bundle (default: the bundle this script is in, else C:\idcp-offline)
-  [string]$Bundle = '',
+  # the unpacked kit (default: the kit this script is in, else C:\idcp-kit)
+  [string]$Kit = '',
   # where IDCP goes: the project in <Install>\IDCP, the programs in <Install>\programs, the data in <Install>\data
   [string]$Install = 'C:\idcp',
   # do not set up or start the search node (search then runs on MongoDB; content search is off)
@@ -33,23 +33,26 @@ param(
   [switch]$Watch
 )
 . (Join-Path $PSScriptRoot 'lib.ps1')
-$Bundle = Find-Bundle $Bundle
+$Kit = Find-Kit $Kit
 $App = Join-Path $Install 'IDCP'
 $Programs = Join-Path $Install 'programs'
 $Data = Join-Path $Install 'data'
-$Win = Join-Path $Bundle 'windows'
+$Win = Join-Path $Kit 'installers\windows'
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 
-Say '1/9 Check the bundle'
-Need-InBundle $Bundle @('IDCP\server', 'windows\mongodb-windows-*.zip', 'python\wheels-windows', 'python\requirements-base.txt', 'npm-cache')
-if (-not $NoSearch) { Need-InBundle $Bundle @('windows\elasticsearch-*-windows-x86_64.zip', 'windows\analysis-icu-*.zip') }
-Ok "bundle: $Bundle; install folder: $Install"
+Say '1/9 Check the kit'
+Need-InKit $Kit @('VERSION', 'installers\windows\mongodb-windows-*.zip', 'wheels\windows', 'wheels\requirements-base.txt', 'npm-cache')
+if (-not ((Test-Path (Join-Path $Kit 'app\server')) -or (Test-Path (Join-Path $Kit 'source\idcp.git.bundle')))) { Stop-Install "the kit has no app folder and no source\idcp.git.bundle (looked in $Kit)" }
+if (-not $NoSearch) { Need-InKit $Kit @('installers\windows\elasticsearch-*-windows-x86_64.zip', 'installers\windows\analysis-icu-*.zip') }
+Ok "kit: $Kit (IDCP $((Get-Content (Join-Path $Kit 'VERSION') -TotalCount 1).Trim())); install folder: $Install"
 
 Say '2/9 Node.js, Python and the Visual C++ runtime'
 # an installer runs without questions only from a PowerShell that was started "as administrator"
+# (the release kit keeps the installers in installers\windows; the development kit has Node.js and Python in node\ and python\)
 function Install-Quiet([string]$name, [string]$pattern, [string[]]$arguments) {
-  $file = Get-Item (Join-Path $Win $pattern) -ErrorAction SilentlyContinue | Select-Object -First 1
-  if (-not $file) { Stop-Install "$name is not installed, and the bundle has no windows\$pattern" }
+  $path = Find-InKit $Kit @("installers\windows\$pattern", "node\$pattern", "python\$pattern")
+  if (-not $path) { Stop-Install "$name is not installed, and the kit has no $pattern (looked in installers\windows, node, python)" }
+  $file = Get-Item $path
   if (-not $isAdmin) { Stop-Install "$name is not installed. Either double-click $($file.FullName) and finish its installer, or run this script from a PowerShell started as administrator (it then installs $name itself). Then run this script again, in a NEW PowerShell window." }
   Write-Host "  installing $name ..."
   if ($file.Extension -eq '.msi') { $p = Start-Process msiexec.exe -ArgumentList (@('/i', "`"$($file.FullName)`"") + $arguments) -Wait -PassThru }
@@ -80,7 +83,7 @@ foreach ($tool in 'node', 'npm') {
 Ok "Node.js $(node --version), Python at $python"
 
 Say "3/9 Copy the project to $App"
-Copy-Project $Bundle $App
+Copy-Project $Kit $App
 foreach ($d in 'mongo', 'cold', 'warm', 'hot', 'search') { New-Item -ItemType Directory -Force (Join-Path $Data $d) | Out-Null }
 New-Item -ItemType Directory -Force $Programs | Out-Null
 
@@ -126,12 +129,12 @@ Say '5/9 Install the Python packages (a few minutes)'
 Set-Location $App
 $py = Join-Path $App 'runtime\.venv\Scripts\python.exe'
 if (-not (Test-Path $py)) { Run 'making the Python environment' { & $python -m venv (Join-Path $App 'runtime\.venv') } }
-$wheels = Join-Path $Bundle 'python\wheels-windows'
-Run 'installing the Python packages' { & $py -m pip install --quiet --disable-pip-version-check --no-index --find-links $wheels -r (Join-Path $Bundle 'python\requirements-base.txt') }
+$wheels = Join-Path $Kit 'wheels\windows'
+Run 'installing the Python packages' { & $py -m pip install --quiet --disable-pip-version-check --no-index --find-links $wheels -r (Join-Path $Kit 'wheels\requirements-base.txt') }
 $marker = Join-Path $App 'runtime\.venv\.idcp-optional'
 if (-not (Test-Path $marker)) {
   # more data sources and the text operators; one that has no Windows version is skipped
-  foreach ($pkg in (Get-Content (Join-Path $Bundle 'python\requirements-optional.txt') | Where-Object { $_.Trim() })) {
+  foreach ($pkg in (Get-Content (Join-Path $Kit 'wheels\requirements-optional.txt') | Where-Object { $_.Trim() })) {
     if (-not (Test-Quiet { & $py -m pip install --quiet --disable-pip-version-check --no-index --find-links $wheels $pkg })) { Note "optional Python package skipped: $pkg" }
   }
   Set-Content -Encoding ascii $marker 'done'
@@ -144,7 +147,7 @@ foreach ($part in 'server', 'frontend') {
   if (Test-Path (Join-Path $App "$part\node_modules")) { Ok "$part\node_modules is there" }
   else {
     Push-Location (Join-Path $App $part)
-    try { Run "npm ci ($part)" { npm ci --offline --cache (Join-Path $Bundle 'npm-cache') --no-audit --no-fund --no-update-notifier --logs-max=0 } }
+    try { Run "npm ci ($part)" { npm ci --offline --cache (Join-Path $Kit 'npm-cache') --no-audit --no-fund --no-update-notifier --logs-max=0 } }
     finally { Pop-Location }
   }
 }

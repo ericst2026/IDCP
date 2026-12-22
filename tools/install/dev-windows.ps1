@@ -9,12 +9,12 @@
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File dev-windows.ps1
-  powershell -ExecutionPolicy Bypass -File dev-windows.ps1 -Bundle E:\idcp-offline -Install D:\idcp
+  powershell -ExecutionPolicy Bypass -File dev-windows.ps1 -Kit E:\idcp-devkit-1.0.0 -Install D:\idcp
   powershell -ExecutionPolicy Bypass -File dev-windows.ps1 -NoSearch -WebPort 5281
 #>
 param(
-  # the offline bundle (default: the bundle this script is in, else C:\idcp-offline)
-  [string]$Bundle = '',
+  # the unpacked development kit (default: the kit this script is in, else C:\idcp-kit)
+  [string]$Kit = '',
   # where IDCP goes: the project in <Install>\IDCP, the programs in <Install>\programs, the data in <Install>\data
   [string]$Install = 'C:\idcp',
   # do not set up or start the search node

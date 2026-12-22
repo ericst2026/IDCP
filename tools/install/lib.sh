@@ -13,27 +13,66 @@ need_root() {
   [ "$(id -u)" = "0" ] || fail "run this script with sudo:   sudo bash $0"
 }
 
-# the bundle folder: the one this script is in (<bundle>/IDCP/tools/install), else /opt/idcp-offline
-default_bundle() {
-  local up; up=$(cd "$HERE/../../.." && pwd)
-  if [ -d "$up/images" ] || [ -d "$up/linux" ]; then echo "$up"; else echo /opt/idcp-offline; fi
+# The kit: the unpacked release kit (idcp-onprem-<version>) or development kit (idcp-devkit-<version>).
+# Its folder is the one this script is in (<kit>/scripts, or <kit>/app/tools/install), else /opt/idcp-kit.
+default_kit() {
+  local d
+  for d in "$HERE/.." "$HERE/../../.."; do
+    d=$(cd "$d" 2>/dev/null && pwd) || continue
+    if [ -f "$d/VERSION" ] && [ -d "$d/images" ]; then echo "$d"; return; fi
+  done
+  echo /opt/idcp-kit
 }
-need_in_bundle() {   # need_in_bundle <path inside the bundle>...
+need_in_kit() {   # need_in_kit <path inside the kit>...
   local p
-  [ -d "$BUNDLE" ] || fail "the bundle folder $BUNDLE does not exist. Copy idcp-offline to this machine first (install/centos.md), or give its place:  sudo bash $0 /path/to/idcp-offline"
+  [ -d "$KIT" ] || fail "the kit folder $KIT does not exist. Unpack the kit on this machine first (docs/install/centos.md), or give its place:  sudo bash $0 /path/to/the/kit"
   for p in "$@"; do
-    compgen -G "$BUNDLE/$p" >/dev/null || fail "the bundle has no $p (looked in $BUNDLE). Make the bundle again: install/offline-bundle.md"
+    compgen -G "$KIT/$p" >/dev/null || fail "the kit has no $p (looked in $KIT). The kit's README.md lists what it holds and what was left out"
   done
 }
-
-# dnf that installs only from the bundle, never from the internet
-bundle_dnf() {
-  dnf --repofrompath="idcp,file://$BUNDLE/linux/rpms" --repo=idcp --nogpgcheck --setopt=idcp.module_hotfixes=true "$@"
+# kit_find <pattern>...: the first file or folder of the kit that fits one of the patterns (the newest by name)
+kit_find() {
+  local p f
+  for p in "$@"; do
+    f=$( { compgen -G "$KIT/$p" || true; } | sort -V | tail -1 )
+    if [ -n "$f" ]; then echo "$f"; return 0; fi
+  done
+  return 1
 }
-# install RPM packages from the bundle unless they are all there already
+# the file with the container images, and the list of the images in it (one per line, next to it)
+kit_images() { kit_find 'images/idcp-images-*.tar.gz' 'images/idcp-devkit-images-*.tar.gz'; }
+kit_image_list() { local f; f=$(kit_images); cat "${f%.tar.gz}.txt"; }
+# the tag of the kit's IDCP images: its version in a release kit, "dev" in a development kit
+kit_tag() { if kit_image_list | grep -qx 'idcp-api:dev'; then echo dev; else tr -d ' \r\n' < "$KIT/VERSION"; echo; fi; }
+# load the kit's images into Docker unless they are all there already
+load_images() {
+  local image missing=0
+  for image in $(kit_image_list); do docker image inspect "$image" >/dev/null 2>&1 || missing=1; done
+  if [ $missing = 1 ]; then docker load < "$(kit_images)"; else ok "all images are loaded already"; fi
+}
+# copy_app <folder>: the project, from the release kit's app folder or from the development kit's git bundle
+copy_app() {
+  local app=$1
+  if [ -d "$app" ]; then ok "the project is in $app already (left as it is)"; return; fi
+  mkdir -p "$(dirname "$app")"
+  if [ -d "$KIT/app" ]; then cp -r "$KIT/app" "$app"; ok "the project is in $app"
+  elif [ -f "$KIT/source/idcp.git.bundle" ]; then
+    command -v git >/dev/null 2>&1 || need_packages git
+    git clone --quiet "$KIT/source/idcp.git.bundle" "$app"
+    ok "the project with its history (git) is in $app"
+  else fail "the kit has no app folder and no source/idcp.git.bundle (looked in $KIT)"
+  fi
+}
+
+# dnf that installs only from the kit, never from the internet
+kit_dnf() {
+  dnf --repofrompath="idcp,file://$KIT/installers/linux/el8/rpms" --repo=idcp --nogpgcheck --setopt=idcp.module_hotfixes=true "$@"
+}
+# install RPM packages from the kit unless they are all there already
 need_packages() {
   if rpm -q "$@" >/dev/null 2>&1; then ok "installed already: $*"; return; fi
-  bundle_dnf install -y "$@"
+  need_in_kit 'installers/linux/el8/rpms/repodata'
+  kit_dnf install -y "$@"
 }
 
 new_secret() { openssl rand -base64 32 2>/dev/null || head -c 32 /dev/urandom | base64; }
@@ -42,6 +81,18 @@ set_key() {
   local file=$1 key=$2 value=$3
   touch "$file"
   if grep -qE "^$key=.+" "$file"; then return 0; fi
+  if grep -qE "^$key=" "$file"; then
+    local tmp; tmp=$(mktemp)
+    awk -v k="$key" -v v="$value" 'index($0, k "=") == 1 { print k "=" v; next } { print }' "$file" > "$tmp"
+    cat "$tmp" > "$file"; rm -f "$tmp"
+  else
+    printf '%s=%s\n' "$key" "$value" >> "$file"
+  fi
+}
+# put_key <file> <KEY> <value>: writes KEY=value, also over an older value (for settings that are not secrets)
+put_key() {
+  local file=$1 key=$2 value=$3
+  touch "$file"
   if grep -qE "^$key=" "$file"; then
     local tmp; tmp=$(mktemp)
     awk -v k="$key" -v v="$value" 'index($0, k "=") == 1 { print k "=" v; next } { print }' "$file" > "$tmp"

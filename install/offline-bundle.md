@@ -1,10 +1,15 @@
-# The offline bundle: everything IDCP needs without internet
+# The offline kits: everything IDCP needs without internet
 
-A machine without internet cannot download anything, so you first collect everything on a PC **with** internet. The result is one folder, the **offline bundle**. You copy it to the other machines (USB drive, network share) and follow the guide of that machine.
+A machine without internet cannot download anything, so you first collect everything on a PC **with** internet. The result is two files:
 
-**What you will have at the end:** the folder `idcp-offline` (about 15 to 20 GB), holding the project, the container images, the npm packages, the Python packages, and the installers for Windows, CentOS and Kubernetes.
+| File | For | Size |
+|---|---|---|
+| `idcp-onprem-<version>.tar` | **installing and running** IDCP: Windows, CentOS, Docker, Kubernetes | about 5 to 7 GB |
+| `idcp-devkit-<version>.tar` | **developing** IDCP: the source with its history, the development images, every package, the tools | about 6 to 8 GB |
 
-**Time needed:** 1 to 3 hours, almost all of it waiting for downloads.
+Each has a small file next to it, `<name>.tar.sha256`, to check that the copy is intact. You carry the files to the other machines (USB drive, network share) and follow the guide of that machine.
+
+**Time needed:** 1 to 3 hours on a normal connection, almost all of it waiting for downloads.
 
 ---
 
@@ -12,76 +17,124 @@ A machine without internet cannot download anything, so you first collect everyt
 
 | Needed | Why | Check |
 |---|---|---|
-| Windows 10 or 11 (64-bit) | the script is a PowerShell script | |
+| Windows 10 or 11 (64-bit) | the download script is a PowerShell script | |
 | Docker Desktop, running | builds and saves the images; makes the Linux packages | `docker --version` |
+| Git for Windows | its Git Bash runs the scripts that make the kits | `git --version` |
 | Node.js 20 or newer | collects the npm packages for Windows | `node --version` |
 | Python 3.12 | collects the Python packages for Windows | `python --version` (or the project has `runtime\.venv`) |
-| 40 GB free disk space | the bundle, plus Docker's own copies of the images | |
+| 60 GB free disk space | the downloads, the two kits, and Docker's own copies of the images | |
 
 Docker Desktop and Node.js: see [windows.md](windows.md), part A, steps 2 and 3 (on this PC you can download them the normal way).
 
-## 2. Make the bundle
+## 2. Download, build, make the release kit
 
-Open **PowerShell**, go to the project folder and run the script:
+Open **PowerShell**, go to the project folder and run:
 
 ```powershell
 cd D:\ttm\IDCP
-powershell -ExecutionPolicy Bypass -File tools\offline\pack.ps1
+powershell -ExecutionPolicy Bypass -File tools\release\make-release.ps1 -Fetch -Build
 ```
 
-The bundle is written next to the project, in `D:\ttm\idcp-offline`. To write it somewhere else (for example straight to a USB drive), add `-Out E:\idcp-offline`.
+It does three things, and prints a line for each step:
 
-The script prints a line for each part it starts (`=== Images ...`, `=== Npm ...`). It ends with a table of what is in the bundle, and with warnings if something could not be downloaded.
+1. **Download** (`-Fetch`): the installers, programs and packages go into the download folder next to the project, `D:\ttm\idcp-offline`. This is the script `tools\offline\pack.ps1`.
+2. **Build** (`-Build`): IDCP's images are built from the source. This is `tools/release/build-images.sh`.
+3. **Make the kit**: the images, the project, the scripts, the guides and the downloads are put together as `D:\ttm\idcp-release\idcp-onprem-<version>.tar`.
 
-**If it stops** (network error, Docker not running): fix the cause and run the same command again. Files that are already in the bundle are not downloaded again.
+The version is the text in the file `VERSION` in the project folder (for example `1.0.0`). Change it there before you make the kits of a new version.
 
-**Check:** the last lines say `The bundle is in ...`. Open `CONTENTS.txt` in the bundle: it lists each folder with its size, and under *Not complete* anything that is missing.
+**If it stops** (network error, Docker not running): fix the cause and run the same command again. A file that is already downloaded is not downloaded again, and a download that broke off goes on where it stopped.
 
-## 3. What is in the bundle
+**A slow connection.** The kit is made even when a download is missing: what is missing is listed at the end, and in the kit's `README.md` under *Not in this kit*. Run the command again later (without `-Build`) to add the rest.
+
+**Check:** the last lines name the two files, `idcp-onprem-<version>.tar` and `idcp-onprem-<version>.tar.sha256`, and there is no line `the kit is NOT complete`.
+
+## 3. Make the development kit
+
+```powershell
+git status            # commit your changes first: the kit's source is what git has
+powershell -ExecutionPolicy Bypass -File tools\release\make-devkit.ps1
+```
+
+It uses the images and the download folder of step 2, and writes `D:\ttm\idcp-release\idcp-devkit-<version>.tar`.
+
+**Check:** the last lines name `idcp-devkit-<version>.tar`. If the script says that files *are not committed*, commit them and run it again: a change that is not committed is not in the kit's source.
+
+## 4. What is in the kits
+
+The release kit, unpacked:
 
 | Folder | What it holds | Used by |
 |---|---|---|
-| `IDCP\` | the project (with `node_modules` for Windows; without your data and without `runtime\tests\cloud.env`) | every guide |
-| `images\idcp-core.tar` | the container images: `idcp-api`, `idcp-ray`, `idcp-search`, `idcp-web`, `idcp-web-dev`, `mongo:7`, `bitnamilegacy/minio` | Docker, Kubernetes |
-| `npm-cache\` | every npm package of the web app and the server, for Windows and Linux | developing, CentOS without Docker |
-| `python\wheels-windows\` | every Python package, for Windows (Python 3.12) | Windows without Docker, tests |
-| `python\wheels-linux\` | every Python package, for CentOS 8 (Python 3.12), with Ray | CentOS without Docker |
-| `windows\` | installers: Node.js, Python, Docker Desktop, WSL, Git, the Visual C++ runtime; MongoDB, mongosh, Elasticsearch and its ICU plugin as zip files | Windows |
-| `linux\rpms\` | Docker, nginx and what they depend on, as a package repository `dnf` can use offline | CentOS |
-| `linux\` | Node.js, Python 3.12 (a ready-made folder), MongoDB, mongosh, Elasticsearch, the ICU plugin, MinIO (`minio`, `mc`) | CentOS without Docker |
-| `k8s\` | k3s (a small Kubernetes): its program, its images, its install script, its SELinux package | Kubernetes |
-| `CONTENTS.txt` | the list of the above, with sizes and warnings | you |
+| `images\` | `idcp-images-<version>.tar.gz`: the images `idcp-api`, `idcp-web`, `idcp-ray-head`, `idcp-ray-worker`, `idcp-search` (tag: the version), `mongo:7`, `bitnamilegacy/minio` | Docker, Kubernetes |
+| `compose\`, `k8s\`, `systemd\` | the files for Docker Compose, Kubernetes and systemd | each install |
+| `app\` | the IDCP source of this version (without your data, your keys and `runtime\tests\cloud.env`) | installs without Docker; the scripts copy it to the install folder |
+| `installers\windows\` | Docker Desktop, WSL; Node.js, Python, the Visual C++ runtime, MongoDB, mongosh, Elasticsearch and its ICU plugin | Windows |
+| `installers\linux\el8\rpms\` | Docker 26.1 with Compose, nginx, git and what they depend on, as a package repository `dnf` can use offline | CentOS |
+| `installers\linux\` | Node.js, Python 3.12 (a ready-made folder), MongoDB, mongosh, Elasticsearch, the ICU plugin, MinIO (`minio`, `mc`) | CentOS without Docker |
+| `installers\k3s\` | k3s (a small Kubernetes): its program, its images, its install script, its SELinux package | Kubernetes |
+| `npm-cache\`, `wheels\` | the npm packages and the Python packages (Python 3.12, Windows and CentOS 8) | installs without Docker |
+| `scripts\` | the one-command install scripts, `load-images`, `make-secrets` | every guide |
+| `docs\` | these guides | you |
+| `README.md`, `INSTALL.md`, `SHA256SUMS` | what is in the kit and what is missing; the install in short; the checksum of every file | you |
 
-## 4. Options
+The development kit has the same `npm-cache`, `wheels`, `installers`, `scripts` and `docs`, and in place of the rest:
 
-| You want | Add to the command |
+| Folder | What it holds |
 |---|---|
-| only some parts (after a change, or after a failed part) | `-Only Images,Npm` (parts: `Project`, `Images`, `Npm`, `Python`, `Windows`, `Linux`, `K8s`) |
-| the test databases too (PostgreSQL, Kafka and the others that `docker compose --profile connectors` starts): about 15 GB more | `-WithTestSystems` |
+| `source\idcp.git.bundle` | the repository with its full history: `git clone source/idcp.git.bundle` |
+| `images\` | `idcp-devkit-images-<version>.tar.gz`: the development images (tag `dev`, with the web app's dev server `idcp-web-dev`), `mongo:7`, `bitnamilegacy/minio`, and the images they are built from (`node:22-bookworm-slim`, `nginx:1.27-alpine`, `rayproject/ray:2.49.2-py312`, `elasticsearch:8.15.3`) |
+| `node\`, `python\` | Node.js 22 and Python 3.12 for Windows and Linux |
+| `tools\` | Git for Windows, Visual Studio Code (Windows installer, RPM for CentOS 8) |
+
+## 5. Options
+
+The download step by itself, with its options:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\offline\pack.ps1 -Only Python,Linux
+```
+
+| You want | Add to `pack.ps1` |
+|---|---|
+| only some parts (after a failed part) | `-Only Npm,Python` (parts: `Npm`, `Python`, `Windows`, `Linux`, `K8s`, `Tools`) |
+| the test databases too (PostgreSQL, Kafka and the others that `docker compose --profile connectors` starts): about 15 GB more, into `images\idcp-test-systems.tar` of the download folder | `-WithTestSystems` |
 | packages for CentOS Stream 9 / RHEL 9 in place of CentOS 8 | `-LinuxImage quay.io/centos/centos:stream9 -MongoLinux rhel90 -El el9` |
 | another version of a program | `-NodeLine latest-v22.x`, `-PythonVersion 3.12.10`, `-MongoVersion 7.0.14`, `-ElasticVersion 8.15.3`, `-K3sVersion v1.31.4+k3s1` |
 
-**The Linux packages are made for CentOS 8** (CentOS Linux 8, CentOS Stream 8, and the systems built like it: RHEL 8, Rocky Linux 8, AlmaLinux 8). CentOS 8's own package servers are closed, so the RPM packages come from AlmaLinux 8, which is made to match it, and the Python packages are built for its system libraries (glibc 2.28). For **CentOS Stream 9 / RHEL 9** make the bundle with `-LinuxImage quay.io/centos/centos:stream9 -MongoLinux rhel90 -El el9`. CentOS 7 cannot run Node.js 22 or Python 3.12, so IDCP can run there only in Docker.
+**The Linux packages are made for CentOS 8** (CentOS Linux 8, CentOS Stream 8, and the systems built like it: RHEL 8, Rocky Linux 8, AlmaLinux 8). CentOS 8's own package servers are closed, so the RPM packages come from AlmaLinux 8, which is made to match it, and Docker's packages from Docker's own CentOS 8 repository (the last version there is Docker 26.1).
 
-## 5. Copy the bundle
+The other scripts in `tools\release` (run them in Git Bash, or on Linux):
 
-Copy the whole `idcp-offline` folder to a USB drive or a network share.
-
-- A USB drive must be formatted as **exFAT or NTFS**: `idcp-core.tar` is larger than 4 GB, which FAT32 cannot hold.
-- On the other machine, put it in a simple place without spaces in the path. The guides use `C:\idcp-offline` (Windows) and `/opt/idcp-offline` (CentOS).
-
-**Check (on the other machine):** `idcp-offline\CONTENTS.txt` opens, and `images\idcp-core.tar` has the same size as on the first PC.
-
-## 6. When IDCP changes later
-
-After a change to the code, bring the bundle up to date and copy it again:
-
-| What changed | Run |
+| Script | What it does |
 |---|---|
-| only code (`server\`, `runtime\`, `frontend\src\`) | `-Only Project` copies the project again. The machine without internet then puts the code into its images itself: [docker.md](docker.md), *Update the code without internet* |
-| a library (`package.json`, `requirements-*.txt`, a Dockerfile) | `-Only Project,Images,Npm,Python` |
-| everything | the command of step 2 again |
+| `build-images.sh` | builds IDCP's images; `--from-previous` builds on top of the images on this PC, without downloading the libraries again (for a slow connection, or when only code changed) |
+| `package-images.sh onprem\|devkit <folder>` | saves a kit's images into one `.tar.gz` with its checksum |
+| `make-release.sh`, `make-devkit.sh` | make the kits (what `make-release.ps1` and `make-devkit.ps1` start) |
+| `load-images.sh`, `load-images.ps1` | load a kit's images on the other machine: into Docker, into k3s (`--containerd`), or pushed to a registry |
+| `make-secrets.sh`, `make-secrets.ps1` | make the three keys of an installation |
 
-## 7. Next
+## 6. Carry the kits
 
-Go to the guide of the machine you install on: [windows.md](windows.md), [centos.md](centos.md) or [kubernetes.md](kubernetes.md).
+Copy the `.tar` file and its `.sha256` file to a USB drive or a network share.
+
+- A USB drive must be formatted as **exFAT or NTFS**: the files are larger than 4 GB, which FAT32 cannot hold.
+- On the other machine, check and unpack the file as the guide of that machine says (the first step of [windows.md](windows.md), [centos.md](centos.md) or [offline-development.md](offline-development.md)).
+
+**Check (on the other machine):** `sha256sum -c idcp-onprem-<version>.tar.sha256` says `OK` (on Windows: `(Get-FileHash idcp-onprem-<version>.tar).Hash` prints the same letters and digits as the `.sha256` file holds).
+
+## 7. When IDCP changes later
+
+| What changed | Do |
+|---|---|
+| only code (`server\`, `runtime\`, `frontend\src\`) | set the new version in `VERSION`, then `make-release.ps1 -Build` and `make-devkit.ps1`. (Or, on the machine without internet, put the code into its images there: [docker.md](docker.md), *Update the code without internet*.) |
+| a library (`package.json`, `requirements-*.txt`) | `make-release.ps1 -Fetch -Build`, then `make-devkit.ps1` |
+| a Python library of the Ray images | edit `runtime\requirements-ray.txt`, then as the line above |
+
+On the other machine, **with Docker**: unpack the new kit and run the same install script again from the new kit folder. It loads the new images, sets the new version and starts IDCP again; data and keys stay.
+
+An install **without Docker** is not updated this way: its script leaves a project folder that exists as it is, so the new code is not put in place. There is no tested update step for it yet.
+
+## 8. Next
+
+Go to the guide of the machine you install on: [windows.md](windows.md), [centos.md](centos.md) or [kubernetes.md](kubernetes.md). For developing: [offline-development.md](offline-development.md).

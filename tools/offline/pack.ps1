@@ -1,22 +1,24 @@
 <#
 .SYNOPSIS
-  Makes the IDCP offline bundle: one folder with everything needed to install, run and develop IDCP on machines
-  without internet (Windows, CentOS, Docker, Kubernetes). Run it on a Windows PC WITH internet and Docker Desktop.
+  Fills the download folder of the IDCP kits: everything the release kit and the development kit take from the
+  internet (installers, programs, RPM packages, npm and Python packages). Run it on a Windows PC WITH internet
+  access and Docker Desktop. The kits themselves are made from this folder and the images by
+  tools\release\make-release.ps1 and make-devkit.ps1.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File tools\offline\pack.ps1
   powershell -ExecutionPolicy Bypass -File tools\offline\pack.ps1 -Out E:\idcp-offline
-  powershell -ExecutionPolicy Bypass -File tools\offline\pack.ps1 -Only Images,Npm      # only some parts
+  powershell -ExecutionPolicy Bypass -File tools\offline\pack.ps1 -Only Npm,Python      # only some parts
   powershell -ExecutionPolicy Bypass -File tools\offline\pack.ps1 -WithTestSystems      # + the connector test databases
 
-  A part that is already in the bundle is not downloaded again, so the script can be run again after a network error.
-  What each part is for: install/offline-bundle.md
+  A file that is already in the folder is not downloaded again, and a download that broke off goes on where it
+  stopped: the script can be run again after a network error. What each part is for: install/offline-bundle.md
 #>
 param(
   [string]$Out = '',
-  # Project, Images, Npm, Python, Windows, Linux, K8s (empty: all)
+  # Npm, Python, Windows, Linux, K8s, Tools (empty: all)
   [string[]]$Only = @(),
-  # also save the images of the connector test systems (PostgreSQL, Kafka, ...): about 15 GB more
+  # also save the images of the connector test systems (PostgreSQL, Kafka, ...) into images\: about 15 GB more
   [switch]$WithTestSystems,
   # the Linux the RPM packages are made for: a container image of a CentOS 8 compatible Linux (CentOS 8's own
   # package servers are closed). The Python wheels are built in $WheelImage (glibc 2.28, as on CentOS 8).
@@ -36,7 +38,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $Only = @($Only | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })   # -File passes "A,B" as one text
-$known = 'Project', 'Images', 'Npm', 'Python', 'Windows', 'Linux', 'K8s'
+$known = 'Npm', 'Python', 'Windows', 'Linux', 'K8s', 'Tools'
 foreach ($o in $Only) { if ($known -notcontains $o) { throw "unknown part '$o': use $($known -join ', ')" } }
 $ProgressPreference = 'SilentlyContinue'
 $Root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -83,6 +85,20 @@ function Get-File([string]$url, [string]$dest, [switch]$Soft) {
   }
   Move-Item -Force "$dest.part" $dest
 }
+# is a file like this in the folder already? (then the question "which is the newest" is not asked again)
+function Test-Have([string]$dir, [string]$like) {
+  $have = Get-Item (Join-Path $dir $like) -ErrorAction SilentlyContinue | Where-Object { $_.Extension -ne '.part' } | Select-Object -First 1
+  if ($have) { Write-Host "have  $($have.Name)"; return $true }
+  return $false
+}
+# download the file an address passes on to (the newest one), under the name it has there
+function Get-Latest([string]$url, [string]$dir, [string]$like) {
+  if (Test-Have $dir $like) { return }
+  $final = curl.exe --silent --location --head --output NUL --write-out '%{url_effective}' $url
+  $name = @(([uri]::UnescapeDataString("$final") -split '[/?]') | Where-Object { $_ -like $like }) | Select-Object -Last 1
+  if (-not $name) { Problem "could not find the name of the file behind $url"; return }
+  Get-File $final (Join-Path $dir $name) -Soft
+}
 # the download address of a file in a GitHub project's latest release, by a pattern on its name
 function Get-ReleaseAsset([string]$repo, [string]$pattern) {
   try {
@@ -97,54 +113,28 @@ function Need-Docker() {
   if (-not (Test-Quiet { docker info })) { throw 'Docker is not running: start Docker Desktop and wait for "Engine running"' }
 }
 
-# ---------------------------------------------------------------- the project itself
-if (Want 'Project') {
-  # .env holds this PC's own keys: every installation makes new ones (the guides' "Set the keys" step).
-  # "IDCP Papers" (writing in progress) and idfp-export-*.zip (exports made while testing) are not part of an installation.
-  Say 'Project: a copy of the IDCP folder (with the Windows node_modules, without data and secrets)'
-  $dest = New-Dir (Join-Path $Out 'IDCP')
-  robocopy $Root $dest /MIR /NFL /NDL /NJH /NP /R:1 /W:1 `
-    /XD (Join-Path $Root 'data') '.venv' '__pycache__' '.pytest_cache' (Join-Path $Root 'frontend\dist') (Join-Path $Root 'IDCP Papers') `
-    /XF 'cloud.env' '.env' '*.pyc' 'idfp-export-*.zip' | Out-Null
-  if ($LASTEXITCODE -ge 8) { throw "copying the project failed (robocopy exit code $LASTEXITCODE)" }
-  $global:LASTEXITCODE = 0
-  # robocopy leaves what it skips in a copy made earlier: take those out too
-  foreach ($x in '.env', 'server\.env', 'runtime\tests\cloud.env', 'IDCP Papers') { Remove-Item -Recurse -Force (Join-Path $dest $x) -ErrorAction SilentlyContinue }
-  Remove-Item -Force (Join-Path $dest 'idfp-export-*.zip') -ErrorAction SilentlyContinue
-  New-Dir (Join-Path $dest 'data\hot') | Out-Null
-}
+# The project itself and IDCP's images are not handled here: tools\release\make-release.sh and make-devkit.sh put
+# them into the kits (the source from git, the images with "docker save").
 
-# ---------------------------------------------------------------- container images
-if (Want 'Images') {
-  Say 'Images: build the IDCP images and save them with MongoDB and MinIO into images\idcp-core.tar'
+# ---------------------------------------------------------------- the connector test systems (only when asked for)
+if ($WithTestSystems) {
+  $script:Part = 'Images'
+  Say 'Images: the connector test systems into images\idcp-test-systems.tar'
   Need-Docker
   $images = New-Dir (Join-Path $Out 'images')
-  $env:IDFP_JWT_SECRET = 'build-only'; $env:IDFP_WORKER_TOKEN = 'build-only'   # only so the production file can be read
   Push-Location $Root
   try {
-    Run 'building the images' { docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile ui build }
-    $core = @('idcp-api:dev', 'idcp-ray:dev', 'idcp-search:dev', 'idcp-web:dev', 'idcp-web-dev:dev', 'mongo:7', 'bitnamilegacy/minio:2025.4.22')
-    foreach ($i in @('mongo:7', 'bitnamilegacy/minio:2025.4.22')) {
-      if (-not (Test-Quiet { docker image inspect $i })) { Run "pulling $i" { docker pull $i } }
+    $profiles = @('connectors', 'c-db', 'c-misc', 'c-oracle', 'c-milvus', 'c-hdfs') | ForEach-Object { '--profile'; $_ }
+    $all = docker compose @profiles config --images
+    $test = @($all | Where-Object { $_ -and ($_ -notmatch '^idcp-') -and ($_ -ne 'mongo:7') -and ($_ -notmatch '^bitnamilegacy/minio') } | Sort-Object -Unique)
+    $got = @()
+    foreach ($i in $test) {
+      docker pull $i
+      if ($LASTEXITCODE -eq 0) { $got += $i } else { Problem "could not pull $i (left out)" }
     }
-    Write-Host 'saving (about 10 GB, several minutes)...'
-    Run 'saving the images' { docker save -o (Join-Path $images 'idcp-core.tar') $core }
-    Set-Content -Encoding ascii (Join-Path $images 'idcp-core.txt') $core
-
-    if ($WithTestSystems) {
-      Say 'Images: the connector test systems into images\idcp-test-systems.tar'
-      $profiles = @('connectors', 'c-db', 'c-misc', 'c-oracle', 'c-milvus', 'c-hdfs') | ForEach-Object { '--profile'; $_ }
-      $all = docker compose @profiles config --images
-      $test = @($all | Where-Object { $_ -and ($core -notcontains $_) -and ($_ -notmatch '^idcp-') } | Sort-Object -Unique)
-      $got = @()
-      foreach ($i in $test) {
-        docker pull $i
-        if ($LASTEXITCODE -eq 0) { $got += $i } else { Problem "could not pull $i (left out)" }
-      }
-      Run 'saving the test systems' { docker save -o (Join-Path $images 'idcp-test-systems.tar') $got }
-      Set-Content -Encoding ascii (Join-Path $images 'idcp-test-systems.txt') $got
-    }
-  } finally { Pop-Location; Remove-Item Env:IDFP_JWT_SECRET, Env:IDFP_WORKER_TOKEN -ErrorAction SilentlyContinue }
+    Run 'saving the test systems' { docker save -o (Join-Path $images 'idcp-test-systems.tar') $got }
+    Set-Content -Encoding ascii (Join-Path $images 'idcp-test-systems.txt') $got
+  } finally { Pop-Location }
 }
 
 # ---------------------------------------------------------------- npm packages (web app, server)
@@ -162,7 +152,7 @@ if (Want 'Npm') {
       try { Run "npm ci ($part, Windows)" { npm ci --cache $cache --ignore-scripts --no-audit --no-fund --loglevel=error } }
       finally { Pop-Location }
     }
-  } else { Problem 'npm is not installed on this PC: the Windows packages were not added to npm-cache (the project copy still has node_modules)' }
+  } else { Problem 'npm is not installed on this PC: the Windows packages were not added to npm-cache' }
   Need-Docker
   $sh = 'set -e; for p in frontend server; do cd /w/$p; rm -rf node_modules; npm ci --cache /cache --ignore-scripts --no-audit --no-fund --loglevel=error; done'
   Run 'npm ci (Linux)' { docker run --rm -v "${cache}:/cache" -v "${work}:/w" node:22-bookworm-slim sh -c $sh }
@@ -170,11 +160,11 @@ if (Want 'Npm') {
 }
 
 # ---------------------------------------------------------------- Python packages
-# the libraries the Ray image adds for the text operators (docker/ray.Dockerfile)
-$PyOptional = @('ray[default]==2.49.2', 'regex>=2024.4', 'ftfy>=6.2', 'fasttext-wheel', 'beautifulsoup4', 'comment_parser', 'python-magic', 'sentencepiece')
 function Read-Requirements([string]$file) {
   return @(Get-Content $file | ForEach-Object { ($_ -split '\s+#')[0].Trim() } | Where-Object { $_ -and ($_ -notmatch '^#') })
 }
+# Ray itself and the libraries of the Ray images (runtime\requirements-ray.txt)
+$PyOptional = @('ray[default]==2.49.2') + (Read-Requirements (Join-Path $Root 'runtime\requirements-ray.txt'))
 if (Want 'Python') {
   $py = New-Dir (Join-Path $Out 'python')
   # on a slow connection pip waits longer and tries more often: a page it could not read would look like a missing package
@@ -226,10 +216,10 @@ if (Want 'Windows') {
   Get-File "https://www.python.org/ftp/python/$PythonVersion/python-$PythonVersion-amd64.exe" (Join-Path $win "python-$PythonVersion-amd64.exe")
   Get-File 'https://aka.ms/vs/17/release/vc_redist.x64.exe' (Join-Path $win 'vc_redist.x64.exe')
   Get-File 'https://desktop.docker.com/win/main/amd64/Docker%20Desktop%20Installer.exe' (Join-Path $win 'Docker Desktop Installer.exe')
-  $a = Get-ReleaseAsset 'microsoft/WSL' '^wsl\..*\.x64\.msi$'
-  if ($a) { Get-File $a.browser_download_url (Join-Path $win $a.name) -Soft }
-  $a = Get-ReleaseAsset 'git-for-windows/git' '^Git-[\d.]+-64-bit\.exe$'
-  if ($a) { Get-File $a.browser_download_url (Join-Path $win $a.name) -Soft }
+  if (-not (Test-Have $win 'wsl.*x64.msi')) {
+    $a = Get-ReleaseAsset 'microsoft/WSL' '^wsl\..*\.x64\.msi$'
+    if ($a) { Get-File $a.browser_download_url (Join-Path $win $a.name) -Soft }
+  }
   # for IDCP without Docker
   Get-File "https://fastdl.mongodb.org/windows/mongodb-windows-x86_64-$MongoVersion.zip" (Join-Path $win "mongodb-windows-x86_64-$MongoVersion.zip")
   Get-File "https://downloads.mongodb.com/compass/mongosh-$MongoshVersion-win32-x64.zip" (Join-Path $win "mongosh-$MongoshVersion-win32-x64.zip")
@@ -246,8 +236,10 @@ if (Want 'Linux') {
   Get-File "https://nodejs.org/dist/$NodeLine/$tar" (Join-Path $lin $tar)
   Get-File "https://fastdl.mongodb.org/linux/mongodb-linux-x86_64-$MongoLinux-$MongoVersion.tgz" (Join-Path $lin "mongodb-linux-x86_64-$MongoLinux-$MongoVersion.tgz")
   # Python 3.12 as one folder that runs on any Linux since glibc 2.17 (CentOS 8 has no Python 3.12 package)
-  $a = Get-ReleaseAsset 'astral-sh/python-build-standalone' '^cpython-3\.12\.\d+\+\d+-x86_64-unknown-linux-gnu-install_only\.tar\.gz$'
-  if ($a) { Get-File $a.browser_download_url (Join-Path $lin $a.name) -Soft }
+  if (-not (Test-Have $lin 'cpython-3.12.*-x86_64-unknown-linux-gnu-install_only.tar.gz')) {
+    $a = Get-ReleaseAsset 'astral-sh/python-build-standalone' '^cpython-3\.12\.\d+\+\d+-x86_64-unknown-linux-gnu-install_only\.tar\.gz$'
+    if ($a) { Get-File $a.browser_download_url (Join-Path $lin $a.name) -Soft }
+  }
   Get-File "https://downloads.mongodb.com/compass/mongosh-$MongoshVersion-linux-x64.tgz" (Join-Path $lin "mongosh-$MongoshVersion-linux-x64.tgz")
   Get-File "https://artifacts.elastic.co/downloads/elasticsearch/elasticsearch-$ElasticVersion-linux-x86_64.tar.gz" (Join-Path $lin "elasticsearch-$ElasticVersion-linux-x86_64.tar.gz")
   Get-File "https://artifacts.elastic.co/downloads/elasticsearch-plugins/analysis-icu/analysis-icu-$ElasticVersion.zip" (Join-Path $lin "analysis-icu-$ElasticVersion.zip")
@@ -272,13 +264,27 @@ if (Want 'K8s') {
   Get-File "https://github.com/k3s-io/k3s/releases/download/$v/k3s" (Join-Path $k8s 'k3s')
   Get-File "https://github.com/k3s-io/k3s/releases/download/$v/k3s-airgap-images-amd64.tar.zst" (Join-Path $k8s 'k3s-airgap-images-amd64.tar.zst')
   Get-File 'https://get.k3s.io' (Join-Path $k8s 'install.sh')
-  $a = Get-ReleaseAsset 'k3s-io/k3s-selinux' "$El\.noarch\.rpm`$"
-  if ($a) { Get-File $a.browser_download_url (Join-Path $k8s $a.name) -Soft }
+  if (-not (Test-Have $k8s "k3s-selinux-*.$El.noarch.rpm")) {
+    $a = Get-ReleaseAsset 'k3s-io/k3s-selinux' "$El\.noarch\.rpm`$"
+    if ($a) { Get-File $a.browser_download_url (Join-Path $k8s $a.name) -Soft }
+  }
 }
 
-# ---------------------------------------------------------------- the list of what is in the bundle
+# ---------------------------------------------------------------- tools for developers (the development kit)
+if (Want 'Tools') {
+  Say 'Tools: Git for Windows and Visual Studio Code into tools\'
+  $tools = New-Dir (Join-Path $Out 'tools')
+  if (-not (Test-Have $tools 'Git-*-64-bit.exe')) {
+    $a = Get-ReleaseAsset 'git-for-windows/git' '^Git-[\d.]+-64-bit\.exe$'
+    if ($a) { Get-File $a.browser_download_url (Join-Path $tools $a.name) -Soft }
+  }
+  Get-Latest 'https://update.code.visualstudio.com/latest/win32-x64/stable' $tools 'VSCodeSetup-x64-*.exe'
+  Get-Latest 'https://update.code.visualstudio.com/latest/linux-rpm-x64/stable' $tools 'code-*.x86_64.rpm'
+}
+
+# ---------------------------------------------------------------- the list of what is in the folder
 Say 'Contents'
-$lines = @("IDCP offline bundle, made $(Get-Date -Format 'yyyy-MM-dd HH:mm') from $Root", '')
+$lines = @("IDCP download folder for the kits, filled $(Get-Date -Format 'yyyy-MM-dd HH:mm') from $Root", '')
 foreach ($d in Get-ChildItem $Out -Directory | Where-Object { $_.Name -notlike '.work*' }) {
   $files = @(Get-ChildItem $d.FullName -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -ne '.part' })   # .part: a download that is not finished
   $gb = [math]::Round((($files | Measure-Object Length -Sum).Sum) / 1GB, 2)
@@ -295,5 +301,5 @@ $all = @($kept) + @($Problems)
 if ($all.Count) { $lines += ''; $lines += 'Not complete:'; $lines += ($all | ForEach-Object { "  - $_" }) }
 [IO.File]::WriteAllLines($contents, [string[]]$lines)   # UTF-8 without a byte order mark, so that "cat" on Linux shows it cleanly
 $lines | ForEach-Object { Write-Host $_ }
-Write-Host "`nThe bundle is in $Out" -ForegroundColor Green
+Write-Host "`nThe downloads are in $Out. Next: tools\release\make-release.ps1 and make-devkit.ps1" -ForegroundColor Green
 if ($all.Count) { Write-Host "$($all.Count) warning(s): see above and CONTENTS.txt" -ForegroundColor Yellow }

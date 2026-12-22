@@ -1,32 +1,36 @@
 #!/bin/bash
 # IDCP on CentOS 8 WITHOUT Docker, in one command: every step of install/centos.md, part B.
-# Works without internet: everything comes from the offline bundle.
+# Works without internet: everything comes from the release kit (idcp-onprem-<version>).
 #
-#   sudo bash install-centos-native.sh [bundle folder] [install folder]
+#   sudo bash install-centos-native.sh [kit folder] [install folder]
 #
-#   bundle folder    default: the bundle this script is in, else /opt/idcp-offline
+#   kit folder       default: the kit this script is in, else /opt/idcp-kit
 #   install folder   default: /opt/idcp   (programs in <install>/programs, the project in <install>/IDCP)
 #
 # Data goes to /var/lib/idcp, settings and keys to /etc/idcp/idcp.env. The script can be run again: a step that is
 # already done is skipped, and keys that exist are kept.
+# The search node gets 1 GB of Java memory; for another size set IDCP_SEARCH_HEAP, for example:
+#   sudo IDCP_SEARCH_HEAP=2g bash install-centos-native.sh
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$HERE/lib.sh"
 need_root
-BUNDLE=${1:-$(default_bundle)}
+KIT=${1:-$(default_kit)}
 INSTALL=${2:-/opt/idcp}
 P=$INSTALL/programs
 APP=$INSTALL/IDCP
 DATA=/var/lib/idcp
-L=$BUNDLE/linux
+L=$KIT/installers/linux
 
-say "1/10 Check the machine and the bundle"
+say "1/10 Check the machine and the kit"
 [ -d /run/systemd/system ] || fail "this machine does not use systemd: the IDCP services cannot be installed here"
 grep -qE 'release 8|VERSION_ID="8' /etc/os-release /etc/redhat-release 2>/dev/null \
-  || note "this is not CentOS 8 (or RHEL 8, Rocky Linux 8, AlmaLinux 8): the bundle's packages may not fit"
-need_in_bundle 'linux/rpms/repodata' 'linux/node-v*-linux-x64.tar.xz' 'linux/cpython-3.12.*-install_only.tar.gz' \
-  'linux/mongodb-linux-*.tgz' 'linux/mongosh-*-linux-x64.tgz' 'linux/elasticsearch-*-linux-x86_64.tar.gz' \
-  'linux/analysis-icu-*.zip' 'linux/minio' 'linux/mc' 'python/wheels-linux' 'python/requirements-base.txt' 'npm-cache' 'IDCP/server'
-ok "bundle: $BUNDLE    install folder: $INSTALL"
+  || note "this is not CentOS 8 (or RHEL 8, Rocky Linux 8, AlmaLinux 8): the kit's packages may not fit"
+need_in_kit 'installers/linux/el8/rpms/repodata' 'installers/linux/node-v*-linux-x64.tar.xz' \
+  'installers/linux/cpython-3.12.*-install_only.tar.gz' 'installers/linux/mongodb-linux-*.tgz' \
+  'installers/linux/mongosh-*-linux-x64.tgz' 'installers/linux/elasticsearch-*-linux-x86_64.tar.gz' \
+  'installers/linux/analysis-icu-*.zip' 'installers/linux/minio' 'installers/linux/mc' \
+  'wheels/linux' 'wheels/requirements-base.txt' 'npm-cache' 'app/server'
+ok "kit: $KIT (IDCP $(tr -d ' \r\n' < "$KIT/VERSION"))    install folder: $INSTALL"
 
 say "2/10 System packages, the user idcp, the folders"
 need_packages nginx tar xz unzip policycoreutils-python-utils
@@ -74,33 +78,30 @@ http.port: 9201
 path.data: $DATA/search
 EOF
 fi
-# the search node's Java memory: 1g is enough to try IDCP; use 2g to 4g on a real server (edit this file)
-[ -f "$ES/config/jvm.options.d/heap.options" ] || printf -- "-Xms1g\n-Xmx1g\n" > "$ES/config/jvm.options.d/heap.options"
+# the search node's Java memory: 1g is enough to try IDCP; use 2g to 4g on a real server (edit this file later)
+HEAP=${IDCP_SEARCH_HEAP:-1g}
+[ -f "$ES/config/jvm.options.d/heap.options" ] || printf -- "-Xms$HEAP\n-Xmx$HEAP\n" > "$ES/config/jvm.options.d/heap.options"
 set_map_count
 
 say "5/10 Copy the project and install its libraries (several minutes)"
-if [ -d "$APP" ]; then ok "the project is in $APP already (left as it is)"
-else
-  cp -r "$BUNDLE/IDCP" "$APP"
-  rm -rf "$APP/frontend/node_modules" "$APP/server/node_modules"     # these are the Windows ones
-fi
+copy_app "$APP"
 cd "$APP"
-W=$BUNDLE/python
+W=$KIT/wheels
 [ -x runtime/.venv/bin/python ] || "$P/python/bin/python3" -m venv runtime/.venv
-runtime/.venv/bin/pip install --quiet --disable-pip-version-check --no-index --find-links "$W/wheels-linux" \
+runtime/.venv/bin/pip install --quiet --disable-pip-version-check --no-index --find-links "$W/linux" \
   -r "$W/requirements-base.txt" "ray[default]==2.49.2"
 ok "Python packages, $(runtime/.venv/bin/ray --version)"
 if [ ! -f runtime/.venv/.idcp-optional ]; then
   # more data sources and the text operators; one that cannot be installed is skipped
   while read -r pkg; do
     [ -z "$pkg" ] && continue
-    runtime/.venv/bin/pip install --quiet --disable-pip-version-check --no-index --find-links "$W/wheels-linux" "$pkg" \
+    runtime/.venv/bin/pip install --quiet --disable-pip-version-check --no-index --find-links "$W/linux" "$pkg" \
       >/dev/null 2>&1 || note "optional Python package skipped: $pkg"
   done < "$W/requirements-optional.txt"
   touch runtime/.venv/.idcp-optional
 fi
-# npm keeps its own files out of the bundle (it may be on a drive that cannot be written)
-NPM="npm ci --offline --cache $BUNDLE/npm-cache --no-audit --no-fund --no-update-notifier --logs-max=0"
+# npm keeps its own files out of the kit (it may be on a drive that cannot be written)
+NPM="npm ci --offline --cache $KIT/npm-cache --no-audit --no-fund --no-update-notifier --logs-max=0"
 [ -d server/node_modules ]   || (cd server   && $NPM --omit=dev)
 [ -d frontend/node_modules ] || (cd frontend && $NPM)
 [ -f frontend/dist/index.html ] || (cd frontend && npm run build)

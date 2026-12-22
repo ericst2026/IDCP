@@ -9,20 +9,32 @@ Two ways, each complete on its own:
 | Storage | MinIO, in containers | plain folders |
 | Needs | 16 GB memory, virtualization on | 8 GB memory |
 
-Both work **without internet** with the offline bundle ([offline-bundle.md](offline-bundle.md)). The steps below install from the bundle, in `C:\idcp-offline`. With internet, you can download the same installers yourself; each step says what to get.
+Both work **without internet** with the release kit, the file `idcp-onprem-<version>.tar` ([offline-bundle.md](offline-bundle.md)). The steps below install from the kit, unpacked as `C:\idcp-kit`. With internet, you can download the same installers yourself; each step says what to get.
+
+**Unpack the kit first.** Copy `idcp-onprem-<version>.tar` and `idcp-onprem-<version>.tar.sha256` to `C:\`, open **PowerShell**, and run (with your version in place of `1.0.0`):
+
+```powershell
+cd C:\
+(Get-FileHash idcp-onprem-1.0.0.tar).Hash
+Get-Content idcp-onprem-1.0.0.tar.sha256
+tar -xf idcp-onprem-1.0.0.tar
+Rename-Item idcp-onprem-1.0.0 idcp-kit
+```
+
+**Check:** the first two commands print the same letters and digits (capital or small letters do not matter), and `dir C:\idcp-kit` shows `README.md`, `images`, `installers` and `scripts`.
 
 ---
 
 # Quick way: one command
 
-Each part of this guide has a script that does its steps. They are PowerShell scripts: Windows cannot run `.sh` files by itself. Copy the bundle to `C:\idcp-offline`, open **PowerShell**, and run **one** of these:
+Each part of this guide has a script that does its steps. They are PowerShell scripts: Windows cannot run `.sh` files by itself. With the kit unpacked as `C:\idcp-kit`, open **PowerShell** and run **one** of these:
 
 | You want | Command |
 |---|---|
-| part A: IDCP in Docker Desktop (production: the web app at http://localhost) | `powershell -ExecutionPolicy Bypass -File C:\idcp-offline\IDCP\tools\install\install-windows-docker.ps1` |
-| a development environment in Docker Desktop: the code in `C:\idcp\IDCP`, the web app's dev server at http://localhost:5280 | `powershell -ExecutionPolicy Bypass -File C:\idcp-offline\IDCP\tools\install\dev-docker.ps1` |
-| part B: IDCP without Docker | `powershell -ExecutionPolicy Bypass -File C:\idcp-offline\IDCP\tools\install\install-windows-native.ps1` |
-| a development environment without Docker (the API restarts after each change of its code) | `powershell -ExecutionPolicy Bypass -File C:\idcp-offline\IDCP\tools\install\dev-windows.ps1` |
+| part A: IDCP in Docker Desktop (production: the web app at http://localhost) | `powershell -ExecutionPolicy Bypass -File C:\idcp-kit\scripts\install-windows-docker.ps1` |
+| a development environment in Docker Desktop: the code in `C:\idcp\IDCP`, the web app's dev server at http://localhost:5280 | `powershell -ExecutionPolicy Bypass -File <the development kit>\scripts\dev-docker.ps1` (needs the **development kit**, `idcp-devkit-<version>.tar`: [offline-development.md](offline-development.md)) |
+| part B: IDCP without Docker | `powershell -ExecutionPolicy Bypass -File C:\idcp-kit\scripts\install-windows-native.ps1` |
+| a development environment without Docker (the API restarts after each change of its code) | `powershell -ExecutionPolicy Bypass -File <the development kit>\scripts\dev-windows.ps1` (the development kit again) |
 
 Each script prints the step it is at, stops at the first error with a message that says what to do, and ends with this guide's checks (the API answers, sign-in works, one example run ends *succeeded*) and the address to open. It makes the keys itself and never shows them. You can run it again: a step that is already done is skipped, and keys that exist are kept.
 
@@ -31,7 +43,7 @@ Two things a script cannot do for you:
 - **Docker Desktop and WSL** (steps A2 and A3) need a restart of the computer and your answers in their installers. Do these two steps by hand first. If you forget, the script stops and lists them.
 - **Node.js, Python and the Visual C++ runtime** (step B1) are installed by the script only when PowerShell was started **as administrator**. Otherwise it stops and names the installer to double-click.
 
-The bundle in another place, or IDCP in another folder than `C:\idcp`: add `-Bundle E:\idcp-offline -Install D:\idcp`. Without Docker, a port that is taken can be changed too: `-ApiPort 8001 -MongoPort 27028 -SearchPort 9202 -WebPort 5281`.
+The scripts use the kit they are in. IDCP in another folder than `C:\idcp`: add `-Install D:\idcp` (and `-Kit E:\idcp-onprem-1.0.0` to name another kit folder). Without Docker, a port that is taken can be changed too: `-ApiPort 8001 -MongoPort 27028 -SearchPort 9202 -WebPort 5281`.
 
 The rest of this guide is the same work by hand, step by step. Use it to see what the script did, or when a step fails.
 
@@ -64,7 +76,7 @@ The rest of this guide is the same work by hand, step by step. Use it to see wha
    ```
 
 2. **Restart the computer.**
-3. Double-click `C:\idcp-offline\windows\wsl.<version>.x64.msi` and finish the installer. (With internet: `wsl --install --no-distribution` does the same.)
+3. Double-click `C:\idcp-kit\installers\windows\wsl.<version>.x64.msi` and finish the installer. (With internet: `wsl --install --no-distribution` does the same.)
 
 **Check** (in a new PowerShell window):
 
@@ -76,7 +88,7 @@ It prints a *WSL version* line. You do not need to install a Linux distribution.
 
 ## A3. Install Docker Desktop
 
-1. Double-click `C:\idcp-offline\windows\Docker Desktop Installer.exe`. Keep **Use WSL 2 instead of Hyper-V** ticked. Restart or sign out when the installer asks.
+1. Double-click `C:\idcp-kit\installers\windows\Docker Desktop Installer.exe`. Keep **Use WSL 2 instead of Hyper-V** ticked. Restart or sign out when the installer asks.
 2. Start **Docker Desktop**. Accept the terms. You can skip signing in (*Continue without signing in*).
 3. Wait until it says **Engine running** (bottom left).
 
@@ -91,11 +103,11 @@ Both print a version number. *Cannot connect to the Docker daemon* means Docker 
 
 ## A4. Copy the project
 
-Copy the folder `C:\idcp-offline\IDCP` to `C:\idcp\IDCP`:
+Copy the folder `C:\idcp-kit\app` to `C:\idcp\IDCP`:
 
 ```powershell
 New-Item -ItemType Directory -Force C:\idcp | Out-Null
-robocopy C:\idcp-offline\IDCP C:\idcp\IDCP /E /NFL /NDL /NJH
+robocopy C:\idcp-kit\app C:\idcp\IDCP /E /NFL /NDL /NJH
 cd C:\idcp\IDCP
 ```
 
@@ -106,7 +118,7 @@ All following commands are run **inside `C:\idcp\IDCP`**.
 ## A5. Load the images
 
 ```powershell
-docker load -i C:\idcp-offline\images\idcp-core.tar
+docker load -i (Get-Item C:\idcp-kit\images\idcp-images-*.tar.gz)
 ```
 
 This takes 5 to 15 minutes and prints one `Loaded image: ...` line per image.
@@ -117,9 +129,11 @@ This takes 5 to 15 minutes and prints one `Loaded image: ...` line per image.
 docker image ls
 ```
 
-The list has `idcp-api`, `idcp-ray`, `idcp-search`, `idcp-web`, `idcp-web-dev`, `mongo` and `bitnamilegacy/minio`.
+The list has `idcp-api`, `idcp-ray-head`, `idcp-ray-worker`, `idcp-search` and `idcp-web` (their TAG is the kit's version, for example `1.0.0`), `mongo` and `bitnamilegacy/minio`.
 
-(With internet, and no bundle: `docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile ui build` builds them instead: 15 to 40 minutes.)
+(`powershell -ExecutionPolicy Bypass -File C:\idcp-kit\scripts\load-images.ps1` does the same, and checks the file first.)
+
+(With internet, and no kit: `docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile ui build` builds them instead: 15 to 40 minutes.)
 
 ## A6. Make sure the ports are free
 
@@ -152,19 +166,28 @@ foreach ($k in 'IDFP_SECRET_KEY', 'IDFP_JWT_SECRET', 'IDFP_WORKER_TOKEN') {
 }
 ```
 
-Open `.env` in Notepad (`notepad .env`; answer **Yes** when it asks to create the file), put the three lines in it, and save.
+Open `.env` in Notepad (`notepad .env`; answer **Yes** when it asks to create the file), put the three lines in it, add one more line with the kit's version (the text in `C:\idcp-kit\VERSION`), and save:
+
+```
+IDCP_VERSION=1.0.0
+```
+
+(`powershell -ExecutionPolicy Bypass -File C:\idcp-kit\scripts\make-secrets.ps1` writes the three keys into `.env` for you; the `IDCP_VERSION` line you still add yourself.)
 
 | Key | What it is for |
 |---|---|
+| `IDCP_VERSION` | which images to run: the ones the kit brought, for example `idcp-api:1.0.0`. Without this line Docker looks for images with the tag `dev` and does not find them |
 | `IDFP_SECRET_KEY` | the master key that encrypts passwords stored in IDCP. **Keep a copy somewhere safe, apart from backups:** without it, stored passwords cannot be read |
 | `IDFP_JWT_SECRET` | signs the sign-in tokens |
 | `IDFP_WORKER_TOKEN` | lets the Ray workers talk to the API |
 
 ## A8. Start IDCP
 
-Choose one of the two ways. You can switch later: stop with `docker compose stop`, then start the other way.
+Choose one of the two ways.
 
 ### Development: the code is read from your folders
+
+Development needs the **development kit** (`idcp-devkit-<version>.tar`): it has the development images (tag `dev`, with the web app's dev server) and the source with its history. One command sets it up: [offline-development.md](offline-development.md). By hand, after loading that kit's images and with **no** `IDCP_VERSION` line in `.env`:
 
 ```powershell
 docker compose up -d --no-build --scale ray-worker=2
@@ -180,14 +203,14 @@ Then start the web app. Pick one:
   docker compose --profile ui up -d --no-build web-dev
   ```
 
-- **With Node.js on Windows** (faster page reloads). Install `C:\idcp-offline\windows\node-v<version>-x64.msi` with the default options, open a **new** PowerShell window, then:
+- **With Node.js on Windows** (faster page reloads). Install `C:\idcp-kit\installers\windows\node-v<version>-x64.msi` with the default options, open a **new** PowerShell window, then:
 
   ```powershell
   cd C:\idcp\IDCP\frontend
   npm run dev
   ```
 
-  Leave that window open. The project copy already has the web app's libraries (`node_modules`). If they are missing: `npm ci --offline --cache C:\idcp-offline\npm-cache`.
+  Leave that window open. The first time, install the web app's libraries before `npm run dev`: `npm ci --offline --cache C:\idcp-kit\npm-cache` (`--offline` makes npm use only the kit).
 
 The web app is at **http://localhost:5280**.
 
@@ -245,7 +268,7 @@ If all five work, the installation is complete.
 | a file in `frontend\src\` | nothing: the page reloads by itself |
 | a file in `server\src\` | `docker compose restart api` |
 | a file in `runtime\` | `docker compose restart ray-head ray-worker` (and `api`, if it is code the API's helper uses) |
-| a library (`package.json`, `requirements-*.txt`) | needs internet: build the images again on the PC with internet and make the bundle again |
+| a library (`package.json`, `requirements-*.txt`) | needs internet: build the images again on the PC with internet and make the kit again |
 
 To run the **server tests** you need Node.js (step A8) and IDCP running:
 
@@ -281,7 +304,7 @@ Here every part runs as a normal Windows program. It is meant for **developing a
 
 - runs do their work inside the API's process, not on a Ray cluster, so **Dashboard → Ray workers** shows *not reachable* (that is expected);
 - cold and warm storage are folders, not MinIO;
-- a few text operators need libraries that exist only for Linux. The file `C:\idcp-offline\CONTENTS.txt` lists the Python packages that have no Windows version.
+- a few text operators need libraries that exist only for Linux. The file `C:\idcp-kit\README.md` lists the Python packages that have no Windows version.
 
 **What you will have at the end:** the web app at http://localhost:5280, with MongoDB, the search node, the API and the web app each in its own window.
 
@@ -289,7 +312,7 @@ Here every part runs as a normal Windows program. It is meant for **developing a
 
 ## B1. Install the programs
 
-Run these installers from `C:\idcp-offline\windows\`, each with its default options:
+Run these installers from `C:\idcp-kit\installers\windows\`, each with its default options:
 
 | Installer | Note |
 |---|---|
@@ -307,7 +330,7 @@ python --version    # Python 3.12.x
 ## B2. Unpack MongoDB and the search node
 
 ```powershell
-$b = 'C:\idcp-offline\windows'
+$b = 'C:\idcp-kit\installers\windows'
 New-Item -ItemType Directory -Force C:\idcp\programs, C:\idcp\data\mongo, C:\idcp\data\cold, C:\idcp\data\warm, C:\idcp\data\hot, C:\idcp\data\search | Out-Null
 Expand-Archive (Get-Item "$b\mongodb-windows-*.zip") C:\idcp\programs
 Expand-Archive (Get-Item "$b\elasticsearch-*-windows-x86_64.zip") C:\idcp\programs
@@ -317,7 +340,7 @@ Rename-Item (Get-Item C:\idcp\programs\elasticsearch-*) elasticsearch
 
 **Check:** `C:\idcp\programs\mongodb\bin\mongod.exe` and `C:\idcp\programs\elasticsearch\bin\elasticsearch.bat` exist.
 
-(`mongosh-*.zip` in the bundle is MongoDB's command line. IDCP does not need it; unpack it the same way if you want to look into the database yourself.)
+(`mongosh-*.zip` in the kit is MongoDB's command line. IDCP does not need it; unpack it the same way if you want to look into the database yourself.)
 
 ## B3. Set up the search node
 
@@ -325,7 +348,7 @@ Install the ICU plugin (it splits text into words for every script) and write th
 
 ```powershell
 $es = 'C:\idcp\programs\elasticsearch'
-& "$es\bin\elasticsearch-plugin.bat" install --batch ("file:///" + (Get-Item C:\idcp-offline\windows\analysis-icu-*.zip).FullName.Replace('\', '/'))
+& "$es\bin\elasticsearch-plugin.bat" install --batch ("file:///" + (Get-Item C:\idcp-kit\installers\windows\analysis-icu-*.zip).FullName.Replace('\', '/'))
 
 Add-Content "$es\config\elasticsearch.yml" @'
 
@@ -350,16 +373,16 @@ Without the search node IDCP still works: the Search page then runs on MongoDB, 
 cd C:\idcp\IDCP        # copy the project first: step A4
 python -m venv runtime\.venv
 $py = 'runtime\.venv\Scripts\python.exe'
-$from = 'C:\idcp-offline\python\wheels-windows'
-& $py -m pip install --no-index --find-links $from -r C:\idcp-offline\python\requirements-base.txt
+$from = 'C:\idcp-kit\wheels\windows'
+& $py -m pip install --no-index --find-links $from -r C:\idcp-kit\wheels\requirements-base.txt
 ```
 
-`--no-index` tells pip to use only the bundle and never the internet.
+`--no-index` tells pip to use only the kit and never the internet.
 
 Then the optional packages (more data sources and the text operators). One that has no Windows version is skipped:
 
 ```powershell
-Get-Content C:\idcp-offline\python\requirements-optional.txt | ForEach-Object {
+Get-Content C:\idcp-kit\wheels\requirements-optional.txt | ForEach-Object {
   & $py -m pip install --no-index --find-links $from $_
   if ($LASTEXITCODE -ne 0) { Write-Host "skipped: $_" -ForegroundColor Yellow }
 }
@@ -371,14 +394,16 @@ Get-Content C:\idcp-offline\python\requirements-optional.txt | ForEach-Object {
 runtime\.venv\Scripts\python.exe -c "import fsspec, pymongo, yaml, pypdf; print('ok')"
 ```
 
-## B5. Check the npm packages
+## B5. Install the npm packages
 
-The project copy already has `server\node_modules` and `frontend\node_modules` for Windows. Only if one is missing:
+The libraries of the server and of the web app come from the kit. `--offline` makes npm use only the kit:
 
 ```powershell
-cd C:\idcp\IDCP\server;   npm ci --offline --cache C:\idcp-offline\npm-cache
-cd C:\idcp\IDCP\frontend; npm ci --offline --cache C:\idcp-offline\npm-cache
+cd C:\idcp\IDCP\server;   npm ci --offline --cache C:\idcp-kit\npm-cache
+cd C:\idcp\IDCP\frontend; npm ci --offline --cache C:\idcp-kit\npm-cache
 ```
+
+**Check:** both end with `added ... packages`, and the folders `server\node_modules` and `frontend\node_modules` exist.
 
 ## B6. Write the settings
 

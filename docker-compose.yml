@@ -6,6 +6,7 @@
 #   ./data/hot   HOT tier: shared folder mounted at /data/hot (stands in for BeeGFS / 3FS)
 #   ray-head     Ray head: scheduler, dashboard, Jobs API (drivers run here)            localhost:8266
 #   ray-worker   Ray workers (scale with: docker compose up -d --scale ray-worker=3)
+#                (two images from docker/ray.Dockerfile: idcp-ray-head and idcp-ray-worker)
 #   api          IDCP control plane (Node.js: Express + Mongoose, scheduler)            localhost:8080
 #   search       search node (Elasticsearch + ICU): the metadata index behind Search     localhost:9201
 #   seed         one-shot: storage backends, demo data, example package and flows
@@ -14,14 +15,13 @@
 # Production (code inside the images, the web app behind nginx): add -f docker-compose.prod.yml (install/docker.md)
 #
 # Ports avoid the ones UDPT (27018, 9000-9001, 9100-9101) and other local projects use.
+#
+# The IDCP images are named idcp-<part>:<tag>. The tag is "dev" for images built here; a release kit sets
+# IDCP_VERSION in the .env file (for example IDCP_VERSION=1.0.0) to use the images it brought.
 name: idcp
 
 x-ray-common: &ray-common
-  build: { context: ., dockerfile: docker/ray.Dockerfile }
-  image: idcp-ray:dev
   shm_size: "2gb"
-  environment:
-    PYTHONPATH: /app/runtime
   volumes:
     - ./runtime:/app/runtime:ro
     - ./data/hot:/data/hot
@@ -67,21 +67,31 @@ services:
 
   ray-head:
     <<: *ray-common
+    build: { context: ., dockerfile: docker/ray.Dockerfile, target: idcp-ray-head }
+    image: idcp-ray-head:${IDCP_VERSION:-dev}
     container_name: idcp-ray-head
     restart: unless-stopped
-    # the head only coordinates (num-cpus=0); drivers run here as Ray jobs, work runs on workers
-    command: ray start --head --num-cpus=0 --port=6379 --dashboard-host=0.0.0.0 --dashboard-port=8265 --block
+    # the head only coordinates (0 CPUs); drivers run here as Ray jobs, work runs on workers.
+    # The image starts it: ray start --head --num-cpus=0 --port=6379 --dashboard-port=8265 --block
+    environment:
+      PYTHONPATH: /app/runtime
     ports: ["8266:8265"]
 
   ray-worker:
     <<: *ray-common
+    build: { context: ., dockerfile: docker/ray.Dockerfile, target: idcp-ray-worker }
+    image: idcp-ray-worker:${IDCP_VERSION:-dev}
     restart: unless-stopped
-    command: ray start --address=ray-head:6379 --num-cpus=4 --block
+    # the image starts it: ray start --address=$RAY_ADDRESS --num-cpus=$NUM_CPUS --block
+    environment:
+      PYTHONPATH: /app/runtime
+      RAY_ADDRESS: ray-head:6379                  # the head to join
+      NUM_CPUS: "${IDFP_WORKER_CPUS:-4}"          # how many steps one worker runs at once
     depends_on: [ray-head]
 
   api:
     build: { context: ., dockerfile: docker/api.Dockerfile }
-    image: idcp-api:dev
+    image: idcp-api:${IDCP_VERSION:-dev}
     container_name: idcp-api
     restart: unless-stopped
     command: node --watch src/index.js
@@ -119,7 +129,7 @@ services:
   # 1g is enough to try IDCP, use 2g to 4g in production.
   search:
     build: { context: ./docker, dockerfile: search.Dockerfile }
-    image: idcp-search:dev
+    image: idcp-search:${IDCP_VERSION:-dev}
     container_name: idcp-search
     restart: unless-stopped
     environment:
@@ -137,7 +147,7 @@ services:
       retries: 20
 
   seed:
-    image: idcp-api:dev
+    image: idcp-api:${IDCP_VERSION:-dev}
     container_name: idcp-seed
     restart: "no"
     command: node src/scripts/seed.js

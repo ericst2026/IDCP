@@ -1,0 +1,33 @@
+# Python libraries of the Ray head and worker images (docker/ray.Dockerfile).
+#
+# To add or change a library: edit this list, then build the two images again
+#   docker compose build ray-head ray-worker        (or tools/release/build-images.sh)
+# and start the containers again. The data source drivers are not here: they are in requirements-connectors.txt
+# and requirements-connectors-extra.txt, and go into the same images.
+#
+# The build keeps Ray's own versions of grpcio, protobuf, pyarrow, numpy and pydantic (it pins them), so a library
+# that needs another version of one of those is refused with a clear message.
+# The images are CPU only: put no GPU libraries here (no torch, no CUDA packages).
+
+# storage and the control plane
+fsspec>=2024.6
+s3fs>=2024.6
+httpx>=0.27
+pyyaml>=6
+pymongo>=4.8
+
+# common libraries, so that operators need no environment of their own
+numpy==1.26.4         # the version Ray 2.49.2 is built with: change it only together with the Ray image
+pypdf>=4              # reads the text of PDFs (content search, example operators)
+omegaconf>=2.3        # configuration files of operators
+transformers>=4.44    # tokenizers and model configuration; installed WITHOUT torch (CPU-only image)
+tokenizers>=0.19
+
+# the text operators ported from NeMo Curator (curator_text_*): regex, ftfy; fastText; code filters
+regex>=2024.4
+ftfy>=6.2
+fasttext-wheel
+beautifulsoup4
+comment_parser        # needs the system library libmagic1, which the Dockerfile installs
+python-magic
+sentencepiece

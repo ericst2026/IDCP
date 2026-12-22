@@ -1,34 +1,44 @@
 <#
 .SYNOPSIS
   IDCP on Windows with Docker Desktop, in one command: the steps of install\windows.md, part A, from step A4 on.
-  Works without internet: everything comes from the offline bundle.
+  Works without internet: everything comes from the kit (idcp-onprem-<version>, or idcp-devkit-<version> with -Dev).
 
   Docker Desktop itself (with WSL) must be installed and running first: a script cannot do that, because it needs
   a restart of the computer and your answers in the installer. If it is missing, this script says exactly what to do.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File install-windows-docker.ps1
-  powershell -ExecutionPolicy Bypass -File install-windows-docker.ps1 -Bundle E:\idcp-offline -Install D:\idcp
+  powershell -ExecutionPolicy Bypass -File install-windows-docker.ps1 -Kit E:\idcp-onprem-1.0.0 -Install D:\idcp
   powershell -ExecutionPolicy Bypass -File install-windows-docker.ps1 -Dev      # development: see dev-docker.ps1
 
   The script can be run again: a step that is already done is skipped, and keys that exist are kept.
 #>
 param(
-  # the offline bundle (default: the bundle this script is in, else C:\idcp-offline)
-  [string]$Bundle = '',
+  # the unpacked kit (default: the kit this script is in, else C:\idcp-kit)
+  [string]$Kit = '',
   # where IDCP goes: the project is copied to <Install>\IDCP
   [string]$Install = 'C:\idcp',
   # development: the code is read from <Install>\IDCP, and the web app's dev server runs on port 5280.
   # Without it: production, everything inside the containers, the web app on port 80.
+  # Development needs the development kit: only it has the development images and the source with its history.
   [switch]$Dev
 )
 . (Join-Path $PSScriptRoot 'lib.ps1')
-$Bundle = Find-Bundle $Bundle
+$Kit = Find-Kit $Kit
 $App = Join-Path $Install 'IDCP'
 $mode = 'production'; if ($Dev) { $mode = 'development' }
 
-Say '1/7 Check Docker Desktop and the bundle'
-Need-InBundle $Bundle @('images\idcp-core.tar', 'IDCP\docker-compose.yml')
+Say '1/7 Check Docker Desktop and the kit'
+Need-InKit $Kit @('VERSION', 'images')
+$tag = Get-KitTag $Kit
+if ($Dev) {
+  if ($tag -ne 'dev') { Stop-Install "development needs the development kit (idcp-devkit-<version>); $Kit is a release kit. Leave out -Dev, or give the development kit with -Kit" }
+  Need-InKit $Kit @('source\idcp.git.bundle')
+} else {
+  if ($tag -eq 'dev') { Stop-Install "$Kit is a development kit: run dev-docker.ps1 (or this script with -Dev). A production install needs the release kit (idcp-onprem-<version>)" }
+  Need-InKit $Kit @('app\docker-compose.yml')
+}
+$win = Find-InKit $Kit @('installers\windows')
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
   Write-Host @"
 
@@ -38,26 +48,23 @@ Docker Desktop is not installed. Do these steps by hand (install\windows.md, ste
        dism.exe /online /enable-feature /featurename:Microsoft-Windows-Subsystem-Linux /all /norestart
        dism.exe /online /enable-feature /featurename:VirtualMachinePlatform /all /norestart
   2. Restart the computer.
-  3. Double-click  $Bundle\windows\wsl.<version>.x64.msi  and finish the installer.
-  4. Double-click  $Bundle\windows\Docker Desktop Installer.exe  (keep "Use WSL 2" ticked).
+  3. Double-click  $win\wsl.<version>.x64.msi  and finish the installer.
+  4. Double-click  $win\Docker Desktop Installer.exe  (keep "Use WSL 2" ticked).
   5. Start Docker Desktop and wait until it says "Engine running".
 "@
   Stop-Install 'Docker Desktop is not installed'
 }
 if (-not (Test-Quiet { docker info })) { Stop-Install 'Docker is installed but not running: start Docker Desktop, wait for "Engine running" (bottom left), then run this script again' }
-if (-not (Test-Quiet { docker compose version })) { Stop-Install '"docker compose" is missing: install the Docker Desktop of the bundle (windows\Docker Desktop Installer.exe)' }
-Ok "Docker is running; bundle: $Bundle; install folder: $Install; mode: $mode"
+if (-not (Test-Quiet { docker compose version })) { Stop-Install '"docker compose" is missing: install the Docker Desktop of the kit (installers\windows\Docker Desktop Installer.exe)' }
+Ok "Docker is running; kit: $Kit (IDCP $((Get-Content (Join-Path $Kit 'VERSION') -TotalCount 1).Trim())); install folder: $Install; mode: $mode"
 
 Say "2/7 Copy the project to $App"
-Copy-Project $Bundle $App
+Copy-Project $Kit $App
 New-Item -ItemType Directory -Force (Join-Path $App 'data\hot') | Out-Null
 Set-Location $App
 
 Say '3/7 Load the images (5 to 15 minutes the first time)'
-$images = 'idcp-api:dev', 'idcp-ray:dev', 'idcp-search:dev', 'idcp-web:dev', 'idcp-web-dev:dev', 'mongo:7', 'bitnamilegacy/minio:2025.4.22'
-$missing = @()
-foreach ($image in $images) { if (-not (Test-Quiet { docker image inspect $image })) { $missing += $image } }
-if ($missing.Count) { Run 'loading the images' { docker load -i (Join-Path $Bundle 'images\idcp-core.tar') } } else { Ok 'all images are loaded already' }
+Import-KitImages $Kit
 
 Say '4/7 Make sure the ports are free'
 $running = @(docker ps --filter 'name=idcp-' --format '{{.Names}}')
@@ -73,6 +80,8 @@ else {
 Say '5/7 Set the keys (.env)'
 $envFile = Join-Path $App '.env'
 Set-Keys $envFile
+# which images to run: the ones of this kit
+if ($tag -eq 'dev') { Set-EnvValue $envFile 'IDCP_VERSION' '' } else { Set-EnvValue $envFile 'IDCP_VERSION' $tag }
 
 Say '6/7 Start IDCP'
 if ($Dev) {

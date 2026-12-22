@@ -8,12 +8,12 @@ All commands are run in the project folder (`C:\idcp\IDCP` or `/opt/idcp/IDCP`).
 
 ## Quick way: one command
 
-From the offline bundle, one script loads the images, makes the keys, starts IDCP and checks it. Docker must be installed and running (on CentOS 8 the script installs Docker from the bundle itself).
+From the release kit, one script loads the images, makes the keys, starts IDCP and checks it. Docker must be installed and running (on CentOS 8 the script installs Docker from the kit itself).
 
 | You want | Windows (PowerShell) | CentOS (terminal) |
 |---|---|---|
-| production: everything inside the containers | `powershell -ExecutionPolicy Bypass -File C:\idcp-offline\IDCP\tools\install\install-windows-docker.ps1` | `sudo bash /opt/idcp-offline/IDCP/tools/install/install-centos-docker.sh` |
-| development: the code is read from your folders, the web app's dev server on port 5280 | `powershell -ExecutionPolicy Bypass -File C:\idcp-offline\IDCP\tools\install\dev-docker.ps1` | `sudo bash /opt/idcp-offline/IDCP/tools/install/dev-docker.sh` |
+| production: everything inside the containers | `powershell -ExecutionPolicy Bypass -File C:\idcp-kit\scripts\install-windows-docker.ps1` | `sudo bash /opt/idcp-kit/scripts/install-centos-docker.sh` |
+| development: the code is read from your folders, the web app's dev server on port 5280 (needs the **development kit**: [offline-development.md](offline-development.md)) | `powershell -ExecutionPolicy Bypass -File <the development kit>\scripts\dev-docker.ps1` | `sudo bash <the development kit>/scripts/dev-docker.sh` |
 
 The scripts can be run again at any time, also to start IDCP after a restart of the machine. What they do, step by step: [windows.md](windows.md) and [centos.md](centos.md), part A.
 
@@ -56,6 +56,28 @@ COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml
 
 The hot tier is not a container: it is the folder `data/hot` in the project (`IDFP_HOT_DIR` in production).
 
+### The two Ray images
+
+Ray has one image for each role. Both hold the same Python and the same libraries (the list is `runtime/requirements-ray.txt`); they differ only in the command they start with:
+
+| Image | Starts as | Settings (environment variables) |
+|---|---|---|
+| `idcp-ray-head` | the head, with 0 CPUs for work; dashboard on port 8265 | `NUM_CPUS` (default `0`) |
+| `idcp-ray-worker` | a worker that joins the head | `RAY_ADDRESS` (default `ray-head:6379`), `NUM_CPUS` (default `4`) |
+
+So one more worker needs only the image and the head's address. On the same machine, in IDCP's network:
+
+```bash
+docker run -d --restart unless-stopped --shm-size=2g --network idcp_default \
+  -e RAY_ADDRESS=ray-head:6379 -e NUM_CPUS=4 idcp-ray-worker:dev
+```
+
+(Production: use the kit's version in place of `dev`, and add `-v /opt/idcp/IDCP/data/hot:/data/hot` so that the worker sees the hot tier.)
+
+**Check:** `docker exec idcp-ray-head ray status` lists one more node under *Active*.
+
+The usual way to get more workers stays `--scale ray-worker=3`. `IDFP_WORKER_CPUS` in `.env` sets how many steps each of those workers runs at once (default 4).
+
 ## Settings in `.env`
 
 | Line | Meaning | Default |
@@ -69,6 +91,8 @@ The hot tier is not a container: it is the folder `data/hot` in the project (`ID
 | `IDFP_WEB_PORT` | the web app's port, production | `80` |
 | `IDFP_HOT_DIR` | the hot tier's folder, production | `./data/hot` |
 | `IDFP_RAY_DASHBOARD_PUBLIC` | the Ray dashboard as browsers reach it, production | `http://localhost:8266` |
+| `IDFP_WORKER_CPUS` | how many steps one Ray worker runs at once | `4` |
+| `IDCP_VERSION` | the tag of the IDCP images to run. A release kit's install sets it to the kit's version | `dev` |
 
 The search settings (`IDFP_SEARCH_URL` and the scan and content-search limits) are only the first values: after the first start an admin changes them under **Admin → Settings → Search**.
 
@@ -109,20 +133,22 @@ Another program using one of IDCP's ports makes the start fail with *port is alr
 In production the code is inside the images. The normal Dockerfiles download libraries, so they cannot be built without internet. `docker/offline-update.Dockerfile` starts from the images you already have and only copies the code in:
 
 ```bash
-docker build -f docker/offline-update.Dockerfile --target api -t idcp-api:dev .
-docker build -f docker/offline-update.Dockerfile --target ray -t idcp-ray:dev .
+V=$(cat VERSION)        # the tag of your images: the kit's version, for example 1.0.0 (dev for images you built yourself)
+docker build -f docker/offline-update.Dockerfile --build-arg TAG=$V --target api        -t idcp-api:$V .
+docker build -f docker/offline-update.Dockerfile --build-arg TAG=$V --target ray-head   -t idcp-ray-head:$V .
+docker build -f docker/offline-update.Dockerfile --build-arg TAG=$V --target ray-worker -t idcp-ray-worker:$V .
 ```
 
-For the web app, build its pages first. With Node.js on the machine: `npm run build` in `frontend/`. Without it, use the dev image:
+For the web app, build its pages first. With Node.js on the machine: `npm run build` in `frontend/`. Without it, use the dev image (it is in the development kit):
 
 ```bash
 docker run --rm -v "$PWD/frontend/src:/app/frontend/src" -v "$PWD/frontend/index.html:/app/frontend/index.html" -v "$PWD/frontend/dist:/app/frontend/dist" idcp-web-dev:dev npm run build
-docker build -f docker/offline-update.Dockerfile --target web -t idcp-web:dev .
+docker build -f docker/offline-update.Dockerfile --build-arg TAG=$V --target web -t idcp-web:$V .
 ```
 
 (In PowerShell write `${PWD}` in place of `$PWD`.) Then start again with the production start command: Docker replaces the containers whose image changed.
 
-A **new library** (a change in `package.json`, `requirements-*.txt` or a `pip install` line of a Dockerfile) cannot be added this way. Build the images on the PC with internet and make the bundle again ([offline-bundle.md](offline-bundle.md), step 6).
+A **new library** (a change in `package.json` or `requirements-*.txt`) cannot be added this way. Build the images on the PC with internet and make the kit again ([offline-bundle.md](offline-bundle.md)). The libraries of the Ray images are listed in `runtime/requirements-ray.txt`: edit that file, then build.
 
 ## Extra test data
 
@@ -133,14 +159,14 @@ The seed installs small samples. Two flows need more.
 ```bash
 docker run --rm --network idcp_default -v "$PWD/tools:/gen:ro" \
   -e S3_URL=http://minio-cold:9000 -e S3_KEY=idfp-cold -e S3_SECRET=idfp-cold-secret \
-  idcp-ray:dev bash -c "pip install -q fpdf2 && python /gen/generate_test_pdfs.py"
+  idcp-ray-worker:dev bash -c "pip install -q fpdf2 && python /gen/generate_test_pdfs.py"
 ```
 
 It ends with `done: 300 documents, 5447 pages`. Check under **Storage → cold → Browse → loadtest**.
 
 **The Nemotron flows** (`nemotron-dag-test`, `nemotron-math-test`) need the Nemotron sample dataset in cold storage under `nemotron/`. Copy it from a machine that has it (next section), or upload it with the MinIO console: http://localhost:9301, user `idfp-cold`, password `idfp-cold-secret`, bucket `cold`, folder `nemotron/`.
 
-**The connector test systems** (PostgreSQL, MariaDB, Kafka and the others, for trying data sources): `docker compose --profile connectors up -d`. Without internet their images come from the bundle made with `-WithTestSystems`: `docker load -i idcp-test-systems.tar`.
+**The connector test systems** (PostgreSQL, MariaDB, Kafka and the others, for trying data sources): `docker compose --profile connectors up -d`. Without internet their images come from the kit made with `-WithTestSystems`: `docker load -i idcp-test-systems.tar`.
 
 ## Move your data from another machine
 
@@ -195,7 +221,7 @@ and put a load balancer in front of `api` and `api-2`. Only one instance runs sc
 |---|---|
 | `docker: command not found` / *cannot connect to the Docker daemon* | Docker is not running: start Docker Desktop (Windows) or `sudo systemctl start docker` (CentOS) |
 | *port is already allocated* | another program uses that port: *Change a port* above |
-| compose tries to *pull* an image and fails | that image is not on this machine: load `idcp-core.tar` (the install guide's *Load the images* step) |
+| compose tries to *pull* an image and fails | that image is not on this machine: load `idcp-images-<version>.tar.gz` (the install guide's *Load the images* step) |
 | *required variable IDFP_JWT_SECRET is missing* | production needs the three keys in `.env` |
 | the seed log keeps saying *waiting for services* | normal for 1 to 2 minutes. Longer: `docker compose ps` shows which container is not running, `docker compose logs <name>` shows its error |
 | the web app says it cannot reach the server | open http://localhost:8080/api/health; if it does not answer: `docker compose logs api` |

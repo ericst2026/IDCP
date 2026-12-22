@@ -45,7 +45,8 @@ Sign in as `admin@idfp.local` / `admin1234` (also `engineer@idfp.local` / `engin
 `viewer@idfp.local` / `viewer1234`). Open **Flows → pdf-ocr** and press **Run**.
 
 **Other ways to install** (step by step, each for beginners): [install-guide.md](install-guide.md) —
-without internet ([the offline bundle](install/offline-bundle.md), made by `tools/offline/pack.ps1`),
+without internet ([the two offline kits](install/offline-bundle.md), made by `tools/release/make-release.ps1` and
+`make-devkit.ps1`; developing offline: [install/offline-development.md](install/offline-development.md)),
 on [Windows](install/windows.md) with or without Docker, on [CentOS](install/centos.md) with or without Docker,
 on [Kubernetes](install/kubernetes.md) (`deploy/k8s`), and production in Docker (`docker-compose.prod.yml`:
 the code inside the images, the web app behind nginx).
@@ -304,7 +305,11 @@ npm run dev     # run the API outside Docker (set IDFP_MONGO_URI, IDFP_RAY_DASHB
   `runtime/tests/cloud.env.example` to `runtime/tests/cloud.env` (git-ignored), fill in test accounts and run
   `tests/test_connectors_cloud.py`.
 - Image builds: if `docker compose build` asks for extra privileges (Buildx bake), build directly:
-  `docker build -f docker/api.Dockerfile -t idcp-api:dev .` and `docker build -f docker/ray.Dockerfile -t idcp-ray:dev .`.
+  `docker build -f docker/api.Dockerfile -t idcp-api:dev .`, and for the two Ray images
+  `docker build -f docker/ray.Dockerfile --target idcp-ray-head -t idcp-ray-head:dev .` and
+  `docker build -f docker/ray.Dockerfile --target idcp-ray-worker -t idcp-ray-worker:dev .`
+  (or all of them: `bash tools/release/build-images.sh`). The Ray images' Python libraries are listed in
+  `runtime/requirements-ray.txt`.
 - 3FS or BeeGFS: mount it at the same path on the API host and every Ray node and register it as a `posix` storage
   backend (e.g. as the hot tier). MinIO stays the `s3` cold tier; one flow can read from one and write to the other.
 - On this machine Node isn't on PATH: prefix commands with

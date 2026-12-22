@@ -1,2 +1,4 @@
 # the scripts that run inside Linux containers must keep Linux line ends, also in a checkout on Windows
 *.sh text eol=lf
+# read by scripts with $(cat VERSION): a Windows line end would become a part of the image tags
+VERSION text eol=lf

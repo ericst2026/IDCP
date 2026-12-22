@@ -16,26 +16,26 @@ IDCP runs on Kubernetes from the same images as in Docker. The files that descri
 
 **Time needed:** about 1 hour (1.5 hours if you also install Kubernetes itself).
 
-**Not tested on a cluster:** the files were checked to be valid (`kubectl kustomize`), and they use the same images, settings and start commands as the Docker setup. They were not applied to a real cluster while this guide was written. If a pod does not start, see *Problems* at the end.
+**Not tested on a cluster:** the files were checked to be valid (`kubectl kustomize deploy/k8s` prints every object, with the two Ray images), and they use the same images, settings and start commands as the Docker setup. They were not applied to a real cluster while this guide was written, and the k3s install of step 1 was not run. If a pod does not start, see *Problems* at the end.
 
-Without internet you need the offline bundle ([offline-bundle.md](offline-bundle.md)), copied to `/opt/idcp-offline` as in [centos.md](centos.md), *Before part A or B*.
+Without internet you need the release kit `idcp-onprem-<version>.tar` ([offline-bundle.md](offline-bundle.md)), unpacked to `/opt/idcp-kit` as in [centos.md](centos.md), *Before part A or B*.
 
 ---
 
 ## Quick way: one command
 
-One script does every step of this guide. Copy the bundle to the machine as `/opt/idcp-offline` ([centos.md](centos.md), *Before part A or B*, steps 1 and 2), then run:
+One script does every step of this guide. Unpack the kit on the machine as `/opt/idcp-kit` ([centos.md](centos.md), *Before part A or B*, steps 1 and 2), then run:
 
 ```bash
-sudo bash /opt/idcp-offline/IDCP/tools/install/install-k8s.sh
+sudo bash /opt/idcp-kit/scripts/install-k8s.sh
 ```
 
 - If `kubectl` on this machine already reaches a cluster, IDCP is installed into that cluster.
-- If not, the script first installs **k3s** from the bundle on this machine (CentOS 8), then IDCP.
+- If not, the script first installs **k3s** from the kit on this machine (CentOS 8), then IDCP.
 
 Each script prints the step it is at, stops at the first error with a message that says what to do, and ends with this guide's checks (the API answers, sign-in works, one example run ends *succeeded*) and the address to open. It makes the keys itself and never shows them. You can run it again: a step that is already done is skipped, and keys that exist are kept.
 
-On a cluster that is not k3s on this machine, the script cannot load the images for you: do step 2 below first. The bundle in another place, or the project in another folder than `/opt/idcp`: add both to the command, for example `sudo bash .../install-k8s.sh /mnt/usb/idcp-offline /srv/idcp`.
+On a cluster that is not k3s on this machine, the script cannot load the images for you: do step 2 below first. The project in another folder than `/opt/idcp`: give the kit folder and the install folder, for example `sudo bash scripts/install-k8s.sh /opt/idcp-kit /srv/idcp`.
 
 The rest of this guide is the same work by hand, step by step. Use it to see what the script did, or when a step fails.
 
@@ -45,14 +45,14 @@ The rest of this guide is the same work by hand, step by step. Use it to see wha
 
 **You already have a cluster:** you need `kubectl` working against it, a default storage class (`kubectl get storageclass` shows one marked *default*), and about 12 GB of memory and 6 CPUs free. Go to step 2.
 
-**You have no cluster:** install **k3s**, a small complete Kubernetes, from the bundle. On a CentOS 8 server (16 GB memory or more; the same on CentOS Stream 9 with a bundle made for it):
+**You have no cluster:** install **k3s**, a small complete Kubernetes, from the kit. On a CentOS 8 server (16 GB memory or more; the same on CentOS Stream 9 with a kit made for it):
 
-1. Prepare the system. `$BUNDLE_REPO` makes `dnf` install only from the bundle:
+1. Prepare the system. `$BUNDLE_REPO` makes `dnf` install only from the kit:
 
    ```bash
-   BUNDLE_REPO="--repofrompath=idcp,file:///opt/idcp-offline/linux/rpms --repo=idcp --nogpgcheck"
+   BUNDLE_REPO="--repofrompath=idcp,file:///opt/idcp-kit/installers/linux/el8/rpms --repo=idcp --nogpgcheck --setopt=idcp.module_hotfixes=true"
    sudo dnf $BUNDLE_REPO install -y container-selinux policycoreutils-python-utils
-   sudo dnf $BUNDLE_REPO install -y /opt/idcp-offline/k8s/k3s-selinux-*.rpm
+   sudo dnf $BUNDLE_REPO install -y /opt/idcp-kit/installers/k3s/k3s-selinux-*.rpm
    echo "vm.max_map_count=262144" | sudo tee /etc/sysctl.d/99-idcp.conf
    sudo sysctl --system
    ```
@@ -70,10 +70,10 @@ The rest of this guide is the same work by hand, step by step. Use it to see wha
 3. Put k3s and its images in place, then install it. The two `INSTALL_K3S_SKIP_...` settings stop the script from downloading:
 
    ```bash
-   sudo install -m 755 /opt/idcp-offline/k8s/k3s /usr/local/bin/k3s
+   sudo install -m 755 /opt/idcp-kit/installers/k3s/k3s /usr/local/bin/k3s
    sudo mkdir -p /var/lib/rancher/k3s/agent/images
-   sudo cp /opt/idcp-offline/k8s/k3s-airgap-images-amd64.tar.zst /var/lib/rancher/k3s/agent/images/
-   sudo INSTALL_K3S_SKIP_DOWNLOAD=true INSTALL_K3S_SKIP_SELINUX_RPM=true sh /opt/idcp-offline/k8s/install.sh
+   sudo cp /opt/idcp-kit/installers/k3s/k3s-airgap-images-amd64.tar.zst /var/lib/rancher/k3s/agent/images/
+   sudo INSTALL_K3S_SKIP_DOWNLOAD=true INSTALL_K3S_SKIP_SELINUX_RPM=true sh /opt/idcp-kit/installers/k3s/install.sh
    ```
 
 4. Let your user use `kubectl`:
@@ -98,37 +98,37 @@ A cluster without internet cannot pull images, so you bring them. Pick the way t
 **k3s (one node, or a few):** import the file on **every node**:
 
 ```bash
-sudo /usr/local/bin/k3s ctr images import /opt/idcp-offline/images/idcp-core.tar
+gunzip -c /opt/idcp-kit/images/idcp-images-*.tar.gz | sudo /usr/local/bin/k3s ctr images import -
 ```
 
-**Check:** `sudo /usr/local/bin/k3s ctr images ls | grep -E "idcp|mongo|minio"` lists `idcp-api`, `idcp-ray`, `idcp-search`, `idcp-web`, `mongo` and `minio`.
+(`sudo bash /opt/idcp-kit/scripts/load-images.sh --containerd` does the same, and checks the file first. The full path `/usr/local/bin/k3s` is needed because `sudo` on CentOS 8 does not look in `/usr/local/bin`.)
+
+**Check:** `sudo /usr/local/bin/k3s ctr images ls | grep -E "idcp|mongo|minio"` lists `idcp-api`, `idcp-ray-head`, `idcp-ray-worker`, `idcp-search`, `idcp-web`, `mongo` and `minio`.
 
 **A cluster with its own image registry:** on a machine with Docker that can reach the registry, load the images, give them the registry's name and push them. Replace `registry.example.internal/idcp` with your registry:
 
 ```bash
-docker load -i /opt/idcp-offline/images/idcp-core.tar
-R=registry.example.internal/idcp
-for i in idcp-api:dev idcp-ray:dev idcp-search:dev idcp-web:dev mongo:7 bitnamilegacy/minio:2025.4.22; do
-  docker tag $i $R/${i##*/} && docker push $R/${i##*/}
-done
+bash /opt/idcp-kit/scripts/load-images.sh registry.example.internal/idcp
 ```
 
-Then tell IDCP's files the new names: in `deploy/k8s/kustomization.yaml`, set each `newName`, for example
+It loads the images into Docker, then tags and pushes each one, for example `idcp-api:1.0.0` as `registry.example.internal/idcp/idcp-api:1.0.0`.
+
+Then tell IDCP's files the new names: in `deploy/k8s/kustomization.yaml`, set each `newName` and leave `newTag` as it is (the kit's version), for example
 
 ```yaml
   - name: idcp-api
     newName: registry.example.internal/idcp/idcp-api
-    newTag: dev
+    newTag: 1.0.0
 ```
 
-(and the same for `idcp-ray`, `idcp-search`, `idcp-web`, `mongo` and `bitnamilegacy/minio` → `registry.example.internal/idcp/minio`).
+(and the same for `idcp-ray-head`, `idcp-ray-worker`, `idcp-search`, `idcp-web`, `mongo` and `bitnamilegacy/minio` → `registry.example.internal/idcp/minio`).
 
 ## 3. Copy the project
 
 Only the folder `deploy/k8s` is needed, on the machine where you run `kubectl`:
 
 ```bash
-sudo mkdir -p /opt/idcp && sudo cp -r /opt/idcp-offline/IDCP /opt/idcp/IDCP && sudo chown -R $USER: /opt/idcp
+sudo mkdir -p /opt/idcp && sudo cp -r /opt/idcp-kit/app /opt/idcp/IDCP && sudo chown -R $USER: /opt/idcp
 cd /opt/idcp/IDCP
 ```
 
@@ -224,7 +224,8 @@ kubectl -n idcp get pods
 1. On a machine with Docker, put the new code into the images ([docker.md](docker.md), *Update the code without internet*) and save them:
 
    ```bash
-   docker save -o idcp-update.tar idcp-api:dev idcp-ray:dev idcp-web:dev
+   V=$(cat /opt/idcp-kit/VERSION)
+   docker save -o idcp-update.tar idcp-api:$V idcp-ray-head:$V idcp-ray-worker:$V idcp-web:$V
    ```
 
 2. Give them to the cluster as in step 2 (`sudo /usr/local/bin/k3s ctr images import idcp-update.tar` on every node, or tag and push).

@@ -10,14 +10,18 @@ resources:
   - api.yaml
   - web.yaml
 
-# The images. As they are, the cluster's nodes must already hold them (loaded from the offline bundle).
+# The images. As they are, the cluster's nodes must already hold them (loaded from the release kit).
+# newTag is "dev" for images built from this folder; a release kit carries this file with its version in place of it.
 # With a registry of your own, set newName (and newTag), for example newName: registry.example.internal/idcp/idcp-api
 images:
   - name: idcp-api
     newName: idcp-api
     newTag: dev
-  - name: idcp-ray
-    newName: idcp-ray
+  - name: idcp-ray-head
+    newName: idcp-ray-head
+    newTag: dev
+  - name: idcp-ray-worker
+    newName: idcp-ray-worker
     newTag: dev
   - name: idcp-search
     newName: idcp-search

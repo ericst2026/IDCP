@@ -12,7 +12,7 @@ If you may choose: use **part A**. It is the way IDCP is built and tested.
 
 **Which CentOS:** these steps are written for **CentOS 8** (CentOS Linux 8 or CentOS Stream 8; the same on RHEL 8, Rocky Linux 8 and AlmaLinux 8), 64-bit Intel/AMD.
 
-CentOS 8 is no longer maintained, and its package servers are closed: `dnf install` cannot download anything even with internet. Everything comes from the bundle:
+CentOS 8 is no longer maintained, and its package servers are closed: `dnf install` cannot download anything even with internet. Everything comes from the kit:
 
 | What | Where it comes from |
 |---|---|
@@ -21,65 +21,77 @@ CentOS 8 is no longer maintained, and its package servers are closed: `dnf insta
 | Python 3.12 | a ready-made Python folder (CentOS 8 has no Python 3.12 package) |
 | Python packages | built for CentOS 8's system libraries (glibc 2.28) |
 
-For **CentOS Stream 9** (or RHEL 9), make the bundle with `-LinuxImage quay.io/centos/centos:stream9 -MongoLinux rhel90 -El el9` ([offline-bundle.md](offline-bundle.md), step 4); the steps below are then the same.
+For **CentOS Stream 9** (or RHEL 9), fill the download folder with `-LinuxImage quay.io/centos/centos:stream9 -MongoLinux rhel90 -El el9` before the kit is made ([offline-bundle.md](offline-bundle.md), step 2); the steps below are then the same.
 
-Both parts work **without internet** with the offline bundle ([offline-bundle.md](offline-bundle.md)). You need a user that may use `sudo`.
+Both parts work **without internet** with the release kit, the file `idcp-onprem-<version>.tar` ([offline-bundle.md](offline-bundle.md)). You need a user that may use `sudo`.
 
-**Not tested end to end:** part A's Docker commands are the ones used every day on the development machine, but neither part was run on a real CentOS machine while this guide was written. If a step fails, see the *Problems* table at the end of the part.
+**What was tested, and what was not:**
+
+- Tested in an AlmaLinux 8 container without a network: Docker 26.1.3 with Compose 2.27.0 installs from the kit's package repository with the command of step A2; MongoDB 7.0.14 (the `rhel8` build) starts; the Python folder works (Python 3.12, `venv`, `pip`, and `pip` accepts packages built for glibc 2.28).
+- Tested on the development machine (Docker Desktop): the kit's checksums, loading the kit's images, and starting IDCP from those images alone on a network without internet. The check list at the end of part A passed there.
+- **Not tested:** neither part was run from start to end on a real CentOS machine. Part B as a whole (installing the Python packages for Linux, the search node, nginx, the systemd services) was not run.
+
+If a step fails, see the *Problems* table at the end of the part.
 
 ---
 
 # Quick way: one command
 
-Each part of this guide has a script that does all of its steps. First copy the bundle to the server (*Before part A or B* below, steps 1 and 2). Then run **one** of these:
+Each part of this guide has a script that does all of its steps. First unpack the kit on the server (*Before part A or B* below, steps 1 and 2). Then run **one** of these:
 
 | You want | Command |
 |---|---|
-| part A: IDCP in Docker, for a server that people use | `sudo bash /opt/idcp-offline/IDCP/tools/install/install-centos-docker.sh` |
-| part B: IDCP without Docker | `sudo bash /opt/idcp-offline/IDCP/tools/install/install-centos-native.sh` |
-| a development environment in Docker: the code in `/opt/idcp/IDCP`, the web app's dev server on port 5280 | `sudo bash /opt/idcp-offline/IDCP/tools/install/dev-docker.sh` |
+| part A: IDCP in Docker, for a server that people use | `sudo bash /opt/idcp-kit/scripts/install-centos-docker.sh` |
+| part B: IDCP without Docker | `sudo bash /opt/idcp-kit/scripts/install-centos-native.sh` |
+| a development environment in Docker: the code in `/opt/idcp/IDCP`, the web app's dev server on port 5280 | `sudo bash <the development kit>/scripts/dev-docker.sh` (this one needs the **development kit**, `idcp-devkit-<version>.tar`: [offline-development.md](offline-development.md)) |
 
 Each script prints the step it is at, stops at the first error with a message that says what to do, and ends with this guide's checks (the API answers, sign-in works, one example run ends *succeeded*) and the address to open. It makes the keys itself and never shows them. You can run it again: a step that is already done is skipped, and keys that exist are kept.
 
-The bundle in another place, or IDCP in another folder than `/opt/idcp`: add both to the command, for example `sudo bash .../install-centos-docker.sh /mnt/usb/idcp-offline /srv/idcp`.
+The scripts are in the kit's `scripts` folder and use the kit they are in. IDCP in another folder than `/opt/idcp`: give the kit folder and the install folder, for example `sudo bash scripts/install-centos-docker.sh /opt/idcp-kit /srv/idcp`.
 
 The rest of this guide is the same work by hand, step by step. Use it to see what the script did, or when a step fails.
 
 ---
 
-# Before part A or B: copy the bundle
+# Before part A or B: unpack the kit
 
-1. Copy the folder `idcp-offline` to the server as `/opt/idcp-offline`. From a USB drive, for example:
+1. Copy the two files `idcp-onprem-<version>.tar` and `idcp-onprem-<version>.tar.sha256` to the server, into `/opt`. From a USB drive, for example:
 
    ```bash
    lsblk                                  # find the drive, e.g. /dev/sdb1
    sudo mkdir -p /mnt/usb && sudo mount /dev/sdb1 /mnt/usb
-   sudo cp -r /mnt/usb/idcp-offline /opt/idcp-offline
+   sudo cp /mnt/usb/idcp-onprem-*.tar /mnt/usb/idcp-onprem-*.tar.sha256 /opt/
    sudo umount /mnt/usb
    ```
 
-   (A drive formatted as exFAT or NTFS needs the `exfatprogs` or `ntfs-3g` package. If the server cannot read it, copy over the network instead: `scp -r idcp-offline user@server:/tmp/`, then `sudo mv /tmp/idcp-offline /opt/`.)
+   (A drive formatted as exFAT or NTFS needs the `exfatprogs` or `ntfs-3g` package. If the server cannot read it, copy over the network instead: `scp idcp-onprem-*.tar* user@server:/tmp/`, then `sudo mv /tmp/idcp-onprem-*.tar* /opt/`.)
 
-2. Let your user read it, and make the programs in it runnable (a copy made on Windows loses that mark):
-
-   ```bash
-   sudo chown -R $USER: /opt/idcp-offline
-   chmod +x /opt/idcp-offline/linux/minio /opt/idcp-offline/linux/mc /opt/idcp-offline/k8s/k3s
-   ```
-
-3. Save one long option in a variable. It tells `dnf` to install **only from the bundle**, never from the internet. Every `dnf` command below uses it:
+2. Check the file, unpack it, and give the folder the short name `/opt/idcp-kit` (this guide uses that name):
 
    ```bash
-   BUNDLE_REPO="--repofrompath=idcp,file:///opt/idcp-offline/linux/rpms --repo=idcp --nogpgcheck"
+   cd /opt
+   sha256sum -c idcp-onprem-*.tar.sha256          # must say: OK
+   sudo tar -xf idcp-onprem-*.tar
+   sudo mv idcp-onprem-*/ /opt/idcp-kit
+   sudo chown -R $USER: /opt/idcp-kit
+   chmod +x /opt/idcp-kit/installers/linux/minio /opt/idcp-kit/installers/linux/mc /opt/idcp-kit/installers/k3s/k3s
    ```
 
-   (The variable is gone when you close the terminal: set it again in a new one.)
+   (The last line makes three programs runnable: a kit made on Windows does not carry that mark. If `sha256sum` does not say `OK`, the file was damaged on the way: copy it again.)
+
+3. Save one long option in a variable. It tells `dnf` to install **only from the kit**, never from the internet. Every `dnf` command below uses it:
+
+   ```bash
+   BUNDLE_REPO="--repofrompath=idcp,file:///opt/idcp-kit/installers/linux/el8/rpms --repo=idcp --nogpgcheck --setopt=idcp.module_hotfixes=true"
+   ```
+
+   (The variable is gone when you close the terminal: set it again in a new one. Its last part, `module_hotfixes`, is needed: some of the packages belong to CentOS 8 "modules", and without it `dnf` refuses them with *No available modular metadata for modular package*.)
 
 **Check:**
 
 ```bash
-cat /opt/idcp-offline/CONTENTS.txt
-ls /opt/idcp-offline/linux/rpms | head
+cat /opt/idcp-kit/README.md
+ls /opt/idcp-kit/installers/linux/el8/rpms | head
 ```
 
 ---
@@ -113,7 +125,7 @@ nproc
    sudo dnf remove -y podman buildah runc containers-common
    ```
 
-2. Install Docker from the bundle, start it, and let it start at every boot:
+2. Install Docker from the kit, start it, and let it start at every boot:
 
    ```bash
    sudo dnf $BUNDLE_REPO install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
@@ -159,10 +171,9 @@ docker ps            # an empty table, no error
 
 ```bash
 sudo mkdir -p /opt/idcp
-sudo cp -r /opt/idcp-offline/IDCP /opt/idcp/IDCP
+sudo cp -r /opt/idcp-kit/app /opt/idcp/IDCP
 sudo chown -R $USER: /opt/idcp
 cd /opt/idcp/IDCP
-rm -rf frontend/node_modules server/node_modules     # these are the Windows ones; not used here
 mkdir -p data/hot && chmod -R a+rwX data/hot         # the hot tier: the containers must be able to write here
 ```
 
@@ -171,19 +182,22 @@ All following commands are run **inside `/opt/idcp/IDCP`**.
 ## A5. Load the images
 
 ```bash
-docker load -i /opt/idcp-offline/images/idcp-core.tar
+docker load -i /opt/idcp-kit/images/idcp-images-*.tar.gz
 ```
 
 5 to 15 minutes; one `Loaded image: ...` line per image.
 
-**Check:** `docker image ls` lists `idcp-api`, `idcp-ray`, `idcp-search`, `idcp-web`, `idcp-web-dev`, `mongo` and `bitnamilegacy/minio`.
+**Check:** `docker image ls` lists `idcp-api`, `idcp-ray-head`, `idcp-ray-worker`, `idcp-search` and `idcp-web` (their TAG is the kit's version, for example `1.0.0`), `mongo` and `bitnamilegacy/minio`.
+
+(`bash /opt/idcp-kit/scripts/load-images.sh` does the same, and checks the file first.)
 
 ## A6. Set the keys
 
-Write the file `.env` with three new secret values:
+Write the file `.env` with the version of the images and three new secret values:
 
 ```bash
 cat > .env <<EOF
+IDCP_VERSION=$(cat /opt/idcp-kit/VERSION)
 IDFP_SECRET_KEY=$(openssl rand -base64 32)
 IDFP_JWT_SECRET=$(openssl rand -base64 32)
 IDFP_WORKER_TOKEN=$(openssl rand -base64 32)
@@ -195,13 +209,14 @@ chmod 600 .env
 
 | Line | What it is for |
 |---|---|
+| `IDCP_VERSION` | which images to run: the ones the kit brought, for example `idcp-api:1.0.0`. Without this line Docker looks for images with the tag `dev` and does not find them |
 | `IDFP_SECRET_KEY` | the master key that encrypts passwords stored in IDCP. **Keep a copy somewhere safe, apart from backups:** without it, stored passwords cannot be read |
 | `IDFP_JWT_SECRET` | signs the sign-in tokens |
 | `IDFP_WORKER_TOKEN` | lets the Ray workers talk to the API |
 | `IDFP_TIMEZONE` | schedules run at this UTC offset: `UTC`, or for example `+09:00` |
 | `IDFP_RAY_DASHBOARD_PUBLIC` | the Ray dashboard's address as people's browsers reach it. Check that the name in the file is one they can open |
 
-Optional lines: `IDFP_WEB_PORT=8088` (the web app on another port than 80), `IDFP_SEARCH_HEAP=2g` (Java memory of the search node: 2g to 4g on a real server), `IDFP_HOT_DIR=/data/idcp-hot` (the hot tier in another folder).
+Optional lines: `IDFP_WEB_PORT=8088` (the web app on another port than 80), `IDFP_SEARCH_HEAP=2g` (Java memory of the search node: 2g to 4g on a real server), `IDFP_HOT_DIR=/data/idcp-hot` (the hot tier in another folder), `IDFP_WORKER_CPUS=8` (how many steps one Ray worker runs at once; default 4).
 
 ## A7. Start IDCP
 
@@ -248,6 +263,8 @@ Nothing to do: Docker starts at boot (step A2), and every IDCP container is set 
 
 ## A10. Develop on CentOS
 
+Development needs the **development kit** (`idcp-devkit-<version>.tar`): it has the development images (tag `dev`, with the web app's dev server) and the source with its history. One command sets it up: [offline-development.md](offline-development.md). What it does, by hand, after loading the development kit's images and with **no** `IDCP_VERSION` line in `.env`:
+
 Development mode reads the code from `/opt/idcp/IDCP`, so a change is used after a restart of that part:
 
 ```bash
@@ -289,7 +306,7 @@ More commands, moving data from another machine, backups: [docker.md](docker.md)
 |---|---|
 | `dnf` says *conflicting requests* or names `podman`/`runc` | step A2.1 was skipped |
 | `dnf` says *Failed to download metadata for repo* | `$BUNDLE_REPO` is missing from the command (or not set in this terminal): see *Before part A or B*, step 3 |
-| `dnf` says *nothing provides* a package | the bundle lacks it: tell the person who made the bundle the package's name; it goes into `tools/offline/linux-rpms.sh` |
+| `dnf` says *nothing provides* a package | the kit lacks it: tell the person who made the kit the package's name; it goes into `tools/offline/linux-rpms.sh` |
 | `docker: permission denied ... docker.sock` | log out and in again after step A2.3 |
 | `idcp-search` keeps restarting; its log says *max virtual memory areas ... too low* | step A3.1 |
 | a container's log says *Permission denied* for `/data/hot` | `chmod -R a+rwX data/hot` (step A4) |
@@ -336,7 +353,7 @@ sudo mkdir -p /var/lib/idcp/{mongo,cold,warm,hot,search,ray}
 
 ```bash
 cd /opt/idcp/programs
-B=/opt/idcp-offline/linux
+B=/opt/idcp-kit/installers/linux
 sudo tar -xf $B/node-v*-linux-x64.tar.xz              && sudo mv node-v*-linux-x64 node
 sudo tar -xf $B/cpython-3.12.*-install_only.tar.gz    # makes the folder python
 sudo tar -xf $B/mongodb-linux-*.tgz                   && sudo mv mongodb-linux-* mongodb
@@ -358,7 +375,7 @@ sudo mkdir -p minio/bin && sudo cp $B/minio $B/mc minio/bin/ && sudo chmod +x mi
 
 ```bash
 ES=/opt/idcp/programs/elasticsearch
-sudo $ES/bin/elasticsearch-plugin install --batch file://$(ls /opt/idcp-offline/linux/analysis-icu-*.zip)
+sudo $ES/bin/elasticsearch-plugin install --batch file://$(ls /opt/idcp-kit/installers/linux/analysis-icu-*.zip)
 sudo tee -a $ES/config/elasticsearch.yml >/dev/null <<'EOF'
 
 # IDCP
@@ -383,34 +400,33 @@ sudo sysctl --system
 1. The project:
 
    ```bash
-   sudo cp -r /opt/idcp-offline/IDCP /opt/idcp/IDCP
+   sudo cp -r /opt/idcp-kit/app /opt/idcp/IDCP
    cd /opt/idcp/IDCP
-   sudo rm -rf frontend/node_modules server/node_modules     # these are the Windows ones
    sudo chown -R $USER: /opt/idcp/IDCP
    export PATH=/opt/idcp/programs/node/bin:$PATH
    ```
 
-2. The Python packages, with Ray. `--no-index` makes pip use only the bundle:
+2. The Python packages, with Ray. `--no-index` makes pip use only the kit:
 
    ```bash
-   W=/opt/idcp-offline/python
+   W=/opt/idcp-kit/wheels
    /opt/idcp/programs/python/bin/python3 -m venv runtime/.venv
-   runtime/.venv/bin/pip install --no-index --find-links $W/wheels-linux -r $W/requirements-base.txt "ray[default]==2.49.2"
+   runtime/.venv/bin/pip install --no-index --find-links $W/linux -r $W/requirements-base.txt "ray[default]==2.49.2"
    ```
 
    Then the optional ones (more data sources and the text operators); one that cannot be installed is skipped:
 
    ```bash
    while read -r p; do
-     [ -n "$p" ] && { runtime/.venv/bin/pip install --no-index --find-links $W/wheels-linux "$p" || echo "skipped: $p"; }
+     [ -n "$p" ] && { runtime/.venv/bin/pip install --no-index --find-links $W/linux "$p" || echo "skipped: $p"; }
    done < $W/requirements-optional.txt
    ```
 
-3. The npm packages of the server and the web app, then build the web app. `--offline` makes npm use only the bundle:
+3. The npm packages of the server and the web app, then build the web app. `--offline` makes npm use only the kit:
 
    ```bash
-   (cd server   && npm ci --omit=dev --offline --cache /opt/idcp-offline/npm-cache)
-   (cd frontend && npm ci --offline --cache /opt/idcp-offline/npm-cache && npm run build)
+   (cd server   && npm ci --omit=dev --offline --cache /opt/idcp-kit/npm-cache)
+   (cd frontend && npm ci --offline --cache /opt/idcp-kit/npm-cache && npm run build)
    ```
 
 **Check:**
@@ -534,8 +550,8 @@ Three more things are needed then: the machines must reach each other on every p
 | `idcp-search` fails with *max virtual memory areas ... too low* | the `sysctl` lines of step B4 |
 | a service fails with *Permission denied* right after start | step B8.1 again (owner and SELinux labels) |
 | `idcp-mongo` fails with a missing library (`libcrypto`, `libcurl`) | `sudo dnf $BUNDLE_REPO install -y openssl-libs libcurl` |
-| `python3 -m venv` fails, or `pip` says the wheel *is not a supported wheel on this platform* | the bundle was made for another Linux: make it for CentOS 8 (the default) |
+| `python3 -m venv` fails, or `pip` says the wheel *is not a supported wheel on this platform* | the kit was made for another Linux: make it for CentOS 8 (the default) |
 | the page opens but every action says it cannot reach the server | `sudo setsebool -P httpd_can_network_connect 1` (step B6); check `curl -s http://localhost:8000/api/health` |
 | the seed keeps printing *waiting for services: object stores not ready* | MinIO is not running or the buckets are missing: step B8.3 |
 | runs stay *queued* | Ray is not running: `systemctl status idcp-ray`; the Ray dashboard is at `http://<the server>:8265` |
-| `pip` says *No matching distribution found* | that package has no wheel in the bundle: see `CONTENTS.txt`. If it is an optional one, leave it out |
+| `pip` says *No matching distribution found* | that package has no wheel in the kit: see *Not in this kit* in the kit's `README.md`. If it is an optional one, leave it out |

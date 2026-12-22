@@ -1,41 +1,41 @@
 #!/bin/bash
 # IDCP on Kubernetes, in one command: every step of install/kubernetes.md.
-# Works without internet: everything comes from the offline bundle.
+# Works without internet: everything comes from the release kit (idcp-onprem-<version>).
 #
-#   sudo bash install-k8s.sh [bundle folder] [install folder]
+#   sudo bash install-k8s.sh [kit folder] [install folder]
 #
-#   bundle folder    default: the bundle this script is in, else /opt/idcp-offline
+#   kit folder       default: the kit this script is in, else /opt/idcp-kit
 #   install folder   default: /opt/idcp   (the project, with deploy/k8s, goes to <install>/IDCP)
 #
 # If "kubectl" already reaches a cluster, IDCP is installed into that cluster. If not, the script first installs
-# k3s (a small complete Kubernetes) from the bundle on this machine (CentOS 8).
+# k3s (a small complete Kubernetes) from the kit on this machine (CentOS 8).
 # The script can be run again: a step that is already done is skipped, and keys that exist are kept.
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$HERE/lib.sh"
 need_root
-BUNDLE=${1:-$(default_bundle)}
+KIT=${1:-$(default_kit)}
 INSTALL=${2:-/opt/idcp}
 APP=$INSTALL/IDCP
 NS=idcp
 export PATH=$PATH:/usr/local/bin        # where k3s puts kubectl; sudo leaves it out of the PATH
-IMAGES="idcp-api:dev idcp-ray:dev idcp-search:dev idcp-web:dev mongo:7 minio:2025.4.22"
+K3S=$KIT/installers/k3s
 
-say "1/7 Check the bundle"
-need_in_bundle 'images/idcp-core.tar' 'IDCP/deploy/k8s/kustomization.yaml'
-ok "bundle: $BUNDLE    install folder: $INSTALL"
+say "1/7 Check the kit"
+need_in_kit 'VERSION' 'images/idcp-images-*.tar.gz' 'images/idcp-images-*.txt' 'app/deploy/k8s/kustomization.yaml'
+ok "kit: $KIT (IDCP $(tr -d ' \r\n' < "$KIT/VERSION"))    install folder: $INSTALL"
 
 say "2/7 The cluster"
 [ -f /etc/rancher/k3s/k3s.yaml ] && export KUBECONFIG=${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}
 if command -v kubectl >/dev/null 2>&1 && kubectl get nodes >/dev/null 2>&1; then
   ok "kubectl reaches a cluster already"
 else
-  need_in_bundle 'k8s/k3s' 'k8s/k3s-airgap-images-amd64.tar.zst' 'k8s/install.sh' 'linux/rpms/repodata'
-  echo "  no cluster found: installing k3s from the bundle"
+  need_in_kit 'installers/k3s/k3s' 'installers/k3s/k3s-airgap-images-amd64.tar.zst' 'installers/k3s/install.sh' 'installers/linux/el8/rpms/repodata'
+  echo "  no cluster found: installing k3s from the kit"
   need_packages container-selinux policycoreutils-python-utils
-  if compgen -G "$BUNDLE/k8s/k3s-selinux-*.rpm" >/dev/null; then
-    rpm -q k3s-selinux >/dev/null 2>&1 || bundle_dnf install -y "$BUNDLE"/k8s/k3s-selinux-*.rpm
+  if compgen -G "$K3S/k3s-selinux-*.rpm" >/dev/null; then
+    rpm -q k3s-selinux >/dev/null 2>&1 || kit_dnf install -y "$K3S"/k3s-selinux-*.rpm
   else
-    note "the bundle has no k3s-selinux package: with SELinux in enforcing mode k3s may not start"
+    note "the kit has no k3s-selinux package: with SELinux in enforcing mode k3s may not start"
   fi
   set_map_count
   if systemctl is-active --quiet firewalld 2>/dev/null; then
@@ -46,11 +46,11 @@ else
     firewall-cmd --quiet --reload
     ok "firewall: opened 6443, 30080, 30266 and the cluster's own networks"
   fi
-  install -m 755 "$BUNDLE/k8s/k3s" /usr/local/bin/k3s
+  install -m 755 "$K3S/k3s" /usr/local/bin/k3s
   mkdir -p /var/lib/rancher/k3s/agent/images
-  cp "$BUNDLE/k8s/k3s-airgap-images-amd64.tar.zst" /var/lib/rancher/k3s/agent/images/
+  cp "$K3S/k3s-airgap-images-amd64.tar.zst" /var/lib/rancher/k3s/agent/images/
   # the two settings stop k3s's install script from downloading
-  INSTALL_K3S_SKIP_DOWNLOAD=true INSTALL_K3S_SKIP_SELINUX_RPM=true sh "$BUNDLE/k8s/install.sh"
+  INSTALL_K3S_SKIP_DOWNLOAD=true INSTALL_K3S_SKIP_SELINUX_RPM=true sh "$K3S/install.sh"
   export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
   wait_for 180 "the k3s cluster (see: journalctl -u k3s -n 50)" kubectl get nodes
   kubectl wait --for=condition=Ready node --all --timeout=300s
@@ -67,10 +67,10 @@ say "3/7 Give the cluster the images"
 if command -v k3s >/dev/null 2>&1 && [ -S /run/k3s/containerd/containerd.sock ]; then
   have=$(k3s ctr images ls -q)
   missing=0
-  for image in $IMAGES; do echo "$have" | grep -q "$image" || missing=1; done
+  for image in $(kit_image_list); do echo "$have" | grep -qF "$image" || missing=1; done
   if [ $missing = 1 ]; then
-    echo "  importing idcp-core.tar (5 to 15 minutes)..."
-    k3s ctr images import "$BUNDLE/images/idcp-core.tar"
+    echo "  importing $(basename "$(kit_images)") (5 to 15 minutes)..."
+    gunzip -c "$(kit_images)" | k3s ctr images import -
   else ok "the images are in k3s already"
   fi
   nodes=$(kubectl get nodes --no-headers | wc -l)
@@ -81,12 +81,7 @@ else
 fi
 
 say "4/7 Copy the project to $APP"
-if [ -d "$APP" ]; then ok "the project is there already (left as it is)"
-else
-  mkdir -p "$INSTALL"
-  cp -r "$BUNDLE/IDCP" "$APP"
-  rm -rf "$APP/frontend/node_modules" "$APP/server/node_modules"     # the Windows ones; not used here
-fi
+copy_app "$APP"
 cd "$APP"
 
 say "5/7 Create the keys (the Kubernetes secret idcp-secrets)"

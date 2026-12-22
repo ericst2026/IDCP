@@ -6,22 +6,23 @@ IDCP can be installed **with or without internet**, on **Windows** or **CentOS**
 
 | You want to | Guide |
 |---|---|
-| collect everything needed for machines **without internet** (do this first, on a PC with internet) | [install/offline-bundle.md](install/offline-bundle.md) |
+| make the two kits for machines **without internet** (do this first, on a PC with internet) | [install/offline-bundle.md](install/offline-bundle.md) |
+| develop IDCP on a machine without internet | [install/offline-development.md](install/offline-development.md) |
 | install on **Windows** (with Docker Desktop, or directly without Docker) | [install/windows.md](install/windows.md) |
 | install on **CentOS** (with Docker, or directly without Docker) | [install/centos.md](install/centos.md) |
-| install on **Kubernetes** (your own cluster, or a small one made from the bundle) | [install/kubernetes.md](install/kubernetes.md) |
+| install on **Kubernetes** (your own cluster, or a small one made from the kit) | [install/kubernetes.md](install/kubernetes.md) |
 | look up a Docker command, a port, how to move data, or a problem | [install/docker.md](install/docker.md) |
 
-**Quick way: one command.** Once the bundle is on the machine, one script does a whole guide: it installs, starts and checks IDCP, and prints the address to open. Each guide starts with its command.
+**Quick way: one command.** Once the kit is on the machine, one script does a whole guide: it installs, starts and checks IDCP, and prints the address to open. Each guide starts with its command.
 
-| Machine | Script (in the bundle, under `IDCP/tools/install/`) |
+| Machine | Script (in the kit's `scripts` folder; in the project: `tools/install/`) |
 |---|---|
 | CentOS 8 with Docker | `install-centos-docker.sh` |
 | CentOS 8 without Docker | `install-centos-native.sh` |
-| Kubernetes (your cluster, or k3s from the bundle) | `install-k8s.sh` |
+| Kubernetes (your cluster, or k3s from the kit) | `install-k8s.sh` |
 | Windows with Docker Desktop | `install-windows-docker.ps1` |
 | Windows without Docker | `install-windows-native.ps1` |
-| a development environment | `dev-docker.sh` (Linux), `dev-docker.ps1` (Windows with Docker Desktop), `dev-windows.ps1` (Windows without Docker) |
+| a development environment (from the development kit) | `dev-docker.sh` (Linux), `dev-docker.ps1` (Windows with Docker Desktop), `dev-windows.ps1` (Windows without Docker) |
 
 ## 2. Which way to run it
 
