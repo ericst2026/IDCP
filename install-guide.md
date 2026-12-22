@@ -10,7 +10,8 @@ IDCP can be installed **with or without internet**, on **Windows** or **CentOS**
 | develop IDCP on a machine without internet | [install/offline-development.md](install/offline-development.md) |
 | install on **Windows** (with Docker Desktop, or directly without Docker) | [install/windows.md](install/windows.md) |
 | install on **CentOS** (with Docker, or directly without Docker) | [install/centos.md](install/centos.md) |
-| install on **Kubernetes** (your own cluster, or a small one made from the kit) | [install/kubernetes.md](install/kubernetes.md) |
+| install on **Kubernetes** (your own cluster, or a small one made from the kit; Ray as Deployments or with KubeRay) | [install/kubernetes.md](install/kubernetes.md) |
+| run **Ray on machines of their own** (more workers, GPU servers), step by step with the Docker images | [install/ray-cluster.md](install/ray-cluster.md) |
 | look up a Docker command, a port, how to move data, or a problem | [install/docker.md](install/docker.md) |
 
 **Quick way: one command.** Once the kit is on the machine, one script does a whole guide: it installs, starts and checks IDCP, and prints the address to open. Each guide starts with its command.

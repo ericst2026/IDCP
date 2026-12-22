@@ -11,6 +11,9 @@ RUN apt-get update \
 # (on a slow connection pip waits up to two minutes for data and tries more often; these two are used only while building)
 ARG PIP_DEFAULT_TIMEOUT=120
 ARG PIP_RETRIES=10
+# the company pip server to build from (empty: pypi.org)
+ARG PIP_INDEX_URL=
+ARG PIP_TRUSTED_HOST=
 ARG EXTRA_CONNECTORS=1
 COPY runtime/requirements-connectors.txt runtime/requirements-connectors-extra.txt /tmp/req/
 # pip's downloads are kept in a build cache, not in the image: a build that stopped on a slow connection goes on where it was

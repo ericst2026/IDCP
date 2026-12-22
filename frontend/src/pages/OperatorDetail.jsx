@@ -6,6 +6,7 @@ import { useAuth } from '../auth.jsx';
 import { impactLine } from './Impact.jsx';
 import UsedBy, { UsedInRuns } from '../UsedBy.jsx';
 import { Badge, CoEditors, Crumbs, dialog, IconButton, Modal, SearchSelect, useAsync } from '../components.jsx';
+import RequirementsCheck from './RequirementsCheck.jsx';
 import { renderMarkdown } from '../markdown.js';
 import CodeMirror from '@uiw/react-codemirror';
 import { python } from '@codemirror/lang-python';
@@ -141,7 +142,8 @@ export default function OperatorDetail() {
                 <tr><td className="muted">{t('operatorDetail.declarations.level')}</td><td>{v.level === 2 ? t('shared.level.batch') : t('shared.level.item')}</td></tr>
                 <tr><td className="muted">{t('operatorDetail.declarations.deterministic')}</td><td>{String(v.deterministic)}</td></tr>
                 <tr><td className="muted">{t('operatorDetail.declarations.resources')}</td><td className="mono">{JSON.stringify(v.resources || {})}</td></tr>
-                <tr><td className="muted">{t('operatorDetail.declarations.requirements')}</td><td className="mono">{(v.requirements || []).join(', ') || '—'}</td></tr>
+                <tr><td className="muted">{t('operatorDetail.declarations.requirements')}</td><td className="mono">{(v.requirements || []).join(', ') || '—'}
+                  {v.requirements_check && <div style={{ fontFamily: 'inherit' }}><RequirementsCheck check={v.requirements_check} /></div>}</td></tr>
                 <tr><td className="muted">{t('operatorDetail.declarations.package')}</td><td className="mono small">{v.sha256 ? `${v.package || name} · ${v.sha256.slice(0, 12)}` : '—'}</td></tr>
                 <tr><td className="muted">{t('operatorDetail.declarations.published')}</td><td className="small">{nameOf(v.published_by) || '—'} · {fmtTime(v.created_at)}{v.seeded ? ` · ${t('operatorDetail.declarations.seeded')}` : ''}</td></tr>
               </tbody>

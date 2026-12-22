@@ -87,6 +87,11 @@ say "5/10 Copy the project and install its libraries (several minutes)"
 copy_app "$APP"
 cd "$APP"
 W=$KIT/wheels
+# a Python environment points at the Python that made it (runtime/.venv/pyvenv.cfg): one copied from another machine
+# or user does not start here, so it is made again
+if [ -e runtime/.venv ] && ! runtime/.venv/bin/python -c 'import sys' >/dev/null 2>&1; then
+  note "runtime/.venv was made on another machine or by another user: making it again"; rm -rf runtime/.venv
+fi
 [ -x runtime/.venv/bin/python ] || "$P/python/bin/python3" -m venv runtime/.venv
 runtime/.venv/bin/pip install --quiet --disable-pip-version-check --no-index --find-links "$W/linux" \
   -r "$W/requirements-base.txt" "ray[default]==2.49.2"

@@ -1,0 +1,6 @@
+# Tells kustomize where a RayCluster keeps its images, so that the images: list (names, tags, a registry) applies to it.
+images:
+  - path: spec/headGroupSpec/template/spec/containers/image
+    kind: RayCluster
+  - path: spec/workerGroupSpecs/template/spec/containers/image
+    kind: RayCluster

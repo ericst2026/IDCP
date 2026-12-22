@@ -1,0 +1,69 @@
+# Ray for IDCP, run by KubeRay (a RayCluster) instead of the two plain Deployments of ../k8s/ray.yaml.
+# The images are IDCP's own: idcp-ray-head and idcp-ray-worker (Ray 2.49.2 + IDCP's runtime + the operators'
+# packages). KubeRay starts Ray in them with its own command (ray start ... with the rayStartParams below), adds the
+# health checks and /dev/shm, and restarts what fails.
+# The head pod carries the label app: ray-head, so ../k8s/ray.yaml's Service "ray-head" (6379, 8265, NodePort 30266) finds
+# it and IDCP's settings (IDFP_RAY_DASHBOARD: http://ray-head:8265) stay as they are.
+# More workers:   kubectl -n idcp patch raycluster idcp-ray --type json -p '[{"op":"replace","path":"/spec/workerGroupSpecs/0/replicas","value":4}]'
+apiVersion: ray.io/v1
+kind: RayCluster
+metadata:
+  name: idcp-ray
+spec:
+  rayVersion: "2.49.2"            # the Ray inside the IDCP images
+  headGroupSpec:
+    rayStartParams:
+      num-cpus: "0"               # the head only coordinates: run drivers live here, steps run on the workers
+      dashboard-host: "0.0.0.0"
+    template:
+      metadata:
+        labels: { app: ray-head }
+      spec:
+        enableServiceLinks: false
+        securityContext: { fsGroup: 100 }
+        containers:
+          - name: ray-head
+            image: idcp-ray-head:dev
+            imagePullPolicy: IfNotPresent
+            env:
+              - { name: PYTHONPATH, value: /app/runtime }
+              # the company pip server operators' requirements come from (empty: pypi.org); the same on the workers
+              - { name: PIP_INDEX_URL, value: "" }
+              - { name: PIP_TRUSTED_HOST, value: "" }
+            ports:
+              - { name: gcs-server, containerPort: 6379 }
+              - { name: dashboard, containerPort: 8265 }
+              - { name: client, containerPort: 10001 }
+            volumeMounts:
+              - { name: hot, mountPath: /data/hot }
+            resources:
+              requests: { cpu: 500m, memory: 2Gi }
+              limits: { cpu: "2", memory: 4Gi }
+        volumes:
+          - { name: hot, persistentVolumeClaim: { claimName: idcp-hot } }
+  workerGroupSpecs:
+    - groupName: workers
+      replicas: 2
+      minReplicas: 1
+      maxReplicas: 10
+      rayStartParams:
+        num-cpus: "4"             # how many steps one worker runs at once; keep it equal to the CPU limit below
+      template:
+        spec:
+          enableServiceLinks: false
+          securityContext: { fsGroup: 100 }
+          containers:
+            - name: ray-worker
+              image: idcp-ray-worker:dev
+              imagePullPolicy: IfNotPresent
+              env:
+                - { name: PYTHONPATH, value: /app/runtime }
+                - { name: PIP_INDEX_URL, value: "" }
+                - { name: PIP_TRUSTED_HOST, value: "" }
+              volumeMounts:
+                - { name: hot, mountPath: /data/hot }
+              resources:
+                requests: { cpu: "1", memory: 4Gi }
+                limits: { cpu: "4", memory: 8Gi }
+          volumes:
+            - { name: hot, persistentVolumeClaim: { claimName: idcp-hot } }

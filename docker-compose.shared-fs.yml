@@ -1,0 +1,27 @@
+# A shared file system on another server (3FS, BeeGFS, NFS, Lustre, an SMB share ...) as IDCP storage.
+#
+# IDCP uses such storage as a plain folder: the folder must be visible, at the same path, to the API and to every
+# Ray node. This file passes one host folder into those containers.
+#
+#   1. On each machine running IDCP or a Ray worker, mount the file system with its own client, e.g. at /mnt/3fs
+#      (NFS:  sudo mount -t nfs 10.0.0.20:/export/idcp /mnt/3fs   — and add it to /etc/fstab).
+#   2. In .env:   IDCP_SHARED_FS_HOST_PATH=/mnt/3fs        the folder on the machine
+#                 IDCP_SHARED_FS_PATH=/mnt/shared          where IDCP sees it (optional; default /mnt/shared)
+#   3. Start with this file added:
+#        docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.shared-fs.yml up -d --no-build --scale ray-worker=2
+#   4. In IDCP: Storage -> Add backend -> Shared folder, Mount path = /mnt/shared (IDCP_SHARED_FS_PATH), Save, Check.
+#
+# See the "Storage on another server" section of the Storage page in IDCP's docs.
+
+x-shared-fs: &shared-fs
+  type: bind
+  source: ${IDCP_SHARED_FS_HOST_PATH:?set IDCP_SHARED_FS_HOST_PATH in .env to the folder where the shared file system is mounted}
+  target: ${IDCP_SHARED_FS_PATH:-/mnt/shared}
+
+services:
+  api:
+    volumes: [*shared-fs]
+  ray-head:
+    volumes: [*shared-fs]
+  ray-worker:
+    volumes: [*shared-fs]

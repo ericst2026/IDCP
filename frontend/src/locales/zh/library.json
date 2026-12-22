@@ -409,5 +409,22 @@
     "changelog": "变更记录",
     "import": "导入为 {{version}}",
     "importPlain": "导入"
+  },
+  "reqCheck": {
+    "help": "“检查”也会检查这些依赖：工作节点镜像中已有、首次运行时从软件包源安装，或被拒绝。",
+    "checking": "正在 Ray 集群上检查依赖…",
+    "status": {
+      "image": "镜像中已有",
+      "install": "将会安装",
+      "skipped": "不适用于工作节点",
+      "unknown": "未检查",
+      "clash": "与 Ray 冲突",
+      "missing": "软件包源中没有",
+      "invalid": "无效",
+      "conflict": "冲突"
+    },
+    "alsoInstalled": "还会安装（这些依赖所需）：{{list}}",
+    "imageOnly": "工作节点镜像已包含全部依赖：运行步骤时不安装任何东西。",
+    "fromIndex": "缺少的软件包会在步骤首次需要时，从 {{index}} 安装到每个工作节点。"
   }
 }

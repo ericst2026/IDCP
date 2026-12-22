@@ -22,6 +22,7 @@ import { config } from '../config/env.js';
 import { audit, Operator, OperatorVersion, PackageBlob } from '../models/index.js';
 import { checkName, compareSemver, HttpError, SEMVER_RE, semverKey, sha256 } from '../utils/util.js';
 import { inspectSources } from './python.js';
+import { assertRequirements, checkRequirements, cleanRequirements } from './requirements.js';
 import { queueSearch } from './searchOutbox.js';
 
 const OP_NAME_FORBID = '@/,'; // operator references are written name@version; lists of names are comma-separated (?names=)
@@ -304,6 +305,11 @@ export async function uploadPackage(data, actor, { official } = {}) {
   }
   const metas = await inspectSources(planned.map((p) => ({ id: p.name, code: p.code, class: p.cls })));
   for (const p of planned) if (metas.get(p.name)?.error) throw new HttpError(400, `${p.name}: ${metas.get(p.name).error}`);
+  // requirements: in the worker image, installable from the package index, or refused (before anything is written)
+  if (manifest.requirements != null && !Array.isArray(manifest.requirements)) throw new HttpError(400, 'operator.yaml: requirements must be a list, e.g. ["regex==2024.11.6"]');
+  const requirements = cleanRequirements(manifest.requirements || []);
+  const reqCheck = requirements.length ? await checkRequirements(requirements) : null;
+  if (reqCheck) assertRequirements(reqCheck);
 
   await PackageBlob.collection.updateOne({ _id: sha }, { $setOnInsert: { data, size: data.length, created_at: new Date() } }, { upsert: true });
   const created = [];
@@ -314,7 +320,8 @@ export async function uploadPackage(data, actor, { official } = {}) {
       shape: meta.shape || 'map', input_kind: meta.input_kind || 'file', output_ext: meta.output_ext || '.json',
       params: meta.params || {}, resources: meta.resources || {}, deterministic: meta.deterministic ?? true, level: meta.has_batch ? 2 : 1,
       parallel: Boolean(meta.parallel),
-      description: p.o.description || meta.description || manifest.description || '', requirements: manifest.requirements || [],
+      description: p.o.description || meta.description || manifest.description || '', requirements,
+      ...(reqCheck ? { requirements_check: slimCheck(reqCheck) } : {}),
       package: manifest.name || null, files, changelog: manifest.changelog || '', published_by: user, created_at: new Date(),
     };
     await OperatorVersion.collection.insertOne(doc);
@@ -336,6 +343,15 @@ export async function uploadPackage(data, actor, { official } = {}) {
   await queueSearch('operator', created.map((c) => c.name));
   await audit(user, 'package.publish', manifest.name || '?', created);
   return created;
+}
+
+/** What a version keeps of its requirements check (shown on the operator page). */
+function slimCheck(c) {
+  return {
+    checked: c.checked, checked_at: c.checked_at, image_only: Boolean(c.image_only), index: c.index || null, error: c.error || null,
+    items: (c.items || []).map((r) => ({ requirement: r.requirement, name: r.name || null, status: r.status, installed: r.installed ?? null, message: r.message || null })),
+    install: c.install || [],
+  };
 }
 
 /** Build a zip in memory from {path: Buffer|string}. */

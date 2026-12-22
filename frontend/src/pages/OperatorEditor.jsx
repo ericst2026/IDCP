@@ -9,6 +9,7 @@ import { impactLine } from './Impact.jsx';
 import { Crumbs, dialog, IconButton } from '../components.jsx';
 import { TEMPLATES } from '../editor/model.js';
 import { useScheme } from '../theme.js';
+import RequirementsCheck from './RequirementsCheck.jsx';
 
 /**
  * Create an operator in the browser — no zip. /operators/new                      a new operator
@@ -48,6 +49,8 @@ export default function OperatorEditor() {
   const [code, setCode] = useState(TEMPLATES.map);
   const [cls, setCls] = useState('');
   const [check, setCheck] = useState(null);
+  const [reqCheck, setReqCheck] = useState(null); // requirements: in the worker image, to install, or refused
+  const [reqBusy, setReqBusy] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [detected, setDetected] = useState(null); // declarations read from the code as you type
@@ -99,6 +102,7 @@ export default function OperatorEditor() {
       setSavedAt(new Date());
     } catch (e) {
       setError(e.message);
+      if (e.details?.requirements_check) setReqCheck(e.details.requirements_check);
       if (/used by a run/.test(e.message)) setLatestInUse(true);
     } finally {
       setBusy(false);
@@ -159,6 +163,13 @@ export default function OperatorEditor() {
 
   const runCheck = async () => {
     setError('');
+    setReqCheck(null);
+    const reqs = requirements.split('\n').map((x) => x.trim()).filter(Boolean);
+    if (reqs.length) { // asks the Ray head (same packages as the workers) and the package index: a few seconds
+      setReqBusy(true);
+      api('/operators/check-requirements', { method: 'POST', body: { requirements: reqs } })
+        .then(setReqCheck).catch((e) => setError(e.message)).finally(() => setReqBusy(false));
+    }
     try {
       setCheck(await api('/operators/inspect', { method: 'POST', body: { code, class: cls || undefined } }));
     } catch (e) {
@@ -186,6 +197,7 @@ export default function OperatorEditor() {
       navigate(`/operators/${enc(name.trim())}`);
     } catch (e) {
       setError(e.message);
+      if (e.details?.requirements_check) setReqCheck(e.details.requirements_check);
     } finally {
       setBusy(false);
     }
@@ -257,8 +269,10 @@ export default function OperatorEditor() {
             <textarea className="prose" rows={4} value={description} onChange={(e) => setDescription(e.target.value)} />
           </label>
           <label className="field">{t('operatorEditor.fields.requirements')}
-            <textarea rows={3} value={requirements} onChange={(e) => setRequirements(e.target.value)} />
+            <textarea rows={3} value={requirements} onChange={(e) => { setRequirements(e.target.value); setReqCheck(null); }} />
+            <span className="help" style={{ fontWeight: 'normal' }}>{reqBusy ? t('reqCheck.checking') : t('reqCheck.help')}</span>
           </label>
+          <RequirementsCheck check={reqCheck} />
           <label className="field">{t('operatorEditor.fields.changelog')}
             <textarea className="prose" rows={2} value={changelog} onChange={(e) => setChangelog(e.target.value)} />
           </label>

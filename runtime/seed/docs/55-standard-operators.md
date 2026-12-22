@@ -9,6 +9,7 @@ How to read this page:
 - **At a glance** lists every operator by shape, with its parameters.
 - **Every standard operator: parameters** gives each operator's parameters with their exact defaults, an example and what to watch out for.
 - **NeMo Curator text operators** covers the six `curator_text_*` operators.
+- How each operator works inside, with its Python code explained step by step: [Standard operators: how they work](/docs/operators-explained).
 
 Things most operators share:
 

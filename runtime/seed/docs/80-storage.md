@@ -64,6 +64,108 @@ Ray workers usually run as another user than the API. Folders and files that IDC
 in, so give the backend's parent folder access for the workers' user (for example the same owner, or writable by
 everyone) and the workers can write there too.
 
+## Storage on another server
+
+Storage does not have to be on the machine IDCP runs on. How to connect it depends on the kind.
+
+**S3-compatible object storage (MinIO, Ceph RGW …) on another server** needs no preparation: add an S3 backend with
+the server's address as **Endpoint URL**, e.g. `http://10.0.0.30:9000` (the S3 API port, not the web console's).
+Do not write `localhost`: inside IDCP's containers that is the container itself. The API and every Ray worker must
+reach that address (open the port in firewalls).
+
+**A shared file system (3FS, BeeGFS, NFS, Lustre, an SMB share …) on another server** is used as a **shared
+folder**. IDCP does not connect to the file system itself: the operating system mounts it, and IDCP uses the mounted
+folder. So there are three steps: mount it on the machines, pass the folder into IDCP's containers, add the backend.
+
+### How it works: the `hot` backend is already an example
+
+A fresh installation's `hot` backend is a shared folder. Its files are in the folder `data/hot` next to
+`docker-compose.yml`, and `docker-compose.yml` passes that folder into the API and every Ray container as `/data/hot`:
+
+```
+on the machine                     inside the containers (idcp-api, ray-head, every ray-worker)
+<IDCP folder>/data/hot     ──►     /data/hot           ◄── the hot backend's Mount path
+```
+
+A shared file system on another server works the same way. Only the left side changes: the folder is where that
+file system is mounted, and its files live on the other server.
+
+```
+3FS / NFS server  ── network ──►  /mnt/3fs on each machine  ──►  /mnt/shared in the containers  ◄── Mount path
+```
+
+### Step by step (Docker)
+
+The example: an NFS server `10.0.0.20` shares the folder `/export/idcp`. For 3FS, BeeGFS or Lustre only step 1
+differs: mount it with that file system's own client, as its documentation says.
+
+**1. Mount the file system on every machine** that runs IDCP or a Ray worker, at the **same path** on each, e.g.
+`/mnt/3fs`. On Linux, for NFS:
+
+```
+sudo mkdir -p /mnt/3fs
+sudo mount -t nfs 10.0.0.20:/export/idcp /mnt/3fs
+# so that it is mounted again after a restart, add this line to /etc/fstab:
+# 10.0.0.20:/export/idcp  /mnt/3fs  nfs  defaults,_netdev  0 0
+ls /mnt/3fs        # check: you see the files of the other server
+```
+
+On a Windows PC with Docker Desktop, map the share to a drive letter or a folder and use that path instead
+(e.g. `D:/shared`).
+
+**2. Pass the folder into IDCP's containers.** IDCP comes with the file `docker-compose.shared-fs.yml` for this.
+In `.env` (next to `docker-compose.yml`) set:
+
+```
+IDCP_SHARED_FS_HOST_PATH=/mnt/3fs      # the folder on the machine (step 1)
+IDCP_SHARED_FS_PATH=/mnt/shared        # where IDCP sees it (optional; /mnt/shared when not set)
+```
+
+Then start IDCP with that file added to your usual start command, for example:
+
+```
+docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.shared-fs.yml up -d --no-build --scale ray-worker=2
+```
+
+Check that every container sees the files:
+
+```
+docker exec idcp-api ls /mnt/shared
+docker exec idcp-ray-head ls /mnt/shared
+docker exec idcp-ray-worker-1 ls /mnt/shared
+```
+
+Keep the `-f docker-compose.shared-fs.yml` in every later start command (or add it to `COMPOSE_FILE` in `.env`;
+see the Docker install guide), or the containers start without the folder.
+
+**3. Add the backend.** **Storage → Add backend → Shared folder**:
+
+| Field | Example |
+|---|---|
+| Name | `shared-fs` (any name; flows use it) |
+| Tier | the use you have in mind: **hot** for published results, **warm** as a work storage, **cold** for raw files |
+| Mount path | `/mnt/shared` (the `IDCP_SHARED_FS_PATH` of step 2, not the machine's `/mnt/3fs`) |
+
+**Save**, then **Check saved settings**: it should say *up*.
+
+**4. Use it.** For example, a flow whose `list_files` step has `backend: shared-fs` reads the files there, and with
+**Flow settings → Work storage** `shared-fs` the runs write their files there too. Try it with a small flow first:
+if the run succeeds, the Ray workers read and write the shared file system as well.
+
+**On Kubernetes**, make a PersistentVolume for the file system (NFS has one built in; 3FS and BeeGFS have CSI
+drivers), a PersistentVolumeClaim, and mount the claim at the same path in the API, Ray head and Ray worker pods,
+like the `idcp-hot` claim in `deploy/k8s/api.yaml` and `deploy/k8s/ray.yaml`. **Without containers**, step 1 is
+enough: use the machine's mount path (`/mnt/3fs`) as the Mount path.
+
+**If something is wrong**
+
+| What you see | Why | What to do |
+|---|---|---|
+| `docker compose` says *set IDCP_SHARED_FS_HOST_PATH* | step 2's setting is missing | add it to `.env` |
+| *Check* says *down*, or `ls /mnt/shared` in the container is empty | the file system is not mounted on that machine, or was mounted after the containers started | mount it (step 1), then restart the containers |
+| *Check* is *up* but runs fail with *No such file* or *Permission denied* | a worker machine does not have the mount, or the workers' user may not write there | mount it on every worker machine; give the folder write access for the workers' user (see the note on users above) |
+| files written by runs are owned by an unknown user on the server | Ray workers run as user `ray` (uid 1000) | allow uid 1000 on the file server, or map it in the export's settings |
+
 ## Secrets
 
 The **Secret access key** is a secret:

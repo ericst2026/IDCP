@@ -60,11 +60,12 @@ for f in idcp-images-$VERSION.tar.gz idcp-images-$VERSION.tar.gz.sha256 idcp-ima
 say "3/6 The project, the deployment files, the scripts, the guides"
 copy_source "$KIT/app"
 # the Kubernetes files name this version's images
-sed -i "s/newTag: dev$/newTag: $VERSION/" "$KIT/app/deploy/k8s/kustomization.yaml"
+sed -i "s/newTag: dev$/newTag: $VERSION/" "$KIT/app/deploy/k8s/kustomization.yaml" "$KIT/app/deploy/k8s-kuberay/kustomization.yaml"
 mkdir -p "$KIT/compose" "$KIT/k8s" "$KIT/systemd" "$KIT/scripts" "$KIT/docs"
 cp "$ROOT/docker-compose.yml" "$ROOT/docker-compose.prod.yml" "$KIT/compose/"
 sed "s/@VERSION@/$VERSION/g" "$HERE/env.example" > "$KIT/compose/env.example"
 cp -r "$KIT/app/deploy/k8s/." "$KIT/k8s/"
+mkdir -p "$KIT/k8s-kuberay" && cp -r "$KIT/app/deploy/k8s-kuberay/." "$KIT/k8s-kuberay/"
 cp -r "$ROOT/deploy/systemd/." "$KIT/systemd/"
 cp "$ROOT"/tools/install/* "$KIT/scripts/"
 cp "$HERE"/*.sh "$HERE"/*.ps1 "$KIT/scripts/"

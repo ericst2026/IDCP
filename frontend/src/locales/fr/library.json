@@ -412,5 +412,22 @@
     "changelog": "Journal des modifications",
     "import": "Importer en {{version}}",
     "importPlain": "Importer"
+  },
+  "reqCheck": {
+    "help": "Vérifier contrôle aussi celles-ci : déjà dans l’image des workers, installées depuis le dépôt de paquets au premier lancement, ou refusées.",
+    "checking": "Vérification des dépendances sur le cluster Ray…",
+    "status": {
+      "image": "dans l’image",
+      "install": "sera installée",
+      "skipped": "pas pour les workers",
+      "unknown": "non vérifiée",
+      "clash": "conflit avec Ray",
+      "missing": "absente du dépôt",
+      "invalid": "invalide",
+      "conflict": "conflit"
+    },
+    "alsoInstalled": "Installées aussi (requises par celles-ci) : {{list}}",
+    "imageOnly": "L’image des workers contient tout : rien n’est installé à l’exécution.",
+    "fromIndex": "Les paquets manquants sont installés sur chaque worker la première fois qu’une étape en a besoin, depuis {{index}}."
   }
 }

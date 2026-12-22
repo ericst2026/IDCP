@@ -128,6 +128,12 @@ path.data: $((Join-Path $Data 'search').Replace('\', '/'))
 Say '5/9 Install the Python packages (a few minutes)'
 Set-Location $App
 $py = Join-Path $App 'runtime\.venv\Scripts\python.exe'
+# a Python environment points at the Python that made it (runtime\.venv\pyvenv.cfg, "home = C:\Users\<who>\...").
+# One copied from another PC or user does not start here: make it again from this PC's Python.
+if ((Test-Path $py) -and -not (Test-Quiet { & $py -c 'import sys' })) {
+  Note 'runtime\.venv was made on another PC or by another user: making it again'
+  Remove-Item -Recurse -Force (Join-Path $App 'runtime\.venv')
+}
 if (-not (Test-Path $py)) { Run 'making the Python environment' { & $python -m venv (Join-Path $App 'runtime\.venv') } }
 $wheels = Join-Path $Kit 'wheels\windows'
 Run 'installing the Python packages' { & $py -m pip install --quiet --disable-pip-version-check --no-index --find-links $wheels -r (Join-Path $Kit 'wheels\requirements-base.txt') }

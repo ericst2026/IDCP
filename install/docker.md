@@ -76,6 +76,8 @@ docker run -d --restart unless-stopped --shm-size=2g --network idcp_default \
 
 **Check:** `docker exec idcp-ray-head ray status` lists one more node under *Active*.
 
+Ray on **other machines** (a worker per server, GPU servers, a cluster of its own): [ray-cluster.md](ray-cluster.md), step by step.
+
 The usual way to get more workers stays `--scale ray-worker=3`. `IDFP_WORKER_CPUS` in `.env` sets how many steps each of those workers runs at once (default 4).
 
 ## Settings in `.env`

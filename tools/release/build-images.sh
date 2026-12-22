@@ -37,7 +37,8 @@ build() {   # build <image name> <tags: "dev <version>" or "dev"> <docker build 
   local name=$1 tags=$2 t args=(); shift 2
   for t in $tags; do args+=(-t "$name:$t"); done
   say "$name"
-  docker build "${args[@]}" "$@"
+  # PIP_INDEX_URL / PIP_TRUSTED_HOST, when set in this shell, make pip download from the company pip server
+  docker build "${args[@]}" --build-arg PIP_INDEX_URL --build-arg PIP_TRUSTED_HOST "$@"
 }
 
 if [ $PREVIOUS = 0 ]; then

@@ -55,8 +55,9 @@ if [ "$DIRTY" -gt 0 ]; then
   MISSING+=("$DIRTY files were changed but not committed when the kit was made: the source in the kit is the last commit, $(cd "$ROOT" && git rev-parse --short HEAD), without them|source/idcp.git.bundle")
 fi
 # (git on Windows needs the Windows form of the path; "pwd -W" gives it in Git Bash)
+# HEAD (so that git clone checks the source out), branches and tags: not refs/original/* (the history before papers were removed from it)
 BUNDLE_DIR=$(cd "$KIT/source" && (pwd -W 2>/dev/null || pwd))
-( cd "$ROOT" && git bundle create "$BUNDLE_DIR/idcp.git.bundle" --all ) > "$KIT/source/bundle.log" 2>&1 \
+( cd "$ROOT" && git bundle create "$BUNDLE_DIR/idcp.git.bundle" HEAD --branches --tags ) > "$KIT/source/bundle.log" 2>&1 \
   || fail "git bundle create failed: $(tail -2 "$KIT/source/bundle.log" | tr '\n' ' ')"
 ( cd "$ROOT" && git bundle verify "$BUNDLE_DIR/idcp.git.bundle" ) > "$KIT/source/bundle.log" 2>&1 \
   || fail "the git bundle is not valid: $(tail -2 "$KIT/source/bundle.log" | tr '\n' ' ')"

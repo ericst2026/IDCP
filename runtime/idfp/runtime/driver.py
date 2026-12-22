@@ -25,7 +25,7 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from typing import Any
 
 from ..graph import topo_order
-from . import host
+from . import host, requirements
 from .api_client import ControlPlaneUnreachable
 
 log = logging.getLogger("idfp.driver")
@@ -44,7 +44,9 @@ def ray_options(step: dict, for_actor: bool) -> dict:
     if res.get("memory"):
         opts["memory"] = int(res["memory"])
     reqs = (step.get("operator") or {}).get("requirements") or []
-    if reqs:
+    # Ray installs requirements per node, from the package index pip is set up with there (PIP_INDEX_URL / pip.conf);
+    # when the worker image already has every one, nothing is installed (the driver runs on the head: same image)
+    if reqs and not requirements.image_covers(list(reqs)):
         opts["runtime_env"] = {"pip": list(reqs)}
     if for_actor:
         opts["max_restarts"] = 1

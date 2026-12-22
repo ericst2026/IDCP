@@ -7,6 +7,7 @@ import { audit, Operator, OperatorVersion, User } from '../models/index.js';
 import { escapeRegex, HttpError } from '../utils/util.js';
 import { importCurator } from '../services/curatorImport.js';
 import { createFromSource, inspectCode, installSeedVersion, nextVersion, operatorSource, replaceLatestVersion, setOfficial, setYanked, uploadPackage, versionInUse } from '../services/registry.js';
+import { checkRequirements } from '../services/requirements.js';
 import { queueSearch } from '../services/searchOutbox.js';
 
 const r = Router();
@@ -68,6 +69,11 @@ r.get('/operators/search', async (req, res) => {
 /** Read a class's declarations without running it (editor "Check"). */
 r.post('/operators/inspect', async (req, res) => {
   res.json(await inspectCode(String(req.body?.code || ''), req.body?.class));
+});
+
+/** Check Python requirements without publishing (editor "Check"): in the worker image, to install, or refused. */
+r.post('/operators/check-requirements', requireRole('engineer'), async (req, res) => {
+  res.json(await checkRequirements(req.body?.requirements || []));
 });
 
 /** Create an operator version from source code — no zip (browser editor, "promote inline step"). */

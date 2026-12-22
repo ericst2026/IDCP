@@ -244,6 +244,67 @@ Two things change when the pods can land on different machines:
 
 Two or more API pods (so IDCP keeps working if one stops): set `replicas: 2` under `api` in `api.yaml`. Only one of them runs schedules at a time.
 
+## Ray with KubeRay (instead of the two Ray Deployments)
+
+**KubeRay** is a Kubernetes operator for Ray: you describe the Ray cluster once (a `RayCluster`), and KubeRay starts
+the head and worker pods, checks their health, restarts what fails and can change the number of workers. Use it when
+your cluster already runs KubeRay, or when you want those features; otherwise the plain Deployments of steps 1 to 10
+are enough. KubeRay does **not** replace IDCP's Ray images: it runs them. `idcp-ray-head` and `idcp-ray-worker` work
+under KubeRay as they are (checked with KubeRay's start command and health checks).
+
+What the release folder has for it:
+
+| File | What it is |
+|---|---|
+| `images/kuberay-operator-v1.8.0.tar` (+ `.sha256`) | the KubeRay operator's image (`quay.io/kuberay/operator:v1.8.0`) |
+| `k8s/kuberay-operator-1.8.0.tgz` (+ `.sha256`) | its Helm chart: the operator and the `RayCluster` type |
+| `deploy/k8s-kuberay/` (in the project) | IDCP with a `RayCluster` in place of the two Ray Deployments |
+
+**1. Give the cluster the KubeRay image** (as step 2 for IDCP's images). k3s, on every node:
+
+```bash
+sha256sum -c kuberay-operator-v1.8.0.tar.sha256
+sudo /usr/local/bin/k3s ctr images import kuberay-operator-v1.8.0.tar
+```
+
+With a registry: `docker load -i kuberay-operator-v1.8.0.tar`, then `docker tag` and `docker push` it as
+`<registry>/kuberay/operator:v1.8.0`, and add `--set image.repository=<registry>/kuberay/operator` in step 2.
+
+**2. Install the KubeRay operator** with Helm (a Kubernetes package tool; k3s and most clusters' admins have it, or
+copy the single `helm` program from `https://github.com/helm/helm/releases`):
+
+```bash
+helm install kuberay-operator k8s/kuberay-operator-1.8.0.tgz --namespace kuberay-system --create-namespace
+```
+
+**Check:** `kubectl -n kuberay-system get pods` shows `kuberay-operator-...` *Running*, and `kubectl get crd | grep ray.io`
+lists `rayclusters.ray.io`.
+
+**3. Start IDCP with KubeRay.** In step 6, use the folder `deploy/k8s-kuberay` in place of `deploy/k8s`:
+
+```bash
+kubectl apply -k deploy/k8s-kuberay
+```
+
+It is everything of `deploy/k8s` (and reads its `kustomization.yaml` and `config.yaml`) except the two Ray
+Deployments, plus the `RayCluster` `idcp-ray` in `deploy/k8s-kuberay/raycluster.yaml`. The Service `ray-head` stays,
+so IDCP's settings do not change. A registry of your own: set `newName` in `deploy/k8s-kuberay/kustomization.yaml` too.
+Switching an existing installation: `kubectl -n idcp delete deployment ray-head ray-worker`, then the command above.
+
+**Check:**
+
+```bash
+kubectl -n idcp get raycluster              # idcp-ray, STATUS ready, DESIRED WORKERS 2
+kubectl -n idcp get pods -l ray.io/cluster=idcp-ray
+```
+
+and IDCP → **Admin → Cluster** lists the head and the workers.
+
+**Settings** are in `raycluster.yaml`: the workers' number (`replicas`, between `minReplicas` and `maxReplicas`),
+each worker's CPUs (`num-cpus` under `rayStartParams`, equal to its CPU limit) and memory, and `PIP_INDEX_URL` (the
+company pip server for operators' *Requirements*). More workers right away:
+`kubectl -n idcp patch raycluster idcp-ray --type json -p '[{"op":"replace","path":"/spec/workerGroupSpecs/0/replicas","value":4}]'`.
+
 ## 11. Problems
 
 | Problem | What to do |

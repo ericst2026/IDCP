@@ -67,7 +67,7 @@ services:
 
   ray-head:
     <<: *ray-common
-    build: { context: ., dockerfile: docker/ray.Dockerfile, target: idcp-ray-head }
+    build: { context: ., dockerfile: docker/ray.Dockerfile, target: idcp-ray-head, args: { PIP_INDEX_URL: "${IDCP_PIP_INDEX_URL:-}", PIP_TRUSTED_HOST: "${IDCP_PIP_TRUSTED_HOST:-}" } }
     image: idcp-ray-head:${IDCP_VERSION:-dev}
     container_name: idcp-ray-head
     restart: unless-stopped
@@ -75,11 +75,14 @@ services:
     # The image starts it: ray start --head --num-cpus=0 --port=6379 --dashboard-port=8265 --block
     environment:
       PYTHONPATH: /app/runtime
+      # the company package server operators' requirements are installed from (empty: pypi.org); see .env
+      PIP_INDEX_URL: "${IDCP_PIP_INDEX_URL:-}"
+      PIP_TRUSTED_HOST: "${IDCP_PIP_TRUSTED_HOST:-}"
     ports: ["8266:8265"]
 
   ray-worker:
     <<: *ray-common
-    build: { context: ., dockerfile: docker/ray.Dockerfile, target: idcp-ray-worker }
+    build: { context: ., dockerfile: docker/ray.Dockerfile, target: idcp-ray-worker, args: { PIP_INDEX_URL: "${IDCP_PIP_INDEX_URL:-}", PIP_TRUSTED_HOST: "${IDCP_PIP_TRUSTED_HOST:-}" } }
     image: idcp-ray-worker:${IDCP_VERSION:-dev}
     restart: unless-stopped
     # the image starts it: ray start --address=$RAY_ADDRESS --num-cpus=$NUM_CPUS --block
@@ -87,10 +90,12 @@ services:
       PYTHONPATH: /app/runtime
       RAY_ADDRESS: ray-head:6379                  # the head to join
       NUM_CPUS: "${IDFP_WORKER_CPUS:-4}"          # how many steps one worker runs at once
+      PIP_INDEX_URL: "${IDCP_PIP_INDEX_URL:-}"    # where operators' requirements come from (as on the head)
+      PIP_TRUSTED_HOST: "${IDCP_PIP_TRUSTED_HOST:-}"
     depends_on: [ray-head]
 
   api:
-    build: { context: ., dockerfile: docker/api.Dockerfile }
+    build: { context: ., dockerfile: docker/api.Dockerfile, args: { PIP_INDEX_URL: "${IDCP_PIP_INDEX_URL:-}", PIP_TRUSTED_HOST: "${IDCP_PIP_TRUSTED_HOST:-}" } }
     image: idcp-api:${IDCP_VERSION:-dev}
     container_name: idcp-api
     restart: unless-stopped

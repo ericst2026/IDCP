@@ -228,7 +228,68 @@ Memory can be reserved in bytes, in the operator's `resources` (`{"memory": 4_00
 
 ### Packages the operator needs
 
-An operator (or an inline step) can list extra Python packages (*requirements*). On Ray, IDCP asks Ray to install them in a separate environment for that step. The **first** batch on each worker waits while they install (seconds to minutes); later batches and runs reuse the environment. `local` steps do not install requirements: the packages must already be in the driver's image.
+An operator (or an inline step) can list extra Python packages (*requirements*; how to write them and what the check
+at publish says: [Writing operators](/docs/writing-operators)).
+
+- When the **worker image already has** every package in a version that fits, nothing is installed: the step starts
+  at once.
+- Otherwise IDCP asks Ray to install them in a **separate environment** for that step. The **first** batch on each
+  worker waits while they install (seconds to minutes); later batches and runs reuse the environment. A new worker
+  that joins later installs them the first time it gets that step: nobody has to install anything on the nodes.
+- `local` steps do not install requirements: the packages must already be in the driver's image.
+
+Do not `pip install` into a running Ray container by hand: it is lost when the container is recreated, new workers do
+not have it, and it can break Ray. Packages every node should always have go into the worker image (below).
+
+#### For admins: where packages come from (the company package server)
+
+Workers install packages with `pip`, from the package index pip is set up with on the Ray nodes. Without any setting
+that is the public `pypi.org`, which a company network usually cannot reach. Point the nodes at your **company's
+internal pip server** (Nexus, Artifactory, devpi, …) instead:
+
+1. Ask the people who run it for the **pip index address** (the "simple" URL, e.g.
+   `https://nexus.example.internal/repository/pypi-all/simple`), whether it needs a user name and password, and
+   whether it uses `https` with a company certificate.
+2. In IDCP's `.env` (next to `docker-compose.yml`) set:
+
+   ```
+   IDCP_PIP_INDEX_URL=https://nexus.example.internal/repository/pypi-all/simple
+   # only when the server uses plain http, or a certificate pip does not trust:
+   IDCP_PIP_TRUSTED_HOST=nexus.example.internal
+   ```
+
+   With a user name and password, put them in the address: `https://user:token@nexus.example.internal/...`.
+   IDCP shows the address with the password hidden.
+3. Recreate the Ray containers so they get the setting:
+   `docker compose up -d ray-head ray-worker --scale ray-worker=2` (add the `-f` files you start IDCP with).
+4. Check: in **Operators → New operator**, write a package that is not in the image (e.g. `humanize==4.11.0`) in
+   **Requirements** and press **Check**. It should show *will be installed* and, below, *from* your server's address.
+   If the setting is wrong, the check says so under the table, and the packages are not checked:
+
+   | Message | Fix |
+   |---|---|
+   | *… uses plain http, so pip ignores it: an admin sets IDCP_PIP_TRUSTED_HOST=…* | set `IDCP_PIP_TRUSTED_HOST` to the host name shown, then step 3 |
+   | *could not reach the package index …* | wrong host name, a firewall, or the server is down: try the address in a browser on a Ray machine |
+   | *… answered HTTP 404: check its address (it should end in /simple)* | the address is not the pip index: ask for the "simple" URL |
+   | *… refused access (HTTP 401)* | add or correct the user name and password in the address |
+
+   While the check cannot use the index, publishing still works (the version is marked *not checked*), but steps
+   whose packages are not in the image fail when they start, because the workers cannot install them either.
+
+On Kubernetes, set `PIP_INDEX_URL` (and `PIP_TRUSTED_HOST`) in the environment of the Ray head and worker pods
+(`deploy/k8s/ray.yaml`). On machines without containers, put the same in `/etc/pip.conf` on every Ray node:
+
+```
+[global]
+index-url = https://nexus.example.internal/repository/pypi-all/simple
+```
+
+**Adding packages to the worker image.** Packages many operators share, large ones (`torch`), and ones that need
+Linux system libraries go into the image: add them, pinned, to `runtime/requirements-ray.txt`, then rebuild the Ray
+images (`docker compose build ray-head ray-worker`, or the release kit; see the install guides) and recreate the
+containers. `docker compose build` downloads from the same company pip server (`IDCP_PIP_INDEX_URL` in `.env`); for
+the release kit's `tools/release/build-images.sh`, set `PIP_INDEX_URL` (and `PIP_TRUSTED_HOST`) in the shell first.
+Head and workers must always use the same image, because the check at publish runs on the head.
 
 ## Failures, retries and time limits
 

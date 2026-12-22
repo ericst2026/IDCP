@@ -228,12 +228,55 @@ At run time the worker imports your class normally, so computed values outside `
 
 ### Requirements
 
-Extra pip packages, one per line in the editor's **Requirements** box (or `requirements:` in `operator.yaml`), e.g. `pypdf==4.3.1`. On Ray, the workers install them for the step (a Ray runtime environment) the first time it runs on a node; the first run is slower.
+*Requirements* are the extra Python packages your operator needs: one per line in the editor's **Requirements** box
+(or `requirements:` in `operator.yaml`), written as for `pip install`, e.g.
+
+```
+omegaconf==2.4.0
+regex==2024.11.6
+```
+
+There is **no button to press and nothing to install by hand**: you list the packages, IDCP checks them when you
+publish, and Ray installs what is missing on the workers when the step runs.
+
+**1. When you publish (or press Check), IDCP checks each package** on the Ray cluster and shows one of:
+
+| Result | Meaning | What happens |
+|---|---|---|
+| **in the image** | the workers already have a version that fits (the version is shown) | nothing is installed: the step starts at once |
+| **will be installed** | the package server has it | installed on each worker the first time a step needs it (see below) |
+| **clashes with Ray** | it would change a package Ray or IDCP itself runs on: `numpy`, `pyarrow`, `pandas`, `pydantic`, `grpcio`, `protobuf`, `ray`… | refused: use the version the image has (shown in the message), or ask an admin to change the image |
+| **not in the package index** | the package server has no such package or version | refused: correct the name or version, or ask the people who run the package server to add it |
+| **conflict** | the packages need versions of another package that do not fit together | refused: pip's message says which ones |
+| **invalid** | not a requirement pip understands, or a link or file (`pkg @ https://…`) | refused: write `name==version` |
+| **not for the workers** | its marker does not apply to Linux workers, e.g. `pywin32; sys_platform == "win32"` | ignored |
+
+A refused requirement stops the publish with the reason, and nothing is saved. Packages that your packages need in
+turn are checked too; the result lists them as *Also installed*. If the cluster cannot be reached, publishing goes on
+and the operator page says the requirements were **not checked**.
+
+**2. When a step runs on Ray**, if every package is *in the image*, nothing is installed. Otherwise each worker, the
+first time it runs that step, makes a separate Python environment for it, installs the packages into it from the
+**package server** (your company's internal pip server, set by an admin; see [Running on Ray](/docs/running-on-ray)),
+and keeps it. The first batch on each worker waits for this (seconds to a few minutes); later batches and runs
+start at once. Each operator gets its own environment, so two operators can use different versions of a library
+without disturbing each other or Ray.
+
+**The results of the check stay on the operator's page** (Declarations → requirements), for every version.
+
+Inline step logic (code written in a step's **Properties**) has a Requirements box too. It is installed the same way
+when the step runs, but not checked beforehand: for anything beyond a quick test, make it an operator.
+
+Good practice:
 
 - **Pin versions** (`==`): a new release of a library must not change your results silently.
+- Prefer what the image already has: press **Check**, and when a package shows *in the image* with a version, pin
+  that version.
 - Import heavy libraries **inside** `setup` or `process`, not at the top of the file, so a missing library gives a clear error for that step only.
 - With the step strategy `local` (no Ray), nothing is installed: the libraries must already be on the machine.
-- Libraries that need system packages or a GPU build belong in the worker image: ask an admin.
+- Very large libraries (e.g. `torch`), libraries many operators share, and libraries that need Linux system packages
+  or a GPU build belong in the **worker image** instead: ask an admin. Once they are in the image, the check shows
+  them as *in the image* and nothing is installed at run time.
 
 ### What you can return
 
@@ -666,3 +709,6 @@ Inline code follows the same contract and declarations as an operator (one class
 | *… already exists (versions are immutable)* | publishing a version number that exists | use the next version |
 | *… is yanked* | a step asks for a yanked version by number | use another version, or leave Version empty |
 | `ModuleNotFoundError` | a library is not installed on the workers | add it to **Requirements** (or the worker image) |
+| *requirements: numpy>=2: clash (the worker image has numpy 1.26.4 …)* | the package would replace one Ray or IDCP runs on | use the version the image has, or ask an admin to change the image |
+| *requirements: …: missing (the package index has no version that fits)* | the company package server does not have that package or version | correct the name or version, or have it added to the package server |
+| the first batch of a step waits a few minutes | packages are being installed on that worker (once per worker) | normal; put the package in the worker image if it is large |

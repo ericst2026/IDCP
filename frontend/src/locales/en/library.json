@@ -412,5 +412,22 @@
     "changelog": "Changelog",
     "import": "Import as {{version}}",
     "importPlain": "Import"
+  },
+  "reqCheck": {
+    "help": "Check also checks these: in the worker image already, installed from the package index on first run, or refused.",
+    "checking": "Checking the requirements on the Ray cluster…",
+    "status": {
+      "image": "in the image",
+      "install": "will be installed",
+      "skipped": "not for the workers",
+      "unknown": "not checked",
+      "clash": "clashes with Ray",
+      "missing": "not in the package index",
+      "invalid": "invalid",
+      "conflict": "conflict"
+    },
+    "alsoInstalled": "Also installed (needed by these): {{list}}",
+    "imageOnly": "The worker image has everything: nothing is installed when steps run.",
+    "fromIndex": "Missing packages are installed on each worker the first time a step needs them, from {{index}}."
   }
 }

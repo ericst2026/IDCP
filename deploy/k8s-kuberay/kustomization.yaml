@@ -1,0 +1,32 @@
+# IDCP on Kubernetes with Ray run by KubeRay:   kubectl apply -k deploy/k8s-kuberay
+# Everything of ../k8s (API, web, MongoDB, MinIO, search, the ray-head Service) except the two Ray Deployments, which a
+# RayCluster replaces. KubeRay itself (its operator and the RayCluster type) must be installed first:
+# install/kubernetes.md, "Ray with KubeRay".
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: idcp
+resources:
+  - ../k8s
+  - raycluster.yaml
+patches:
+  - patch: |-
+      $patch: delete
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: { name: ray-head }
+  - patch: |-
+      $patch: delete
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: { name: ray-worker }
+# The Ray images of the RayCluster (kustomizeconfig.yaml tells kustomize where a RayCluster keeps them). Keep them like
+# the images: list of ../k8s/kustomization.yaml (a release kit sets both to its version; a registry: newName).
+configurations:
+  - kustomizeconfig.yaml
+images:
+  - name: idcp-ray-head
+    newName: idcp-ray-head
+    newTag: dev
+  - name: idcp-ray-worker
+    newName: idcp-ray-worker
+    newTag: dev

@@ -25,6 +25,9 @@ RUN dpkg -s libmagic1 >/dev/null 2>&1 \
 # on a slow connection pip waits up to two minutes for data and tries more often; these two are used only while building
 ARG PIP_DEFAULT_TIMEOUT=120
 ARG PIP_RETRIES=10
+# the company pip server to build from (empty: pypi.org); build only: at run time the containers' PIP_INDEX_URL is used
+ARG PIP_INDEX_URL=
+ARG PIP_TRUSTED_HOST=
 # the libraries (requirements-ray.txt) and the data source drivers, keeping the versions Ray itself depends on.
 # pip's downloads are kept in a build cache, not in the image: a build that stopped on a slow connection goes on where it was
 ARG EXTRA_CONNECTORS=1
