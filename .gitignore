@@ -13,3 +13,6 @@ runtime/tests/cloud.env
 
 # exports downloaded from Backup & transfer
 idfp-export-*.zip
+
+# papers are kept locally only
+Papers/
