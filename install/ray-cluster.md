@@ -41,6 +41,21 @@ Contents:
 The addresses `10.0.0.20`, `10.0.0.21`, `10.0.0.22` are examples: use your machines' addresses everywhere below. The
 commands are for **Ubuntu** (22.04 or 24.04); for CentOS see the notes in step 2.
 
+### Plan first: which machine does what
+
+Pick one machine as the **head**; all others are **workers**. Then find your case:
+
+| Your machines | Head | Workers | Steps |
+|---|---|---|---|
+| no GPUs | coordinates only (6a) | CPU workers (7a) | 2, 4–8 |
+| GPUs on the workers only | coordinates only (6a) | GPU workers (7b) | 2, 3 on the workers, 4–8 |
+| **every machine has GPUs**, and the head's GPU may stay unused (simplest; what IDCP expects) | coordinates only (6a) | GPU workers (7b) | 2, 3 on the workers, 4–8 |
+| **every machine has GPUs**, and the head's GPU should work too (e.g. a GPU test with few machines) | head that also works (6b) | GPU workers (7b) | 2, 3 on **all**, 4–8 |
+
+Example: four GPU servers `server01` to `server04`, `server01` as head. With 6a, three GPUs work (`server02`–`04`);
+with 6b, all four. For a cluster IDCP will use, 6a is better: IDCP's run drivers live on the head, and steps should
+not compete with them. For a GPU test cluster on its own, 6b uses every GPU.
+
 ## 1. What you need
 
 | What | Where to get it |
@@ -58,8 +73,11 @@ every machine; you need them in steps 5 to 9.
 
 ## 2. Install Docker (on every machine)
 
-Docker runs the images. Check first whether it is there: `docker --version`. If it prints a version, go to the end of
-this step (*let your user run Docker*).
+Docker runs the images. Check first whether it is there: `docker --version`.
+
+- It prints a version (e.g. `Docker version 29.1.3`): go to the end of this step (*let your user run Docker*).
+- It prints `Command 'docker' not found, but can be installed with: sudo apt install docker.io ... or podman-docker`:
+  Docker is not installed. Install it as below; choose **`docker.io`**, not `podman-docker`.
 
 **With internet** (the simplest):
 
@@ -69,16 +87,68 @@ sudo apt-get install -y docker.io
 sudo systemctl enable --now docker
 ```
 
-**Without internet**: on a PC with internet, download these five files from
-`https://download.docker.com/linux/ubuntu/dists/<your Ubuntu name>/pool/stable/amd64/` (the Ubuntu name is what
-`lsb_release -cs` prints, e.g. `jammy` or `noble`; take the newest version of each):
-`containerd.io_*.deb`, `docker-ce_*.deb`, `docker-ce-cli_*.deb`, `docker-buildx-plugin_*.deb`,
-`docker-compose-plugin_*.deb`. Copy them to the machine (e.g. on a USB stick), then in their folder:
+**Without internet** (the servers cannot download): download the files on another computer that has internet, copy
+them to the servers, and install them there. One download serves all the servers, and it also fetches the NVIDIA
+Container Toolkit files for step 3, so you do this only once.
+
+**2.1 Find the server's Ubuntu name.** On one server: `lsb_release -cs`. It prints `noble` (Ubuntu 24.04) or
+`jammy` (Ubuntu 22.04). Also check `dpkg --print-architecture`: it must print `amd64`.
+
+**2.2 Download** on the computer with internet. It can be any Linux terminal (CentOS, Rocky, Ubuntu…) or Git Bash on
+Windows; it does not need to be Ubuntu, because it only downloads files. Set `U` to the name from 2.1:
 
 ```bash
-sudo dpkg -i ./*.deb
-sudo systemctl enable --now docker
+U=noble                                   # the server's Ubuntu name from 2.1
+mkdir -p ~/ray-offline/docker ~/ray-offline/nvidia
+
+# Docker: the newest version of the 5 packages
+cd ~/ray-offline/docker
+B=https://download.docker.com/linux/ubuntu/dists/$U/pool/stable/amd64
+L=$(curl -fsSL $B/)
+for p in containerd.io docker-ce docker-ce-cli docker-buildx-plugin docker-compose-plugin; do
+  f=$(echo "$L" | grep -o "\"${p}_[^\"]*\.deb\"" | tr -d '"' | sort -V | tail -1)
+  curl -fLO "$B/$f"
+done
+
+# NVIDIA Container Toolkit (for step 3): the newest version of the 4 packages
+cd ~/ray-offline/nvidia
+N=https://nvidia.github.io/libnvidia-container/stable/deb/amd64
+P=$(curl -fsSL $N/Packages)
+for p in libnvidia-container1 libnvidia-container-tools nvidia-container-toolkit-base nvidia-container-toolkit; do
+  f=$(echo "$P" | awk '/^Filename:/{print $2}' | grep "/${p}_" | sort -V | tail -1)
+  curl -fLO "$N/${f#./}"
+done
+
+ls -l ~/ray-offline/docker ~/ray-offline/nvidia
 ```
+
+**Check:** 5 files in `docker`, for example `docker-ce_29.10.2-1~ubuntu.24.04~noble_amd64.deb`, and 4 files in
+`nvidia`, for example `nvidia-container-toolkit_1.20.3-1_amd64.deb`, all with the same version. If a `curl` line
+prints an error, or a file is missing, run the commands again; if it still fails, check that this computer can open
+`https://download.docker.com` and `https://nvidia.github.io`.
+
+**2.3 Copy** the folder to every server. Do it from the download computer with `scp` (replace `user` with your login
+name on the servers), or use a USB stick:
+
+```bash
+for s in server01 server02 server03 server04; do scp -r ~/ray-offline user@$s:~/; done
+```
+
+**2.4 Install** on each server:
+
+```bash
+cd ~/ray-offline
+sudo dpkg -i docker/*.deb
+sudo systemctl enable --now docker
+docker --version          # with sudo until the next step: sudo docker --version
+```
+
+If `dpkg` prints *dependency problems … is not installed*, the server is missing a basic Ubuntu package (usually
+`iptables` or `libseccomp2`). Download that package for your Ubuntu name from `https://packages.ubuntu.com` (choose
+`amd64`), copy it to the server, install it with `sudo dpkg -i <file>.deb`, then run `sudo dpkg -i docker/*.deb`
+again.
+
+The `nvidia/` files are installed in step 3.
 
 **Let your user run Docker** without typing `sudo` each time:
 
@@ -86,17 +156,26 @@ sudo systemctl enable --now docker
 sudo usermod -aG docker $USER
 ```
 
-Then **log out and in again** (or reboot).
+Then **log out and in again**: over SSH, type `exit` and connect again (or reboot). Until then, every `docker` command
+answers `permission denied while trying to connect to the docker API at unix:///var/run/docker.sock`. (`newgrp docker`
+applies it to the current terminal only, without logging out.)
 
-**Check:** `docker run --rm hello-world` prints *Hello from Docker!* (needs internet; offline, `docker info` printing
-*Server Version* is enough).
+**Check:**
+
+```bash
+groups                          # the list includes: docker
+docker run --rm hello-world     # prints "Hello from Docker!" (needs internet; offline, "docker info" printing Server Version is enough)
+```
+
+Do this on **every** machine, the head included.
 
 (CentOS / Rocky / RHEL: `sudo dnf install -y docker-ce docker-ce-cli containerd.io` from Docker's repository, or the
 `.rpm` files of the IDCP release kit; see [centos.md](centos.md), part A.)
 
 ## 3. GPU machines only: the NVIDIA driver and the NVIDIA Container Toolkit
 
-Skip this step on machines without a GPU, and on the head (it runs no work).
+Do this step on every machine whose GPU Ray should use: the GPU workers, and the head too if you chose 6b. Skip it on
+machines without a GPU, and on a head that only coordinates (6a).
 
 A container can use the GPU only when two things are on the machine itself: the **NVIDIA driver**, and the **NVIDIA
 Container Toolkit**, which hands the GPU to containers. The images do not need to contain anything for this.
@@ -124,9 +203,16 @@ sudo nvidia-ctk runtime configure --runtime=docker     # tells Docker about it
 sudo systemctl restart docker
 ```
 
-(Without internet: download the toolkit's `.deb` files on a PC with internet from the same repository —
-`nvidia-container-toolkit`, `nvidia-container-toolkit-base`, `libnvidia-container1`, `libnvidia-container-tools` — and
-install them with `sudo dpkg -i ./*.deb`, then the last two commands.)
+**3.2 without internet:** use the `nvidia/` files you downloaded and copied in step 2 (2.2 and 2.3):
+
+```bash
+cd ~/ray-offline
+sudo dpkg -i nvidia/*.deb
+sudo nvidia-ctk runtime configure --runtime=docker
+sudo systemctl restart docker
+```
+
+Check: `nvidia-ctk --version` prints the toolkit version.
 
 **Check** (after step 4, when the image is loaded):
 
@@ -154,9 +240,26 @@ sha256sum -c idcp-ray-worker-1.0.0.tar.sha256     # must print: OK   (a damaged 
 docker load -i idcp-ray-worker-1.0.0.tar          # prints: Loaded image: idcp-ray-worker:1.0.0
 ```
 
-(on the head the same with `idcp-ray-head-1.0.0.tar`).
+(on the head the same with `idcp-ray-head-1.0.0.tar`). Loading takes a minute or two.
+
+- `sha256sum` prints `FAILED`: the copy is damaged; copy the file again.
+- `docker load` prints `permission denied while trying to connect to the docker API`: your user may not use Docker
+  yet; step 2, *let your user run Docker*, then log out and in.
 
 **Check:** `docker images | grep idcp-ray` lists the image with the tag `1.0.0`.
+
+**Set two names for the next steps.** On each machine, before steps 6 and 7, type these two lines (with the head's
+real address); the commands below use them, so you can copy them unchanged on every machine:
+
+```bash
+HEAD_IP=10.0.0.20                          # the head's address: the same on every machine
+MY_IP=$(hostname -I | awk '{print $1}')    # this machine's address
+echo "head: $HEAD_IP  me: $MY_IP  cpus: $(nproc)"
+```
+
+Check that `me:` shows this machine's address in your network (not one starting with `172.17.`, which is Docker's
+own; if it does, type `MY_IP=` and the right address from `hostname -I`). The names last until you close the
+terminal.
 
 ## 5. Open the network between the machines
 
@@ -180,14 +283,28 @@ On the head machine (10.0.0.20). Make the shared folder first (step 9 explains i
 sudo mkdir -p /data/hot && sudo chown 1000:100 /data/hot       # the containers run as user 1000 ("ray")
 ```
 
-Then start the head:
+Then start the head, in **one** of the two ways you chose in *Plan first*.
+
+**6a. A head that only coordinates** (no work on it; its GPU, if any, stays unused):
 
 ```bash
 docker run -d --name ray-head --restart unless-stopped \
   --network host --shm-size=2g \
-  -e NODE_IP=10.0.0.20 \
+  -e NODE_IP=$MY_IP \
   -v /data/hot:/data/hot \
   idcp-ray-head:1.0.0
+```
+
+**6b. A head that also works**, with its CPUs and GPUs (after step 3 on the head). The image's own start command
+offers no CPUs, so give the whole command; `$(nproc)` and `$(nvidia-smi -L | wc -l)` count this machine's CPUs and
+GPUs:
+
+```bash
+docker run -d --name ray-head --restart unless-stopped \
+  --network host --shm-size=16g --gpus all \
+  -v /data/hot:/data/hot \
+  idcp-ray-head:1.0.0 \
+  /bin/bash -c "exec ray start --head --port=6379 --dashboard-host=0.0.0.0 --dashboard-port=8265 --num-cpus=$(nproc) --num-gpus=$(nvidia-smi -L | wc -l) --node-ip-address=$MY_IP --block"
 ```
 
 What each part means:
@@ -199,22 +316,26 @@ What each part means:
 | `--restart unless-stopped` | start it again after a reboot or a crash |
 | `--network host` | use the machine's network directly. **Needed** when Ray runs on several machines: Ray's ports must be reachable from the other machines as they are |
 | `--shm-size=2g` | shared memory for Ray's object store |
-| `-e NODE_IP=...` | this machine's address, so the workers find the head at it |
+| `-e NODE_IP=...` / `--node-ip-address` | this machine's address, so the workers find the head at it |
 | `-v /data/hot:/data/hot` | the shared folder (step 9) |
-| `idcp-ray-head:1.0.0` | the image; it starts `ray start --head --num-cpus=0 ...` by itself |
+| `idcp-ray-head:1.0.0` | the image; without a command after it, it starts `ray start --head --num-cpus=0 ...` by itself (6a) |
+| `--gpus all`, `--num-cpus`, `--num-gpus` (6b) | give the machine's GPUs to the container, and offer its CPUs and GPUs to Ray |
 
 **Check** (wait 20 seconds):
 
 ```bash
 docker ps                       # ray-head is "Up"
-docker exec ray-head ray status # shows "Active: 1 node_..." (the head) and "0.0/0.0 CPU"
+docker exec ray-head ray status # "Active: 1 node_..." (the head); 6a: "0.0/0.0 CPU"; 6b: its CPUs and GPUs
 ```
+
+If `docker ps` does not list `ray-head`, it stopped: `docker logs ray-head` shows why (see *Problems*).
 
 The **dashboard** is now at `http://10.0.0.20:8265` in a browser.
 
 ## 7. Start the workers
 
-On **each** worker machine, with **that machine's own** address in `NODE_IP`.
+On **each** worker machine. With `HEAD_IP` and `MY_IP` set (end of step 4), the commands are the same on every
+worker: copy them unchanged.
 
 First the shared folder, as on the head:
 
@@ -222,28 +343,30 @@ First the shared folder, as on the head:
 sudo mkdir -p /data/hot && sudo chown 1000:100 /data/hot
 ```
 
-**A worker without GPU:**
+**7a. A worker without GPU:**
 
 ```bash
 docker run -d --name ray-worker --restart unless-stopped \
   --network host --shm-size=8g \
-  -e RAY_ADDRESS=10.0.0.20:6379 \
-  -e NUM_CPUS=8 \
-  -e NODE_IP=10.0.0.21 \
+  -e RAY_ADDRESS=$HEAD_IP:6379 \
+  -e NUM_CPUS=$(nproc) \
+  -e NODE_IP=$MY_IP \
   -v /data/hot:/data/hot \
   idcp-ray-worker:1.0.0
 ```
 
-**A worker with GPUs** (after step 3): the image's own start command does not pass GPUs, so give the whole command,
-with `--num-gpus` set to the number of GPUs `nvidia-smi` shows:
+**7b. A worker with GPUs** (after step 3): the image's own start command does not pass GPUs, so give the whole
+command; `$(nvidia-smi -L | wc -l)` counts this machine's GPUs:
 
 ```bash
 docker run -d --name ray-worker --restart unless-stopped \
   --network host --shm-size=16g --gpus all \
   -v /data/hot:/data/hot \
   idcp-ray-worker:1.0.0 \
-  /bin/bash -c "exec ray start --address=10.0.0.20:6379 --num-cpus=8 --num-gpus=1 --node-ip-address=10.0.0.22 --block"
+  /bin/bash -c "exec ray start --address=$HEAD_IP:6379 --num-cpus=$(nproc) --num-gpus=$(nvidia-smi -L | wc -l) --node-ip-address=$MY_IP --block"
 ```
+
+(To offer fewer CPUs than the machine has, write a number in place of `$(nproc)`, e.g. `--num-cpus=8`.)
 
 | Part | Meaning |
 |---|---|
@@ -361,7 +484,14 @@ dashboard (**Jobs**) shows its run.
 
 | What you see | Why | What to do |
 |---|---|---|
-| `permission denied ... docker.sock` | your user may not use Docker yet | step 2, *let your user run Docker*, then log out and in |
+| `Command 'docker' not found, but can be installed with: ...` | Docker is not installed on this machine | step 2: `sudo apt-get install -y docker.io` (not `podman-docker`); without internet, 2.1 to 2.4 |
+| `dpkg: dependency problems prevent configuration of docker-ce` | the server lacks a basic Ubuntu package that Docker needs | step 2.4: download the package it names, `sudo dpkg -i` it, then `sudo dpkg -i docker/*.deb` again |
+| `curl: (22) ... 404` during the download | the Ubuntu name in `U=` is wrong | `lsb_release -cs` on the server, set `U=` to it, run 2.2 again |
+| `permission denied while trying to connect to the docker API at unix:///var/run/docker.sock` | your user may not use Docker yet, or you have not logged in again since | step 2, *let your user run Docker*, then `exit` and connect again; `groups` must list `docker` |
+| `sha256sum` prints `FAILED` | the copied file is damaged or incomplete | copy it again |
+| `docker run` says `Conflict. The container name "/ray-worker" is already in use` | it was started before | `docker rm -f ray-worker`, then the `docker run` again |
+| the worker or head stops at once; `docker logs` says the address or port is in use | a Ray container already runs on this machine (only one per machine with `--network host`) | `docker ps -a`; remove the extra one with `docker rm -f <name>` |
+| `--address=:6379` or `--node-ip-address= ` in an error | `HEAD_IP` or `MY_IP` is not set in this terminal | the two lines at the end of step 4, then the command again |
 | `docker exec ray-head ray status` shows only the head | the worker cannot reach the head, or has a wrong address | on the worker: `docker logs ray-worker`; check `RAY_ADDRESS`/`NODE_IP`, and the firewall (step 5); `ping 10.0.0.20` from the worker |
 | the worker's log says *version mismatch* | head and worker are different versions | load the same version on all machines |
 | a worker shows `0.0/0.0 GPU` | `--gpus all` or `--num-gpus` is missing, or the toolkit is not set up | step 3's check; then step 7, *a worker with GPUs* |
