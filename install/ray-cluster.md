@@ -180,15 +180,98 @@ machines without a GPU, and on a head that only coordinates (6a).
 A container can use the GPU only when two things are on the machine itself: the **NVIDIA driver**, and the **NVIDIA
 Container Toolkit**, which hands the GPU to containers. The images do not need to contain anything for this.
 
-**3.1 The driver.** Check: `nvidia-smi` prints a table with your GPU(s) and a *Driver Version*. If the command is
-missing:
+**3.1 The driver.** Check: `nvidia-smi` prints a table with your GPU(s) and a *Driver Version*. If it does, go to
+3.2. If the command is missing (or says *couldn't communicate with the NVIDIA driver*), install the driver.
+
+**With internet:**
 
 ```bash
-sudo ubuntu-drivers install        # installs the recommended driver (needs internet or a local mirror)
+sudo ubuntu-drivers install        # installs the recommended driver
 sudo reboot
 ```
 
 After the reboot, `nvidia-smi` must show the GPU(s).
+
+**Without internet.** You use Ubuntu's own driver packages. Their kernel part is already built and signed for each
+Ubuntu kernel, so the server needs no compiler, and Secure Boot works. You download the packages with a temporary
+Ubuntu container on the computer with internet (the same computer as in step 2).
+
+*3.1.1 Note three things on the server:*
+
+```bash
+lspci | grep -i nvidia     # the GPU model, e.g. "NVIDIA Corporation GA100 [A100 PCIe 40GB]"
+uname -r                   # the kernel, e.g. 6.8.0-90-generic
+lsb_release -cs            # the Ubuntu name, e.g. noble
+```
+
+Run `uname -r` on **every** GPU server: if two kernels differ, download the driver for each (see 3.1.3).
+
+*3.1.2 Choose the driver branch* from the GPU model:
+
+| GPU | Branch | `OPEN` |
+|---|---|---|
+| Turing or newer: RTX 20xx/30xx/40xx/50xx, T4, A10, A30, A40, A100, L4, L40, H100, H200, B200 and newer | the newest number in the list below | `-open` |
+| Maxwell, Pascal or Volta: GTX 9xx/10xx, Titan X/Xp/V, P4, P40, P100, V100 | `580` (the last branch for these GPUs) | empty |
+| Kepler or older (GTX 7xx, K80) | not supported by these packages | — |
+
+To list the branches (on the computer with internet; use `podman` instead of `docker` if that is what it has; on
+CentOS `sudo dnf install -y podman` installs it):
+
+```bash
+docker run --rm ubuntu:24.04 bash -c "apt-get update -qq && apt-cache search --names-only '^nvidia-headless-no-dkms-[0-9]+-server-open$'"
+```
+
+It prints lines like `nvidia-headless-no-dkms-595-server-open`; the number is the branch. (For Ubuntu 22.04 use
+`ubuntu:22.04` here and below.)
+
+*3.1.3 Download* (on the computer with internet). Set the three values from 3.1.1 and 3.1.2:
+
+```bash
+K=6.8.0-90-generic    # uname -r of the server
+BR=595                # the branch from 3.1.2
+OPEN=-open            # -open, or OPEN= (empty) for Maxwell/Pascal/Volta
+
+mkdir -p ~/ray-offline/nvidia-driver
+docker run --rm -v ~/ray-offline/nvidia-driver:/out:Z ubuntu:24.04 bash -c "
+  mkdir -p /out/partial && apt-get update -qq &&
+  apt-get install -y --download-only --no-install-recommends -o Dir::Cache::archives=/out \
+    nvidia-headless-no-dkms-$BR-server$OPEN nvidia-utils-$BR-server \
+    linux-modules-nvidia-$BR-server$OPEN-$K &&
+  rm -rf /out/partial /out/lock"
+sudo chown -R $USER ~/ray-offline/nvidia-driver
+ls ~/ray-offline/nvidia-driver
+```
+
+The folder now holds about 20 to 40 `.deb` files (the driver, `nvidia-smi`, the kernel part for kernel `K`, and what
+they need). Some of them, such as the kernel itself, are already on the server; that does no harm.
+
+- *Unable to locate package linux-modules-nvidia-…-$K*: this branch has no build for that kernel. Replace
+  `linux-modules-nvidia-$BR-server$OPEN-$K` with `linux-modules-nvidia-$BR-server$OPEN-generic` and run it again: it
+  also downloads the newest Ubuntu kernel, and the server starts with that kernel after the reboot in 3.1.4.
+- Servers with different kernels: add one `linux-modules-nvidia-$BR-server$OPEN-<kernel>` per kernel to the list.
+
+Copy the folder to the GPU servers as in step 2.3 (`scp -r ~/ray-offline/nvidia-driver user@server02:~/ray-offline/`).
+
+*3.1.4 Install* on each GPU server:
+
+```bash
+cd ~/ray-offline/nvidia-driver
+sudo apt-get install -y --no-install-recommends ./*.deb
+sudo reboot
+```
+
+`apt-get` with `./*.deb` installs only from these files, in the right order. If it says that a package *is not going
+to be installed* or *has no installation candidate*, a file is missing: download again with that package name added
+to the list in 3.1.3.
+
+After the reboot:
+
+```bash
+nvidia-smi                 # the table with your GPU(s) and the Driver Version
+```
+
+If `nvidia-smi` says *couldn't communicate with the NVIDIA driver*: check that `uname -r` is the kernel you downloaded
+for; if it is not, download the kernel part for the running kernel (3.1.3) and install it.
 
 **3.2 The NVIDIA Container Toolkit** (with internet):
 
@@ -486,6 +569,8 @@ dashboard (**Jobs**) shows its run.
 |---|---|---|
 | `Command 'docker' not found, but can be installed with: ...` | Docker is not installed on this machine | step 2: `sudo apt-get install -y docker.io` (not `podman-docker`); without internet, 2.1 to 2.4 |
 | `dpkg: dependency problems prevent configuration of docker-ce` | the server lacks a basic Ubuntu package that Docker needs | step 2.4: download the package it names, `sudo dpkg -i` it, then `sudo dpkg -i docker/*.deb` again |
+| `nvidia-smi: command not found`, or *NVIDIA-SMI has failed because it couldn't communicate with the NVIDIA driver* | the driver is missing, or it was built for another kernel than the running one | step 3.1; offline, compare `uname -r` with the `K` you downloaded for |
+| `Unable to locate package linux-modules-nvidia-...` while downloading the driver | the driver branch has no build for that kernel | 3.1.3: use `...-generic` instead of the kernel version |
 | `curl: (22) ... 404` during the download | the Ubuntu name in `U=` is wrong | `lsb_release -cs` on the server, set `U=` to it, run 2.2 again |
 | `permission denied while trying to connect to the docker API at unix:///var/run/docker.sock` | your user may not use Docker yet, or you have not logged in again since | step 2, *let your user run Docker*, then `exit` and connect again; `groups` must list `docker` |
 | `sha256sum` prints `FAILED` | the copied file is damaged or incomplete | copy it again |
