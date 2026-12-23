@@ -1,53 +1,55 @@
 <#
 .SYNOPSIS
-  Loads the images of a kit into Docker Desktop on a PC without internet access.
+  Loads a kit's images into Docker Desktop on a PC without internet access. The images are files of their own, one
+  per image (<name>-<tag>.tar.gz with a .sha256): the kit's IMAGES.txt names them, and they are looked for in
+  images\ next to the kit folder and in images\ inside it.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\load-images.ps1
-  powershell -ExecutionPolicy Bypass -File scripts\load-images.ps1 -File E:\idcp-images-1.0.0.tar.gz
+  powershell -ExecutionPolicy Bypass -File scripts\load-images.ps1 -File E:\images\idcp-ray-gpu-1.1.0.tar.gz
   powershell -ExecutionPolicy Bypass -File scripts\load-images.ps1 -Registry registry.example.internal/idcp   # and push them
 #>
 param(
-  # the image file (default: the one in ..\images)
-  [string]$File = '',
+  # only these image files (default: every file the kit's IMAGES.txt names)
+  [string[]]$File = @(),
   # also push the images to this registry (log in first: docker login <registry>)
   [string]$Registry = ''
 )
 $ErrorActionPreference = 'Stop'
 function Stop-Load([string]$text) { Write-Host "`nSTOPPED: $text" -ForegroundColor Red; exit 1 }
-if (-not $File) {
-  $found = Get-Item (Join-Path $PSScriptRoot '..\images\idcp-*images-*.tar.gz') -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1
-  if ($found) { $File = $found.FullName }
+$kit = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$dirs = @((Join-Path $kit 'images'), (Join-Path (Split-Path $kit -Parent) 'images'))
+if (-not $File.Count) {
+  $list = Join-Path $kit 'IMAGES.txt'
+  if (-not (Test-Path $list)) { Stop-Load "no IMAGES.txt in ${kit}: give the image files with -File" }
+  foreach ($line in (Get-Content $list | Where-Object { $_.Trim() -and -not $_.Trim().StartsWith('#') })) {
+    $name = ($line.Trim() -split '\s+')[0]
+    $hit = $dirs | ForEach-Object { Join-Path $_ $name } | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $hit) { Stop-Load "the image file $name is missing: copy it (with its .sha256 file) into $($dirs[1])" }
+    $File += $hit
+  }
 }
-if (-not $File -or -not (Test-Path $File)) { Stop-Load 'no image file found: give it with -File (looked for ..\images\idcp-*images-*.tar.gz)' }
-$File = (Resolve-Path $File).Path
-
-$sumFile = "$File.sha256"
-if (Test-Path $sumFile) {
-  Write-Host "`n=== Check the file (a few minutes)" -ForegroundColor Cyan
-  $want = ((Get-Content $sumFile -TotalCount 1) -split '\s+')[0].ToLower()
-  $have = (Get-FileHash -Algorithm SHA256 $File).Hash.ToLower()
-  if ($want -ne $have) { Stop-Load "$File is damaged: copy it again" }
-  Write-Host '  ok: the checksum is right'
-}
-
-Write-Host "`n=== Load into Docker (5 to 15 minutes)" -ForegroundColor Cyan
 docker info *> $null
 if ($LASTEXITCODE -ne 0) { Stop-Load 'Docker is not running: start Docker Desktop and wait for "Engine running"' }
-docker load -i $File          # docker reads the .tar.gz as it is
-if ($LASTEXITCODE -ne 0) { Stop-Load 'docker load failed' }
-
-$list = $File -replace '\.tar\.gz$', '.txt'
-$images = @()
-if (Test-Path $list) { $images = @(Get-Content $list | Where-Object { $_.Trim() }) }
-if ($Registry) {
-  Write-Host "`n=== Push to $Registry" -ForegroundColor Cyan
-  foreach ($image in $images) {
-    $remote = "$Registry/$(($image -split '/')[-1])"      # the last part of the name: bitnamilegacy/minio:<tag> becomes <registry>/minio:<tag>
-    docker tag $image $remote
-    docker push $remote
-    if ($LASTEXITCODE -ne 0) { Stop-Load "could not push $remote" }
+foreach ($f in $File) {
+  if (-not (Test-Path $f)) { Stop-Load "no file $f" }
+  $f = (Resolve-Path $f).Path
+  Write-Host "`n=== $(Split-Path $f -Leaf)" -ForegroundColor Cyan
+  if (Test-Path "$f.sha256") {
+    $want = ((Get-Content "$f.sha256" -TotalCount 1) -split '\s+')[0].ToLower()
+    if ($want -ne (Get-FileHash -Algorithm SHA256 $f).Hash.ToLower()) { Stop-Load "$f is damaged: copy it again" }
+    Write-Host '  ok: the checksum is right'
+  }
+  $out = docker load -i $f          # docker reads the .tar.gz as it is
+  if ($LASTEXITCODE -ne 0) { Stop-Load "docker load failed for $f" }
+  $out | ForEach-Object { Write-Host "  $_" }
+  if ($Registry) {
+    foreach ($image in ($out | ForEach-Object { if ($_ -match '^Loaded image: (.+)$') { $Matches[1] } })) {
+      $remote = "$Registry/$(($image -split '/')[-1])"      # the last part of the name: bitnamilegacy/minio:<tag> becomes <registry>/minio:<tag>
+      docker tag $image $remote
+      docker push $remote
+      if ($LASTEXITCODE -ne 0) { Stop-Load "could not push $remote" }
+    }
   }
 }
 Write-Host "`n=== Done" -ForegroundColor Cyan
-$images | ForEach-Object { Write-Host "  $_" }

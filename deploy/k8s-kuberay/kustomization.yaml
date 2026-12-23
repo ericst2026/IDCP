@@ -19,14 +19,11 @@ patches:
       apiVersion: apps/v1
       kind: Deployment
       metadata: { name: ray-worker }
-# The Ray images of the RayCluster (kustomizeconfig.yaml tells kustomize where a RayCluster keeps them). Keep them like
+# The Ray image of the RayCluster (one image for the head and the workers) (kustomizeconfig.yaml tells kustomize where a RayCluster keeps them). Keep them like
 # the images: list of ../k8s/kustomization.yaml (a release kit sets both to its version; a registry: newName).
 configurations:
   - kustomizeconfig.yaml
 images:
-  - name: idcp-ray-head
-    newName: idcp-ray-head
-    newTag: dev
-  - name: idcp-ray-worker
-    newName: idcp-ray-worker
+  - name: idcp-ray
+    newName: idcp-ray
     newTag: dev

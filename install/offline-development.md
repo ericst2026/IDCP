@@ -1,6 +1,6 @@
 # Develop IDCP without internet
 
-This guide sets up a complete IDCP development environment on a machine **without internet access**: the source with its history, IDCP running from that source, the web app's dev server, the tests, and the tools (Git, an editor). Everything comes from one file, the **development kit** `idcp-devkit-<version>.tar`. How it is made: [offline-bundle.md](offline-bundle.md), step 3.
+This guide sets up a complete IDCP development environment on a machine **without internet access**: the source with its history, IDCP running from that source, the web app's dev server, the tests, and the tools (Git, an editor). Everything comes from the **development kit** `idcp-devkit-<version>.tar` and the image files it names. How it is made: [offline-bundle.md](offline-bundle.md), step 3.
 
 There are three ways to work. Each has one command (step 3).
 
@@ -15,15 +15,26 @@ There are three ways to work. Each has one command (step 3).
 
 ## 1. Unpack the kit
 
-Copy `idcp-devkit-<version>.tar` and `idcp-devkit-<version>.tar.sha256` to the machine.
+Copy `idcp-devkit-<version>.tar` and `idcp-devkit-<version>.tar.sha256` to the machine: on Windows into `C:\`, on Linux into `/opt`.
 
-**Windows** (PowerShell; with your version in place of `1.0.0`):
+**The ways with Docker** also need the images. They are not in the kit: each image is a file of its own, in the folder `images` next to the kit (the release folder). Copy the ten files that the kit's `IMAGES.txt` names, each with its `.sha256` file, into a folder `images` next to the kit: `C:\images` on Windows, `/opt/images` on Linux. For version 1.1.0 they are:
+
+| Files | What they are |
+|---|---|
+| `idcp-api-1.1.0.tar.gz`, `idcp-ray-1.1.0.tar.gz`, `idcp-search-1.1.0.tar.gz` | IDCP's images with the tag `dev` (`idcp-ray`: the Ray head and the workers) |
+| `idcp-web-dev-1.1.0.tar.gz` | the web app's dev server |
+| `mongo-7.tar.gz`, `minio-2025.4.22.tar.gz` | MongoDB and MinIO |
+| `node-22-bookworm-slim.tar.gz`, `nginx-1.27-alpine.tar.gz`, `ray-2.49.2-py312.tar.gz`, `elasticsearch-8.15.3.tar.gz` | the images IDCP's images are built from (step 7) |
+
+The way without Docker needs no image files.
+
+**Windows** (PowerShell; with your version in place of `1.1.0`):
 
 ```powershell
 cd C:\
-(Get-FileHash idcp-devkit-1.0.0.tar).Hash
-Get-Content idcp-devkit-1.0.0.tar.sha256
-tar -xf idcp-devkit-1.0.0.tar
+(Get-FileHash idcp-devkit-1.1.0.tar).Hash
+Get-Content idcp-devkit-1.1.0.tar.sha256
+tar -xf idcp-devkit-1.1.0.tar
 ```
 
 **Linux:**
@@ -34,7 +45,7 @@ sha256sum -c idcp-devkit-*.tar.sha256          # must say: OK
 sudo tar -xf idcp-devkit-*.tar && sudo chown -R $USER: idcp-devkit-*/
 ```
 
-**Check:** on Windows the first two commands print the same letters and digits. The folder `idcp-devkit-<version>` has `README.md`, `source`, `images`, `scripts` and `tools`. Its `README.md` lists what is in the kit and, under *Not in this kit*, what was left out when it was made.
+**Check:** on Windows the first two commands print the same letters and digits. The folder `idcp-devkit-<version>` has `README.md`, `IMAGES.txt`, `source`, `scripts` and `tools`. Its `README.md` lists what is in the kit and, under *Not in this kit*, what was left out when it was made. With Docker: the image files are in `C:\images` (Linux: `/opt/images`), next to the kit folder.
 
 ## 2. Install the tools
 
@@ -72,7 +83,7 @@ powershell -ExecutionPolicy Bypass -File scripts\dev-windows.ps1
 sudo bash scripts/dev-docker.sh
 ```
 
-Each script takes the source out of the kit into `C:\idcp\IDCP` (Linux: `/opt/idcp/IDCP`) with `git clone`, loads the images or installs the packages, makes the keys, starts everything, and ends with a check: the API answers, sign-in works, one example run ends *succeeded*. Another folder: add `-Install D:\idcp` (Linux: `sudo bash scripts/dev-docker.sh <the kit folder> /srv/idcp`). A script can be run again: what is done is skipped.
+Each script takes the source out of the kit into `C:\idcp\IDCP` (Linux: `/opt/idcp/IDCP`) with `git clone`, loads the images (it checks each image file against its `.sha256` file) or installs the packages, makes the keys, starts everything, and ends with a check: the API answers, sign-in works, one example run ends *succeeded*. Another folder: add `-Install D:\idcp` (Linux: `sudo bash scripts/dev-docker.sh <the kit folder> /srv/idcp`). A script can be run again: what is done is skipped.
 
 **Check:** the last lines say `IDCP runs in development mode` (without Docker: `IDCP is running`) and print the address. Open it and sign in as `admin` / `admin1234`.
 
@@ -133,13 +144,13 @@ A **new** library (a new line in `package.json` or in a `requirements-*.txt`) is
 
 ## 7. Build the images again
 
-The kit holds the development images and the images they are built from. To put your code into the images without internet access:
+The kit's image files hold the development images and the images they are built from. To put your code into the images without internet access:
 
 ```bash
 bash tools/release/build-images.sh --from-previous
 ```
 
-Run it in Git Bash on Windows, in a terminal on Linux, inside the project folder. It copies the code into `idcp-api` and `idcp-web`, and builds the two Ray images on top of the ones you have, so nothing is downloaded. The Python libraries of the Ray images are listed in `runtime/requirements-ray.txt`; a library that is not installed in the images yet needs internet access.
+Run it in Git Bash on Windows, in a terminal on Linux, inside the project folder. It copies the code into `idcp-api` and `idcp-web`, and builds the Ray image (`idcp-ray`, for the head and the workers) on top of the one you have, so nothing is downloaded. The Python libraries of the Ray image are listed in `runtime/requirements-ray.txt`; a library that is not installed in the images yet needs internet access.
 
 **Check:** the script ends with the list of the images, each with the tag `dev` and the version.
 
@@ -153,5 +164,6 @@ Run it in Git Bash on Windows, in a terminal on Linux, inside the project folder
 | `npm ci` says *ENOTCACHED* | that package is not in the kit: the kit was made before `package.json` changed. Make the kits again |
 | `pip` says *No matching distribution found* | the same, for a Python package; see *Not in this kit* in the kit's `README.md` |
 | compose tries to *pull* an image and fails | the images are not loaded: `powershell -ExecutionPolicy Bypass -File scripts\load-images.ps1` (Linux: `bash scripts/load-images.sh`) |
+| the script stops with *the image file ... is missing* | copy that file, with its `.sha256` file, into `images` next to the kit folder (step 1), and run the script again |
 
 More: [windows.md](windows.md), [centos.md](centos.md) and [docker.md](docker.md).

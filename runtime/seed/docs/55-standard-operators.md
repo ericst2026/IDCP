@@ -1501,7 +1501,7 @@ One official package, `text_models` (version 1.0.2), with three operators that r
 
 **What they need:**
 
-- **GPU workers with the GPU images** (`idcp-ray-head-gpu`, `idcp-ray-worker-gpu`): they contain PyTorch (CUDA 12.8) and sentence-transformers, so nothing is installed when a run starts. On the CPU images, the package's *Requirements* (`torch`, `sentence-transformers`) would be installed from the package server, which needs one the workers can reach. See [Running on Ray](/docs/running-on-ray), *GPU workers*.
+- **GPU workers with the GPU image** (`idcp-ray-gpu`, one image for the head and the workers): it contains PyTorch (CUDA 12.8) and sentence-transformers, so nothing is installed when a run starts. On the CPU image `idcp-ray`, the package's *Requirements* (`torch`, `sentence-transformers`) would be installed from the package server, which needs one the workers can reach. See [Running on Ray](/docs/running-on-ray), *GPU workers*.
 - **The model in IDCP storage.** `model` is a folder in storage, by default `idfp://cold/models/<name>`: the folder as Hugging Face has it (`config.json`, the weights `*.safetensors`, the tokenizer files). Each worker machine copies the folder **once** into its model cache the first time a step there needs it; later steps and runs use the copy until the files in storage change. So the workers need no internet. Upload a model with **Storage → cold → Upload** (a folder), or from the release kit's `models/` folder. A model name such as `sentence-transformers/all-MiniLM-L6-v2` also works where the workers can reach Hugging Face.
 - **1 GPU per task** (their default `resources`), and for the two map operators strategy **`ray_actors`**: each actor loads the model once onto its GPU and keeps it for every batch. **Replicas** = how many GPUs should work at once; **batch size** 1 (one file per call; the operator itself sends the file's rows to the GPU in batches of `batch_size`).
 
@@ -1621,7 +1621,7 @@ The parameters are the program's command-line options, with its defaults:
 **How to run it:** `topic_classify` with strategy `ray_actors`, **replicas** = the number of GPUs, `resources: {num_gpus: 1, num_cpus: 16}` (the CPUs are for the tokenizer processes). **Batch size** = tasks one actor gets at a time (4 in the example): they are worked on together, so the GPU keeps busy from one task to the next. Every 30 seconds the step's log shows the program's throughput line: `docs/s`, `tok/s`, `pad_eff`, `prefetch` and `gpu_busy` (near 1 means the tokenizer processes keep up).
 
 - **Example:** `example-topic-classify`: `topic_tasks` → `topic_classify` (4 GPUs, output folder `cold:tables/topics`) → `aggregate_records` (documents and average probability per topic).
-- **What it needs:** the GPU images (they have PyTorch, transformers, tokenizers and xformers: nothing is installed when a run starts), and the model folder in IDCP storage.
+- **What it needs:** the GPU image `idcp-ray-gpu` (it has PyTorch, transformers, tokenizers and xformers: nothing is installed when a run starts), and the model folder in IDCP storage.
 - **transformers 5:** the model's code was written for transformers 4. The program refused transformers 5; the package instead rebuilds the few model tables transformers 5 leaves empty when loading (the rotary position tables), exactly as transformers 4 builds them.
 
 ### Example flow: example-gpu-text-models

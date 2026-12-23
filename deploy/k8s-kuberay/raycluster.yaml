@@ -1,6 +1,6 @@
 # Ray for IDCP, run by KubeRay (a RayCluster) instead of the two plain Deployments of ../k8s/ray.yaml.
-# The images are IDCP's own: idcp-ray-head and idcp-ray-worker (Ray 2.49.2 + IDCP's runtime + the operators'
-# packages). KubeRay starts Ray in them with its own command (ray start ... with the rayStartParams below), adds the
+# The image is IDCP's own, one for the head and the workers: idcp-ray (Ray 2.49.2 + IDCP's runtime + the operators'
+# packages). KubeRay starts Ray in it with its own command (ray start ... with the rayStartParams below), adds the
 # health checks and /dev/shm, and restarts what fails.
 # The head pod carries the label app: ray-head, so ../k8s/ray.yaml's Service "ray-head" (6379, 8265, NodePort 30266) finds
 # it and IDCP's settings (IDFP_RAY_DASHBOARD: http://ray-head:8265) stay as they are.
@@ -23,7 +23,7 @@ spec:
         securityContext: { fsGroup: 100 }
         containers:
           - name: ray-head
-            image: idcp-ray-head:dev
+            image: idcp-ray:dev
             imagePullPolicy: IfNotPresent
             env:
               - { name: PYTHONPATH, value: /app/runtime }
@@ -54,7 +54,7 @@ spec:
           securityContext: { fsGroup: 100 }
           containers:
             - name: ray-worker
-              image: idcp-ray-worker:dev
+              image: idcp-ray:dev
               imagePullPolicy: IfNotPresent
               env:
                 - { name: PYTHONPATH, value: /app/runtime }

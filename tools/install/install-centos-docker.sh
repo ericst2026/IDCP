@@ -22,7 +22,8 @@ INSTALL=${2:-/opt/idcp}
 APP=$INSTALL/IDCP
 
 say "1/8 Check the machine and the kit"
-need_in_kit 'VERSION' 'images/idcp-*images-*.tar.gz' 'images/idcp-*images-*.txt'
+need_in_kit 'VERSION' 'IMAGES.txt'
+need_images
 TAG=$(kit_tag)
 if [ $DEV = 1 ]; then
   [ "$TAG" = dev ] || fail "development needs the development kit (idcp-devkit-<version>); $KIT is a release kit. Leave out --dev, or give the development kit's folder"

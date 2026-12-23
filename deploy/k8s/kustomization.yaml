@@ -17,11 +17,8 @@ images:
   - name: idcp-api
     newName: idcp-api
     newTag: dev
-  - name: idcp-ray-head
-    newName: idcp-ray-head
-    newTag: dev
-  - name: idcp-ray-worker
-    newName: idcp-ray-worker
+  - name: idcp-ray            # head and workers: one image
+    newName: idcp-ray
     newTag: dev
   - name: idcp-search
     newName: idcp-search

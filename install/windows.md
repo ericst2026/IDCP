@@ -11,17 +11,21 @@ Two ways, each complete on its own:
 
 Both work **without internet** with the release kit, the file `idcp-onprem-<version>.tar` ([offline-bundle.md](offline-bundle.md)). The steps below install from the kit, unpacked as `C:\idcp-kit`. With internet, you can download the same installers yourself; each step says what to get.
 
-**Unpack the kit first.** Copy `idcp-onprem-<version>.tar` and `idcp-onprem-<version>.tar.sha256` to `C:\`, open **PowerShell**, and run (with your version in place of `1.0.0`):
+**Unpack the kit first.** Copy `idcp-onprem-<version>.tar` and `idcp-onprem-<version>.tar.sha256` to `C:\`, open **PowerShell**, and run (with your version in place of `1.1.0`):
 
 ```powershell
 cd C:\
-(Get-FileHash idcp-onprem-1.0.0.tar).Hash
-Get-Content idcp-onprem-1.0.0.tar.sha256
-tar -xf idcp-onprem-1.0.0.tar
-Rename-Item idcp-onprem-1.0.0 idcp-kit
+(Get-FileHash idcp-onprem-1.1.0.tar).Hash
+Get-Content idcp-onprem-1.1.0.tar.sha256
+tar -xf idcp-onprem-1.1.0.tar
+Rename-Item idcp-onprem-1.1.0 idcp-kit
 ```
 
-**Check:** the first two commands print the same letters and digits (capital or small letters do not matter), and `dir C:\idcp-kit` shows `README.md`, `images`, `installers` and `scripts`.
+**Check:** the first two commands print the same letters and digits (capital or small letters do not matter), and `dir C:\idcp-kit` shows `README.md`, `IMAGES.txt`, `installers` and `scripts`.
+
+**For part A, copy the images too.** They are not in the kit: each image is a file of its own, in the folder `images` next to the kit (the release folder). Part A needs the six files that `C:\idcp-kit\IMAGES.txt` names, each with its `.sha256` file: `idcp-api-1.1.0.tar.gz`, `idcp-web-1.1.0.tar.gz`, `idcp-ray-1.1.0.tar.gz`, `idcp-search-1.1.0.tar.gz`, `mongo-7.tar.gz` and `minio-2025.4.22.tar.gz`. Put them in the folder `C:\images`, next to `C:\idcp-kit`.
+
+**Check:** `dir C:\images` lists the six `.tar.gz` files and their six `.sha256` files. Part B needs no images.
 
 ---
 
@@ -43,7 +47,7 @@ Two things a script cannot do for you:
 - **Docker Desktop and WSL** (steps A2 and A3) need a restart of the computer and your answers in their installers. Do these two steps by hand first. If you forget, the script stops and lists them.
 - **Node.js, Python and the Visual C++ runtime** (step B1) are installed by the script only when PowerShell was started **as administrator**. Otherwise it stops and names the installer to double-click.
 
-The scripts use the kit they are in. IDCP in another folder than `C:\idcp`: add `-Install D:\idcp` (and `-Kit E:\idcp-onprem-1.0.0` to name another kit folder). Without Docker, a port that is taken can be changed too: `-ApiPort 8001 -MongoPort 27028 -SearchPort 9202 -WebPort 5281`.
+The scripts use the kit they are in. IDCP in another folder than `C:\idcp`: add `-Install D:\idcp` (and `-Kit E:\idcp-onprem-1.1.0` to name another kit folder). Without Docker, a port that is taken can be changed too: `-ApiPort 8001 -MongoPort 27028 -SearchPort 9202 -WebPort 5281`.
 
 The rest of this guide is the same work by hand, step by step. Use it to see what the script did, or when a step fails.
 
@@ -117,11 +121,13 @@ All following commands are run **inside `C:\idcp\IDCP`**.
 
 ## A5. Load the images
 
+The image files are in `C:\images` (*Unpack the kit first*, above). Load them all:
+
 ```powershell
-docker load -i (Get-Item C:\idcp-kit\images\idcp-images-*.tar.gz)
+powershell -ExecutionPolicy Bypass -File C:\idcp-kit\scripts\load-images.ps1
 ```
 
-This takes 5 to 15 minutes and prints one `Loaded image: ...` line per image.
+It reads `C:\idcp-kit\IMAGES.txt`, finds each file in `C:\images` (or in `C:\idcp-kit\images`), checks it against its `.sha256` file and loads it. This takes 5 to 15 minutes and prints one `Loaded image: ...` line per image. A missing file stops it with its name: copy that file and run it again. (By hand, one file at a time: `docker load -i C:\images\idcp-api-1.1.0.tar.gz`.)
 
 **Check:**
 
@@ -129,9 +135,7 @@ This takes 5 to 15 minutes and prints one `Loaded image: ...` line per image.
 docker image ls
 ```
 
-The list has `idcp-api`, `idcp-ray-head`, `idcp-ray-worker`, `idcp-search` and `idcp-web` (their TAG is the kit's version, for example `1.0.0`), `mongo` and `bitnamilegacy/minio`.
-
-(`powershell -ExecutionPolicy Bypass -File C:\idcp-kit\scripts\load-images.ps1` does the same, and checks the file first.)
+The list has `idcp-api`, `idcp-ray`, `idcp-search` and `idcp-web` (their TAG is the kit's version, for example `1.1.0`, and `dev`), `mongo` and `bitnamilegacy/minio`. `idcp-ray` is one image for the Ray head and the Ray workers.
 
 (With internet, and no kit: `docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile ui build` builds them instead: 15 to 40 minutes.)
 
@@ -169,14 +173,14 @@ foreach ($k in 'IDFP_SECRET_KEY', 'IDFP_JWT_SECRET', 'IDFP_WORKER_TOKEN') {
 Open `.env` in Notepad (`notepad .env`; answer **Yes** when it asks to create the file), put the three lines in it, add one more line with the kit's version (the text in `C:\idcp-kit\VERSION`), and save:
 
 ```
-IDCP_VERSION=1.0.0
+IDCP_VERSION=1.1.0
 ```
 
 (`powershell -ExecutionPolicy Bypass -File C:\idcp-kit\scripts\make-secrets.ps1` writes the three keys into `.env` for you; the `IDCP_VERSION` line you still add yourself.)
 
 | Key | What it is for |
 |---|---|
-| `IDCP_VERSION` | which images to run: the ones the kit brought, for example `idcp-api:1.0.0`. Without this line Docker looks for images with the tag `dev` and does not find them |
+| `IDCP_VERSION` | which images to run: the ones the kit brought, for example `idcp-api:1.1.0`. Without this line Docker runs the images with the tag `dev`: the image files carry that tag too, for the same images |
 | `IDFP_SECRET_KEY` | the master key that encrypts passwords stored in IDCP. **Keep a copy somewhere safe, apart from backups:** without it, stored passwords cannot be read |
 | `IDFP_JWT_SECRET` | signs the sign-in tokens |
 | `IDFP_WORKER_TOKEN` | lets the Ray workers talk to the API |

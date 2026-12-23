@@ -1,11 +1,11 @@
 # IDFP seed operator: installed once at first start, then edited in IDFP
 name: http_request
-version: 1.0.0
-description: Call an HTTP API once per item (URL and body from the item's JSON fields).
+version: 2.0.0
+description: "Call an HTTP API for every item: the item's values in the URL, query and body; retries, a rate limit, requests at once; the answer added to the item."
 requirements: []
-changelog: Initial version (seed)
+changelog: "2.0.0: the answer is added to the item (output: merge; the old output with output: response), query parameters, a body template, response_field, retries with backoff (429, 5xx, no answer; Retry-After), rate_per_s, concurrency (the items of a batch in parallel), verify_tls, {idcp_api} and dotted {a.b} fields. 1.0.0: initial version (seed)"
 operators:
   - name: http_request
     entry: http_request.ops:HttpRequest
-    description: Call an HTTP API once per item (URL and body from the item's JSON fields).
+    description: "Call an HTTP API for every item: the item's values in the URL, query and body; retries, a rate limit, requests at once; the answer added to the item."
 official: true

@@ -6,7 +6,9 @@ sensor:
 schedule:
   enabled: false
   cron: ""
-param_presets: []
+param_presets:
+  - name: "benchmark: 12 files in cold:/nemotron-bench"
+    params: {"prefix": "nemotron-bench", "out_folder": "tables/topics-bench"}
 spec:
   params:
     backend: cold

@@ -2,6 +2,11 @@
 
 No step needs internet access. Every command is run **inside the kit folder** (the folder this file is in).
 
+**The images are not in this kit.** With Docker or Kubernetes, first copy the image files that `IMAGES.txt` names,
+each with its `.sha256` file, into a folder `images` next to the kit folder (or into `images` inside it). They are in
+the folder `images` next to the kit in the release folder. Without Docker no image is needed. More: `README.md`,
+*The images*.
+
 ## 1. Choose
 
 | You have | Use | Needs |
@@ -47,8 +52,8 @@ powershell -ExecutionPolicy Bypass -File scripts\install-windows-native.ps1
 ```
 
 Each script takes two optional places: the kit folder and the install folder (default `/opt/idcp`, on Windows
-`C:\idcp`). On Linux: `sudo bash scripts/install-centos-docker.sh /mnt/usb/idcp-onprem-1.0.0 /srv/idcp`. On Windows:
-`-Kit E:\idcp-onprem-1.0.0 -Install D:\idcp`.
+`C:\idcp`). On Linux: `sudo bash scripts/install-centos-docker.sh /mnt/usb/idcp-onprem-1.1.0 /srv/idcp`. On Windows:
+`-Kit E:\idcp-onprem-1.1.0 -Install D:\idcp`.
 
 A script can be run again: a step that is done is skipped, and keys that exist are kept. It stops at the first
 error with a line that starts with `STOPPED:` and says what to do.
@@ -65,4 +70,5 @@ Sign in as `admin` / `admin1234` and change the password: the round initial at t
 
 - Keep a copy of the master key (`IDFP_SECRET_KEY`) somewhere safe, apart from backups. The script says where it is.
 - Everyday commands, updates and problems: the guide of your case in `docs/install/`.
-- A newer kit: unpack it, and run the same script again from the new kit folder.
+- A newer kit: unpack it, copy its image files into `images` next to it, and run the same script again from the new
+  kit folder.

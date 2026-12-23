@@ -636,20 +636,77 @@
         "serverStopped": "stopped after {{done}} texts (no answer)",
         "useAll": "Every server that is on",
         "useHelp": "The model that translates the missing texts",
-        "off": "off"
+        "off": "off",
+        "server": "server messages",
+        "words": "server words",
+        "serverEdit": "Edit the server's messages",
+        "serverClose": "Close the server's messages",
+        "serverHelp": "Errors and notifications the server sends: not on the screens, so translate mode cannot reach them; the model button above translates them too.",
+        "serverFind": "Find a message",
+        "serverEnglish": "English",
+        "serverText": "Translation",
+        "serverArea": "Kind",
+        "serverStateLabel": "State",
+        "serverState": {
+          "missing": "missing",
+          "draft": "draft (model)",
+          "reviewed": "reviewed here",
+          "file": "from the file"
+        },
+        "serverSaveHelp": "A translation is saved when you leave its field; an empty field goes back to the file's text (English when there is none). Keep {0}, {1} … as they are: the server puts names and numbers there.",
+        "serverBulk": "Translate {{count}} missing server messages with the model",
+        "serverBulkHelp": "Only the server's messages and words, as drafts, with the server chosen in the list next to it (or every server that is on). Progress shows at the top of this panel."
       },
       "languages": {
         "title": "Languages",
-        "help": "The languages people can choose for the screens. A language added here is in the language menus at once; its texts are the ones saved here (translate mode, or the model below), English where none is yet. Export gives its files, to put into the source later. The server's messages stay English in an added language.",
-        "builtIn": "Built in (files in the source):",
+        "help": "The languages people can choose for the screens. English is always there: every text a language has none for shows in English. Any other language can be taken out (it leaves the language menus; its texts stay) and put back. A language with files in the source shows those, with what is saved here over them; one added here shows the texts saved here (translate mode, or the model below). Export gives a language's files, to put into the source.",
         "code": "Code",
         "label": "Name in its menu",
         "name": "Name in English",
         "addedBy": "Added by",
         "add": "Add the language",
         "remove": "Take out",
-        "removeConfirm": "Take {{label}} out of the language menus? Its saved texts stay: adding it again brings them back. People who chose it see English.",
-        "formHelp": "Code: the language's ISO 639 code, 2 or 3 small letters (es, de, ko …): browsers in that language get it by themselves. Name in its menu: as people of that language write it (Español). Name in English: what the model is told (Spanish)."
+        "removeConfirm": "Take {{label}} out of the language menus? Its saved texts stay: adding it again brings them back. People who chose it see the default language.",
+        "formHelp": "Code: the language's ISO 639 code, 2 or 3 small letters (zh, de, ko …): browsers in that language get it by themselves. Name in its menu: as people of that language write it (中文). Name in English: what the model is told (Chinese).",
+        "texts": "Texts",
+        "textsCode": "the code's own",
+        "textsFiles": "files in the source + saved here",
+        "textsSaved": "saved here",
+        "always": "always on",
+        "default": "default",
+        "defaultHelp": "The default language cannot be taken out: choose another default in General first.",
+        "takenOut": "taken out",
+        "putBack": "Put back",
+        "removeSourceConfirm": "Take {{label}} out of the language menus? Its files stay in the source and its saved texts here: Put back brings it back as it was. People who chose it see the default language."
+      },
+      "import": {
+        "button": {
+          "label": "Import files",
+          "help": "Take texts from locale files: an export of this tab (locales-<code>.zip), e.g. from an older IDCP; you choose which texts to take"
+        },
+        "title": "Import texts: {{lang}}",
+        "help": "Choose an export of this tab (locales-<code>.zip) or its .json files (<code>/common.json …, <code>.json, server-messages.<code>.json), for example the files of an older IDCP. Each text is compared with what the app shows now: only the ones that differ are listed. Texts IDCP no longer has, and texts whose values or tags ({0}, {{name}}, <b>) do not match today's English, are left out.",
+        "notJson": "{{file}} is not a JSON file",
+        "otherLanguages": "The files hold several languages ({{langs}}) but not this one: choose the files of this language.",
+        "oneLanguage": "The files are for {{from}}; they are compared with {{to}}.",
+        "summary": "{{files}} files, {{texts}} texts: {{same}} the same as now, {{gone}} no longer in IDCP, {{unfit}} with other values or tags than today's English; {{differ}} differ (listed below).",
+        "find": "Find a text",
+        "kind": "What",
+        "kinds": {
+          "new": "missing now",
+          "changed": "different now"
+        },
+        "area": "Area",
+        "english": "English",
+        "now": "Now",
+        "none": "(English)",
+        "fromFile": "In the file",
+        "reviewed": "Save as reviewed (else as drafts)",
+        "take": "Take {{count}} chosen texts",
+        "cancel": "Cancel",
+        "close": "Close",
+        "saved": "{{count}} texts saved: everyone sees them now.",
+        "refused": "{{count}} refused (other values or tags than the English)."
       }
     }
   },

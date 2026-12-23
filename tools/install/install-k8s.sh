@@ -21,7 +21,7 @@ export PATH=$PATH:/usr/local/bin        # where k3s puts kubectl; sudo leaves it
 K3S=$KIT/installers/k3s
 
 say "1/7 Check the kit"
-need_in_kit 'VERSION' 'images/idcp-images-*.tar.gz' 'images/idcp-images-*.txt' 'app/deploy/k8s/kustomization.yaml'
+need_in_kit 'VERSION' 'IMAGES.txt' 'app/deploy/k8s/kustomization.yaml'
 ok "kit: $KIT (IDCP $(tr -d ' \r\n' < "$KIT/VERSION"))    install folder: $INSTALL"
 
 say "2/7 The cluster"
@@ -66,13 +66,16 @@ kubectl get nodes
 say "3/7 Give the cluster the images"
 if command -v k3s >/dev/null 2>&1 && [ -S /run/k3s/containerd/containerd.sock ]; then
   have=$(k3s ctr images ls -q)
-  missing=0
-  for image in $(kit_image_list); do echo "$have" | grep -qF "$image" || missing=1; done
-  if [ $missing = 1 ]; then
-    echo "  importing $(basename "$(kit_images)") (5 to 15 minutes)..."
-    gunzip -c "$(kit_images)" | k3s ctr images import -
-  else ok "the images are in k3s already"
-  fi
+  while read -r file images; do
+    all=1
+    for image in $images; do echo "$have" | grep -qF "$image" || all=0; done
+    if [ $all = 1 ]; then ok "$file: in k3s already"; continue; fi
+    f=$(image_file "$file") || fail "the image file $file is missing: copy it (with its .sha256 file) into $(dirname "$KIT")/images (the kit's README.md)"
+    if [ -f "$f.sha256" ]; then ( cd "$(dirname "$f")" && sha256sum -c "$file.sha256" --quiet ) || fail "$f is damaged: copy it again"; fi
+    echo "  importing $file ..."
+    gunzip -c "$f" | k3s ctr images import - >/dev/null
+    ok "$file: $images"
+  done < <(kit_image_files)
   nodes=$(kubectl get nodes --no-headers | wc -l)
   [ "$nodes" -le 1 ] || note "this cluster has $nodes nodes: import the images on EVERY node (install/kubernetes.md, step 2)"
 else

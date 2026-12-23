@@ -636,20 +636,77 @@
         "serverStopped": "arrêté après {{done}} textes (pas de réponse)",
         "useAll": "Tous les serveurs actifs",
         "useHelp": "Le modèle qui traduit les textes manquants",
-        "off": "inactif"
+        "off": "inactif",
+        "server": "messages du serveur",
+        "words": "mots du serveur",
+        "serverEdit": "Modifier les messages du serveur",
+        "serverClose": "Fermer les messages du serveur",
+        "serverHelp": "Les erreurs et notifications que le serveur envoie : elles ne sont pas sur les écrans, le mode traduction ne peut donc pas les atteindre ; le bouton du modèle ci-dessus les traduit aussi.",
+        "serverFind": "Chercher un message",
+        "serverEnglish": "Anglais",
+        "serverText": "Traduction",
+        "serverArea": "Type",
+        "serverStateLabel": "État",
+        "serverState": {
+          "missing": "manquant",
+          "draft": "brouillon (modèle)",
+          "reviewed": "relu ici",
+          "file": "du fichier"
+        },
+        "serverSaveHelp": "Une traduction est enregistrée quand vous quittez son champ ; un champ vide revient au texte du fichier (l’anglais s’il n’y en a pas). Gardez {0}, {1} … tels quels : le serveur y met des noms et des nombres.",
+        "serverBulk": "Traduire {{count}} messages du serveur manquants avec le modèle",
+        "serverBulkHelp": "Seulement les messages et mots du serveur, en brouillons, avec le serveur choisi dans la liste à côté (ou tous ceux qui sont activés). L’avancement s’affiche en haut de ce panneau."
       },
       "languages": {
         "title": "Langues",
-        "help": "Les langues que chacun peut choisir pour les écrans. Une langue ajoutée ici apparaît aussitôt dans les menus de langue ; ses textes sont ceux enregistrés ici (mode traduction, ou le modèle ci-dessous), l’anglais là où il n’y en a pas encore. L’export donne ses fichiers, à mettre plus tard dans les sources. Les messages du serveur restent en anglais dans une langue ajoutée.",
-        "builtIn": "Intégrées (fichiers dans les sources) :",
+        "help": "Les langues que chacun peut choisir pour les écrans. L’anglais est toujours là : tout texte sans traduction dans une langue s’affiche en anglais. Toute autre langue peut être retirée (elle quitte les menus de langue ; ses textes restent) puis remise. Une langue qui a des fichiers dans les sources les affiche, avec ce qui est enregistré ici par-dessus ; une langue ajoutée ici affiche les textes enregistrés ici (mode traduction, ou le modèle ci-dessous). L’export donne les fichiers d’une langue, à mettre dans les sources.",
         "code": "Code",
         "label": "Nom dans son menu",
         "name": "Nom en anglais",
         "addedBy": "Ajoutée par",
         "add": "Ajouter la langue",
         "remove": "Retirer",
-        "removeConfirm": "Retirer {{label}} des menus de langue ? Ses textes enregistrés restent : l’ajouter à nouveau les ramène. Ceux qui l’avaient choisie voient l’anglais.",
-        "formHelp": "Code : le code ISO 639 de la langue, 2 ou 3 lettres minuscules (es, de, ko …) : les navigateurs dans cette langue la prennent d’eux-mêmes. Nom dans son menu : tel que l’écrivent ceux qui la parlent (Español). Nom en anglais : ce qui est dit au modèle (Spanish)."
+        "removeConfirm": "Retirer {{label}} des menus de langue ? Ses textes enregistrés restent : l’ajouter à nouveau les ramène. Ceux qui l’avaient choisie voient la langue par défaut.",
+        "formHelp": "Code : le code ISO 639 de la langue, 2 ou 3 lettres minuscules (zh, de, ko …) : les navigateurs dans cette langue la prennent d’eux-mêmes. Nom dans son menu : tel que l’écrivent ceux qui la parlent (中文). Nom en anglais : ce qui est dit au modèle (Chinese).",
+        "texts": "Textes",
+        "textsCode": "ceux du code",
+        "textsFiles": "fichiers dans les sources + enregistrés ici",
+        "textsSaved": "enregistrés ici",
+        "always": "toujours là",
+        "default": "par défaut",
+        "defaultHelp": "La langue par défaut ne peut pas être retirée : choisissez d’abord une autre langue par défaut dans Général.",
+        "takenOut": "retirée",
+        "putBack": "Remettre",
+        "removeSourceConfirm": "Retirer {{label}} des menus de langue ? Ses fichiers restent dans les sources et ses textes enregistrés ici : Remettre la ramène telle quelle. Ceux qui l’avaient choisie voient la langue par défaut."
+      },
+      "import": {
+        "button": {
+          "label": "Importer des fichiers",
+          "help": "Reprendre des textes de fichiers de langue : un export de cet onglet (locales-<code>.zip), par exemple d’un IDCP plus ancien ; vous choisissez lesquels"
+        },
+        "title": "Importer des textes : {{lang}}",
+        "help": "Choisissez un export de cet onglet (locales-<code>.zip) ou ses fichiers .json (<code>/common.json …, <code>.json, server-messages.<code>.json), par exemple les fichiers d’un IDCP plus ancien. Chaque texte est comparé à ce que l’application affiche maintenant : seuls ceux qui diffèrent sont listés. Les textes qu’IDCP n’a plus, et ceux dont les valeurs ou balises ({0}, {{name}}, <b>) ne correspondent pas à l’anglais actuel, sont écartés.",
+        "notJson": "{{file}} n’est pas un fichier JSON",
+        "otherLanguages": "Les fichiers contiennent plusieurs langues ({{langs}}) mais pas celle-ci : choisissez les fichiers de cette langue.",
+        "oneLanguage": "Les fichiers sont pour {{from}} ; ils sont comparés à {{to}}.",
+        "summary": "{{files}} fichiers, {{texts}} textes : {{same}} identiques à maintenant, {{gone}} qu’IDCP n’a plus, {{unfit}} avec d’autres valeurs ou balises que l’anglais actuel ; {{differ}} diffèrent (listés ci-dessous).",
+        "find": "Chercher un texte",
+        "kind": "Quoi",
+        "kinds": {
+          "new": "manquant maintenant",
+          "changed": "différent maintenant"
+        },
+        "area": "Zone",
+        "english": "Anglais",
+        "now": "Maintenant",
+        "none": "(anglais)",
+        "fromFile": "Dans le fichier",
+        "reviewed": "Enregistrer comme relus (sinon en brouillons)",
+        "take": "Reprendre les {{count}} textes choisis",
+        "cancel": "Annuler",
+        "close": "Fermer",
+        "saved": "{{count}} textes enregistrés : tout le monde les voit maintenant.",
+        "refused": "{{count}} refusés (autres valeurs ou balises que l’anglais)."
       }
     }
   },

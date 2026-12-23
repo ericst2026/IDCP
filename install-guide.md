@@ -14,7 +14,7 @@ IDCP can be installed **with or without internet**, on **Windows** or **CentOS**
 | run **Ray on machines of their own** (more workers, GPU servers), step by step with the Docker images | [install/ray-cluster.md](install/ray-cluster.md) |
 | look up a Docker command, a port, how to move data, or a problem | [install/docker.md](install/docker.md) |
 
-**Quick way: one command.** Once the kit is on the machine, one script does a whole guide: it installs, starts and checks IDCP, and prints the address to open. Each guide starts with its command.
+**Quick way: one command.** Once the kit is on the machine, one script does a whole guide: it installs, starts and checks IDCP, and prints the address to open. Each guide starts with its command. With Docker or Kubernetes, also copy the image files the kit's `IMAGES.txt` names (they are not in the kit) into a folder `images` next to the kit folder.
 
 | Machine | Script (in the kit's `scripts` folder; in the project: `tools/install/`) |
 |---|---|

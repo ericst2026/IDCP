@@ -1,0 +1,107 @@
+name: example-http-request
+description: "Call an API from a flow with http_request: four sample customers, one item each (a small code step; for your own data use datasource_read + rows_to_items) → for each, a GET to a credit-check service with the customer in the URL; its answer is added to the item (credit) → a POST to a text service with a body made from the item's name (body_template); only the words count of its answer is kept (response_field) → one CSV table. Both services are IDCP's small demo API ({idcp_api}/api/v1/demo/…), so the example runs without any outside service; for a real one, change url (and headers, e.g. Authorization: Bearer {secret:NAME}). The API steps send 4 requests at once per worker, at most 20 per second, and try again on 429, 5xx or no answer."
+sensor:
+  enabled: false
+  asset: ""
+schedule:
+  enabled: false
+  cron: ""
+param_presets: []
+spec:
+  params: {}
+  steps:
+    customers:
+      inputs: []
+      params: {}
+      code:
+        source: |
+          from flowsdk import NewItem, SourceOperator
+
+
+          class Start(SourceOperator):
+              """One start item; the next step makes the customers."""
+
+              def partitions(self, ctx):
+                  return [None]
+
+              def list(self, partition, ctx):
+                  yield NewItem(key="customers", fingerprint="1")
+    per_customer:
+      inputs:
+        - customers
+      params: {}
+      code:
+        source: |
+          from flowsdk import Operator
+
+          ROWS = [
+              {"customer": "acme", "name": "Acme Corporation"},
+              {"customer": "globex", "name": "Globex Industries"},
+              {"customer": "initech", "name": "Initech Software"},
+              {"customer": "umbrella", "name": "Umbrella Group"},
+          ]
+
+
+          class Customers(Operator):
+              """One item per customer: {customer, name}."""
+
+              shape = "split"
+              input_kind = "none"
+
+              def process(self, item, ctx):
+                  yield from ROWS
+    credit:
+      operator: http_request
+      inputs:
+        - per_customer
+      batch_size: 8
+      params:
+        url: "{idcp_api}/api/v1/demo/credit/{customer}"
+        method: GET
+        out_field: credit
+        concurrency: 4
+        rate_per_s: 20
+        retries: 3
+    name_words:
+      operator: http_request
+      inputs:
+        - credit
+      batch_size: 8
+      params:
+        url: "{idcp_api}/api/v1/demo/text-stats"
+        method: POST
+        body: template
+        body_template:
+          text: "{name}"
+        response_field: words
+        out_field: name_words
+        concurrency: 4
+        rate_per_s: 20
+    table:
+      operator: combine_records
+      inputs:
+        - name_words
+      params:
+        sort_by:
+          - customer
+        format: csv
+  exports: []
+  execution:
+    cluster: default
+    pool: shared
+layout:
+  customers:
+    x: 230
+    y: 30
+  per_customer:
+    x: 230
+    y: 150
+  credit:
+    x: 230
+    y: 270
+  name_words:
+    x: 230
+    y: 390
+  table:
+    x: 230
+    y: 510

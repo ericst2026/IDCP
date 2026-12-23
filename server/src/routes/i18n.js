@@ -8,9 +8,12 @@
  * text or all missing ones.
  *
  * An entry: {lang, ns (area, or "_dict" for the dictionary), key, text, state: draft | reviewed, english (the English
- * text it was made from), source: person | model, by, at}.
+ * text it was made from), source: person | model, by, at}. The server's own messages (errors, notifications) are the
+ * areas "_server" (keyed by their English template, from locales/messages.json) and "_words" (the words it puts in
+ * them): the server lays them over the file's column itself (utils/i18n.js), for every language.
  */
-import { Router } from 'express';
+import express, { Router } from 'express';
+import yauzl from 'yauzl';
 import yazl from 'yazl';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,7 +23,8 @@ import { audit } from '../models/index.js';
 import { settings, updateSettings } from '../services/settings.js';
 import { open } from '../services/secrets.js';
 import { HttpError } from '../utils/util.js';
-import { addedLanguages, allLanguages, languageName, UI_LANGUAGES } from '../utils/languages.js';
+import { allLanguages, languageName, SOURCE_LANGUAGES, uiLanguages } from '../utils/languages.js';
+import { SERVER_AREAS, serverTexts, setServerText } from '../utils/i18n.js';
 
 const r = Router();
 /** The routes anyone may call, signed in or not (the sign-in page shows added languages too). */
@@ -36,7 +40,7 @@ const target = async (lang) => {
 const idOf = (lang, ns, key) => `${lang}|${ns}|${key}`;
 const area = (ns) => {
   const v = String(ns || '');
-  if (v !== DICT && !/^[a-z][a-z0-9_-]{0,40}$/.test(v)) throw new HttpError(400, `not a text area: ${v}`);
+  if (v !== DICT && !SERVER_AREAS.includes(v) && !/^[a-z][a-z0-9_-]{0,40}$/.test(v)) throw new HttpError(400, `not a text area: ${v}`);
   return v;
 };
 
@@ -50,8 +54,14 @@ publicI18n.get('/i18n/overrides/:lang', async (req, res) => {
   const lang = req.params.lang;
   if (!(await allLanguages()).includes(lang)) throw new HttpError(404, 'unknown language');
   const texts = {};
-  for (const e of await entries().find({ lang, text: { $ne: '' } }, { projection: { ns: 1, key: 1, text: 1 } }).toArray()) (texts[e.ns] ||= {})[e.key] = e.text;
+  for (const e of await entries().find({ lang, text: { $ne: '' }, ns: { $nin: SERVER_AREAS } }, { projection: { ns: 1, key: 1, text: 1 } }).toArray()) (texts[e.ns] ||= {})[e.key] = e.text;
   res.json({ lang, texts });
+});
+
+/** Admins: the server's own texts (messages, words) to translate, with what its file has for `lang`. */
+r.get('/i18n/server-texts/:lang', admin, async (req, res) => {
+  const lang = await target(req.params.lang);
+  res.json({ lang, texts: serverTexts(lang) });
 });
 
 /** Admins: every saved entry of one language, with its state (draft or reviewed), who and when. */
@@ -78,6 +88,7 @@ r.put('/i18n/entries/:lang', admin, async (req, res) => {
   } else {
     await entries().updateOne({ _id: idOf(lang, ns, key) }, { $set: { lang, ns, key, text, english, state: b.state === 'draft' ? 'draft' : 'reviewed', source: 'person', by: req.user.email, at: new Date() } }, { upsert: true });
   }
+  setServerText(lang, ns, key, text);
   await audit(req.user.email, 'translation.save', `${lang} ${ns}:${key}`, text ? { state: b.state === 'draft' ? 'draft' : 'reviewed' } : { removed: true });
   res.json({ ok: true });
 });
@@ -315,6 +326,7 @@ r.post('/i18n/bulk/:lang', admin, async (req, res) => {
         writes.push({ updateOne: { filter: { _id }, update: { $set: { lang, ns: i.ns, key: i.key, text: g.text, english: i.english, state: 'draft', source: 'model', by: job.by, at: new Date() } }, upsert: true } });
       }
       if (writes.length) await entries().bulkWrite(writes, { ordered: false });
+      for (const w of writes) setServerText(lang, w.updateOne.update.$set.ns, w.updateOne.update.$set.key, w.updateOne.update.$set.text);
       job.done += batch.length;
       stat.done += batch.length;
     }
@@ -345,42 +357,122 @@ r.post('/i18n/bulk/:lang/stop', admin, async (req, res) => {
   res.json(job ? view(job) : null);
 });
 
-// ---------------------------------------------------------------- languages added in the app
+// ---------------------------------------------------------------- the UI's languages
 
-/** Admins: the UI's languages: built in (with locale files in the source) and added here. */
+/** {languages: the list besides English, source: the languages with files in the source (on or not)}. */
+const languagesView = async () => ({
+  languages: await uiLanguages(),
+  source: Object.entries(SOURCE_LANGUAGES).map(([code, v]) => ({ code, ...v })),
+});
+
+/** Admins: the UI's languages besides English, and those with files in the source. */
 r.get('/i18n/languages', admin, async (req, res) => {
-  res.json({ built_in: UI_LANGUAGES, added: await addedLanguages() });
+  res.json(await languagesView());
 });
 
 /**
- * Admins: add a UI language ({code, label, name}): the language menus offer it at once; its texts are the ones saved
- * here (translate mode, the model), English where none is yet. Export gives its locale files for the source.
+ * Admins: add a UI language ({code, label, name}), or put back one with files in the source ({code}: its names are
+ * known): the language menus offer it at once. Its texts: its files if it has some, with what is saved here over
+ * them; English where neither has one. Export gives its locale files for the source.
  */
 r.post('/i18n/languages', admin, async (req, res) => {
   const code = String(req.body?.code || '').trim().toLowerCase();
-  const label = String(req.body?.label || '').trim().slice(0, 40);
-  const name = String(req.body?.name || '').trim().slice(0, 60);
+  const known = SOURCE_LANGUAGES[code];
+  const label = String(req.body?.label || known?.label || '').trim().slice(0, 40);
+  const name = String(req.body?.name || known?.name || '').trim().slice(0, 60);
   if (!/^[a-z]{2,3}$/.test(code)) throw new HttpError(400, 'the language code: 2 or 3 small letters, its ISO 639 code (es, de, ko …)');
   if ((await allLanguages()).includes(code)) throw new HttpError(409, `${code} is a language already`);
   if (!label || !name) throw new HttpError(400, 'give the language\'s name as its menu shows it, and its name in English');
-  const added = await addedLanguages();
-  if (added.length >= 20) throw new HttpError(400, 'at most 20 added languages');
-  const list = [...added, { code, label, name, by: req.user.email, at: new Date() }];
-  await updateSettings({ ui_languages: list }, req.user.email);
+  const list = (await uiLanguages()).map(({ source, ...l }) => l);
+  if (list.length >= 30) throw new HttpError(400, 'at most 30 languages');
+  await updateSettings({ ui_languages: [...list, { code, label, name, by: req.user.email, at: new Date() }] }, req.user.email);
   await audit(req.user.email, 'translation.language.add', code, { label, name });
-  res.json({ built_in: UI_LANGUAGES, added: list });
+  res.json(await languagesView());
 });
 
-/** Admins: take an added language out of the menus. Its saved texts stay: adding it again brings them back. */
+/**
+ * Admins: take a language out of the menus (not English, which every missing text falls back to, nor the default
+ * language). People who used it see the default language. Its saved texts, and its files, stay: adding it again
+ * brings them back.
+ */
 r.delete('/i18n/languages/:code', admin, async (req, res) => {
   const { code } = req.params;
-  const added = await addedLanguages();
-  if (!added.some((l) => l.code === code)) throw new HttpError(404, `not an added language: ${code}`);
+  if (code === 'en') throw new HttpError(400, 'English cannot be taken out: it is the text shown wherever a language has none');
+  const list = (await uiLanguages()).map(({ source, ...l }) => l);
+  if (!list.some((l) => l.code === code)) throw new HttpError(404, `not a language of the menus: ${code}`);
   if ((await settings()).default_language === code) throw new HttpError(400, `${code} is the default language: choose another default first`);
-  const list = added.filter((l) => l.code !== code);
-  await updateSettings({ ui_languages: list }, req.user.email);
+  await updateSettings({ ui_languages: list.filter((l) => l.code !== code) }, req.user.email);
   await audit(req.user.email, 'translation.language.remove', code);
-  res.json({ built_in: UI_LANGUAGES, added: list });
+  res.json(await languagesView());
+});
+
+// ---------------------------------------------------------------- import: texts from locale files (an older export)
+
+/** The .json files of a zip, {path: parsed JSON} (other files and files that are not JSON are left out). */
+function jsonFilesOf(buffer) {
+  return new Promise((ok, no) => {
+    yauzl.fromBuffer(buffer, { lazyEntries: true }, (err, zip) => {
+      if (err) { no(new HttpError(400, `not a zip file: ${err.message}`)); return; }
+      const out = {};
+      let total = 0;
+      zip.on('entry', (entry) => {
+        if (/\/$/.test(entry.fileName) || !/\.json$/i.test(entry.fileName)) { zip.readEntry(); return; }
+        zip.openReadStream(entry, (e, stream) => {
+          if (e) { no(e); return; }
+          const parts = [];
+          stream.on('data', (c) => {
+            total += c.length;
+            if (total > 100 * 1024 * 1024) { stream.destroy(); no(new HttpError(400, 'the zip holds more than 100 MB of texts')); return; }
+            parts.push(c);
+          });
+          stream.on('end', () => {
+            try { out[entry.fileName] = JSON.parse(Buffer.concat(parts).toString('utf8').replace(/^\uFEFF/, '')); } catch { /* not JSON: left out */ }
+            zip.readEntry();
+          });
+        });
+      });
+      zip.on('end', () => ok(out));
+      zip.on('error', (e) => no(new HttpError(400, `the zip cannot be read: ${e.message}`)));
+      zip.readEntry();
+    });
+  });
+}
+
+/**
+ * Admins: the .json files in a zip (an export of this tab: locales-<code>.zip), {files: {path: JSON}}. The page
+ * compares them with what the app shows now and lets you choose which texts to take (POST /i18n/import/:lang).
+ */
+r.post('/i18n/import/read', admin, express.raw({ type: () => true, limit: '60mb' }), async (req, res) => {
+  if (!Buffer.isBuffer(req.body) || !req.body.length) throw new HttpError(400, 'send the zip file');
+  const files = await jsonFilesOf(req.body);
+  if (!Object.keys(files).length) throw new HttpError(400, 'the zip has no .json files');
+  res.json({ files });
+});
+
+/**
+ * Admins: save the texts chosen from imported files ({entries: [{ns, key, english, text}], state: reviewed | draft}).
+ * They replace what is saved for those texts; a text whose values or tags do not match the English one is refused.
+ */
+r.post('/i18n/import/:lang', admin, async (req, res) => {
+  const lang = await target(req.params.lang);
+  const list = Array.isArray(req.body?.entries) ? req.body.entries.slice(0, 50_000) : [];
+  if (!list.length) throw new HttpError(400, 'choose the texts to take');
+  const state = req.body?.state === 'draft' ? 'draft' : 'reviewed';
+  const writes = [];
+  const refused = [];
+  for (const x of list) {
+    const ns = area(x?.ns);
+    const key = String(x?.key || '').slice(0, 2000);
+    const text = String(x?.text ?? '').slice(0, 20_000);
+    const english = String(x?.english ?? '').slice(0, 20_000);
+    if (!key || !text) continue;
+    if (english && marks(text) !== marks(english)) { refused.push(`${ns}:${key}`); continue; }
+    writes.push({ updateOne: { filter: { _id: idOf(lang, ns, key) }, update: { $set: { lang, ns, key, text, english, state, source: 'import', by: req.user.email, at: new Date() } }, upsert: true } });
+  }
+  for (let i = 0; i < writes.length; i += 1000) await entries().bulkWrite(writes.slice(i, i + 1000), { ordered: false });
+  for (const w of writes) { const v = w.updateOne.update.$set; setServerText(lang, v.ns, v.key, v.text); }
+  await audit(req.user.email, 'translation.import', lang, { texts: writes.length, refused: refused.length, state });
+  res.json({ saved: writes.length, refused });
 });
 
 // ---------------------------------------------------------------- export: the locale files with the saved texts
@@ -407,12 +499,16 @@ r.post('/i18n/export/:lang', admin, async (req, res) => {
   const files = req.body?.files && typeof req.body.files === 'object' ? structuredClone(req.body.files) : {};
   const dict = req.body?.dict && typeof req.body.dict === 'object' ? { ...req.body.dict } : {};
   const saved = await entries().find({ lang, text: { $ne: '' } }).toArray();
+  const server = { _about: `The server's messages (_server) and words (_words) in ${lang}, as saved in the app: put them in server/src/locales/messages.json, in the ${lang} column.`, _server: {}, _words: {} };
   for (const e of saved) {
-    if (e.ns === DICT) dict[e.key] = e.text;
+    if (SERVER_AREAS.includes(e.ns)) server[e.ns][e.key] = e.text;
+    else if (e.ns === DICT) dict[e.key] = e.text;
     else if (files[e.ns]) setPath(files[e.ns], e.key, e.text); // an area the page has no file for any more: left out
   }
   const out = { ...Object.fromEntries(Object.entries(files).map(([ns, v]) => [`${lang}/${area(ns)}.json`, `${JSON.stringify(v, null, 2)}\n`])),
     [`${lang}.json`]: `${JSON.stringify(Object.fromEntries(Object.entries(dict).sort(([a], [b]) => a.localeCompare(b))), null, 1)}\n` };
+  // the server's texts: only in the zip (their file is the server's, not the web app's locales folder)
+  const serverCount = Object.keys(server._server).length + Object.keys(server._words).length;
   await audit(req.user.email, 'translation.export', lang, { texts: saved.length, write: req.body?.write === true });
   if (req.body?.write === true) {
     const dir = process.env.IDFP_LOCALES_DIR;
@@ -421,10 +517,11 @@ r.post('/i18n/export/:lang', admin, async (req, res) => {
       fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
       fs.writeFileSync(path.join(dir, rel), text);
     }
-    res.json({ written: Object.keys(out), folder: dir, texts: saved.length });
+    res.json({ written: Object.keys(out), folder: dir, texts: saved.length, server_texts: serverCount });
     return;
   }
   const zip = new yazl.ZipFile();
+  if (serverCount) out[`server-messages.${lang}.json`] = `${JSON.stringify(server, null, 1)}\n`;
   for (const [rel, text] of Object.entries(out)) zip.addBuffer(Buffer.from(text, 'utf8'), rel);
   zip.end();
   res.setHeader('Content-Type', 'application/zip');

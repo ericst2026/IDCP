@@ -38,7 +38,7 @@ function Find-Kit([string]$given) {
   if (-not $k) {
     foreach ($up in '..', '..\..\..') {
       $d = Join-Path $PSScriptRoot $up
-      if ((Test-Path (Join-Path $d 'VERSION')) -and (Test-Path (Join-Path $d 'images'))) { $k = $d; break }
+      if ((Test-Path (Join-Path $d 'VERSION')) -and (Test-Path (Join-Path $d 'IMAGES.txt'))) { $k = $d; break }
     }
   }
   if (-not $k) { $k = 'C:\idcp-kit' }
@@ -59,23 +59,43 @@ function Find-InKit([string]$kit, [string[]]$patterns) {
   }
   return $null
 }
-# the file with the container images, the list of the images in it (next to it), and the tag of the IDCP images:
-# the kit's version in a release kit, "dev" in a development kit
-function Get-KitImages([string]$kit) { return (Find-InKit $kit @('images\idcp-images-*.tar.gz', 'images\idcp-devkit-images-*.tar.gz')) }
-function Get-KitImageList([string]$kit) {
-  $file = Get-KitImages $kit
-  if (-not $file) { Stop-Install "the kit has no images\idcp-*images-*.tar.gz (looked in $kit)" }
-  return @(Get-Content ($file -replace '\.tar\.gz$', '.txt') | Where-Object { $_.Trim() })
+# The kit's images are files of their own, one per image (<name>-<tag>.tar.gz, each with a .sha256), NOT in the kit:
+# the kit's IMAGES.txt names them, one line per file: "<file> <image> [<image>...]". They are looked for in the
+# folder images\ in the kit and in the folder images\ next to the kit (where the image files were copied).
+function Get-KitImageFiles([string]$kit) {
+  $list = Join-Path $kit 'IMAGES.txt'
+  if (-not (Test-Path $list)) { Stop-Install "the kit has no IMAGES.txt (looked in $kit)" }
+  return @(Get-Content $list | Where-Object { $_.Trim() -and -not $_.Trim().StartsWith('#') } | ForEach-Object {
+    $parts = @($_.Trim() -split '\s+')
+    [pscustomobject]@{ File = $parts[0]; Images = @($parts | Select-Object -Skip 1) }
+  })
 }
+function Get-KitImageList([string]$kit) { return @(Get-KitImageFiles $kit | ForEach-Object { $_.Images }) }
+function Find-ImageFile([string]$kit, [string]$name) {
+  foreach ($d in @((Join-Path $kit 'images'), (Join-Path (Split-Path $kit -Parent) 'images'))) {
+    $f = Join-Path $d $name
+    if (Test-Path $f) { return $f }
+  }
+  return $null
+}
+# the tag of the IDCP images: the kit's version in a release kit, "dev" in a development kit
 function Get-KitTag([string]$kit) {
   if ((Get-KitImageList $kit) -contains 'idcp-api:dev') { return 'dev' }
   return (Get-Content (Join-Path $kit 'VERSION') -TotalCount 1).Trim()
 }
-# load the kit's images into Docker unless they are all there already (docker load reads the .tar.gz as it is)
+# load each image file whose images are not in Docker yet, after checking its checksum (docker load reads .tar.gz as it is)
 function Import-KitImages([string]$kit) {
-  $missing = @()
-  foreach ($image in (Get-KitImageList $kit)) { if (-not (Test-Quiet { docker image inspect $image })) { $missing += $image } }
-  if ($missing.Count) { Run 'loading the images' { docker load -i (Get-KitImages $kit) } } else { Ok 'all images are loaded already' }
+  foreach ($e in (Get-KitImageFiles $kit)) {
+    $missing = @($e.Images | Where-Object { -not (Test-Quiet { docker image inspect $_ }) })
+    if (-not $missing.Count) { Ok "$($e.File): loaded already"; continue }
+    $f = Find-ImageFile $kit $e.File
+    if (-not $f) { Stop-Install "the image file $($e.File) is missing: copy it (with its .sha256 file) into $(Join-Path (Split-Path $kit -Parent) 'images') (the kit's README.md: The images)" }
+    if (Test-Path "$f.sha256") {
+      $want = ((Get-Content "$f.sha256" -TotalCount 1) -split '\s+')[0]
+      if ((Get-FileHash $f -Algorithm SHA256).Hash -ne $want.ToUpper()) { Stop-Install "$f is damaged: copy it again" }
+    }
+    Run "loading $($e.File)" { docker load -i $f }
+  }
 }
 
 function New-Secret() {

@@ -11,7 +11,10 @@ export const DEFAULTS = () => ({
   // iso 2026-12-31, slash 2026/12/31, dmy 31/12/2026, mdy 12/31/2026 (all with HH:mm:ss)
   date_format: 'dots',
   default_language: 'en', // the UI language of people who have not chosen one (utils/languages.js)
-  ui_languages: [], // languages added in Admin → Settings → Translation: [{code, label, name, by, at}] (utils/languages.js)
+  // the UI languages besides English (Admin → Settings → Translation): [{code, label, name, by, at}]; those with files in
+  // the source are put in it the first time (ui_languages_listed), and can be taken out like any other (utils/languages.js)
+  ui_languages: [],
+  ui_languages_listed: false,
   allow_registration: config.allowRegistration,
   default_work_storage: config.runRootBackend,
   password_min_length: 8,

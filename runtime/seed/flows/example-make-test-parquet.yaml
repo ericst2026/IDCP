@@ -1,0 +1,116 @@
+name: example-make-test-parquet
+description: 'Test data: `count` Parquet files of about `target_gb` GB each (id, file, group, value, created_at and a text
+  column of random filler letters: no meaning, no language) in `target`, written by the workers, one file per task. The default
+  makes 4 files of 0.25 GB in warm:/test-parquet; for a large test, count 12 and target_gb 1.1 (about 13 GB). The Parquet
+  examples read it with their preset "test data".'
+sensor:
+  enabled: false
+  asset: ''
+schedule:
+  enabled: false
+  cron: ''
+param_presets:
+- name: 'large: 12 files of 1.1 GB'
+  params:
+    count: 12
+    target_gb: 1.1
+spec:
+  params:
+    count: 4
+    target: idfp://warm/test-parquet
+    target_gb: 0.25
+  steps:
+    files:
+      code:
+        source: |
+          from flowsdk import NewItem, SourceOperator, param
+
+
+          class Files(SourceOperator):
+              """One item per test file to make."""
+              params = {"count": param(12, description="How many files")}
+
+              def partitions(self, ctx):
+                  return [None]
+
+              def list(self, partition, ctx):
+                  for i in range(int(self.p["count"])):
+                      yield NewItem(key=f"part-{i:05d}", fingerprint="v1")
+      inputs: []
+      params:
+        count: ${params.count}
+    make:
+      code:
+        source: |
+          import time
+
+          import numpy as np
+          import pyarrow as pa
+          import pyarrow.parquet as pq
+          from flowsdk import Operator, param
+
+
+          class MakeParquet(Operator):
+              """Writes one Parquet test file of about `target_gb` GB (snappy) with random filler text: no meaning, no language."""
+              input_kind = "none"
+              output_ext = ".json"
+              resources = {"num_cpus": 2}
+              params = {
+                  "target": param("idfp://big/test-parquet", description="Folder to write the files into"),
+                  "target_gb": param(1.1, description="Size of each file in GB"),
+                  "rows_per_group": param(100000, description="Rows per Parquet row group"),
+                  "text_chars": param(1000, description="Average characters of the text column"),
+              }
+
+              def process(self, item, ctx):
+                  rng = np.random.default_rng(abs(hash(item.key)) % (2**32))
+                  uri = f"{self.p['target'].rstrip('/')}/{item.key}.parquet"
+                  n, chars = int(self.p["rows_per_group"]), int(self.p["text_chars"])
+                  schema = pa.schema([("id", pa.int64()), ("file", pa.string()), ("group", pa.int32()), ("value", pa.float64()),
+                                      ("created_at", pa.timestamp("ms")), ("text", pa.string())])
+                  target = float(self.p["target_gb"]) * 1e9
+                  rows = groups = 0
+                  started = time.time()
+                  with ctx.storage.open(uri, "wb") as raw:
+                      counting = _Counting(raw)
+                      with pq.ParquetWriter(counting, schema, compression="snappy") as w:
+                          while counting.n < target:
+                              lens = rng.integers(chars // 2, chars * 3 // 2, size=n)
+                              buf = rng.integers(97, 123, size=int(lens.sum()), dtype=np.uint8)
+                              buf[rng.random(buf.size) < 0.16] = 32  # spaces: word-like pieces
+                              data = buf.tobytes()
+                              ends = np.cumsum(lens)
+                              starts = ends - lens
+                              text = [data[s:e].decode("ascii") for s, e in zip(starts.tolist(), ends.tolist())]
+                              ids = np.arange(rows, rows + n, dtype=np.int64)
+                              t = pa.table({"id": ids, "file": [item.key] * n, "group": rng.integers(0, 100, n, dtype=np.int32),
+                                            "value": rng.random(n), "created_at": pa.array((1_700_000_000_000 + ids * 1000).astype("datetime64[ms]")),
+                                            "text": text}, schema=schema)
+                              w.write_table(t)
+                              rows += n
+                              groups += 1
+                  size = ctx.storage.info(uri).get("size")
+                  return {"uri": uri, "rows": rows, "row_groups": groups, "bytes": size, "seconds": round(time.time() - started, 1)}
+
+
+          class _Counting:
+              """A file object that counts the bytes written through it."""
+
+              def __init__(self, f):
+                  self.f, self.n = f, 0
+
+              def write(self, b):
+                  self.n += len(b)
+                  return self.f.write(b)
+
+              def __getattr__(self, name):
+                  return getattr(self.f, name)
+      inputs:
+      - files
+      params:
+        target: ${params.target}
+        target_gb: ${params.target_gb}
+      strategy: ray_tasks
+      batch_size: 1
+      resources:
+        num_cpus: 2

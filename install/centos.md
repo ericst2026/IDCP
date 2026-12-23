@@ -55,16 +55,20 @@ The rest of this guide is the same work by hand, step by step. Use it to see wha
 
 # Before part A or B: unpack the kit
 
-1. Copy the two files `idcp-onprem-<version>.tar` and `idcp-onprem-<version>.tar.sha256` to the server, into `/opt`. From a USB drive, for example:
+1. Copy the two files `idcp-onprem-<version>.tar` and `idcp-onprem-<version>.tar.sha256` to the server, into `/opt`. **For part A** (and for Kubernetes, [kubernetes.md](kubernetes.md)) also copy the images. They are not in the kit: each image is a file of its own, in the folder `images` next to the kit (the release folder). Part A needs the six files that the kit's `IMAGES.txt` names, each with its `.sha256` file: `idcp-api-<version>.tar.gz`, `idcp-web-<version>.tar.gz`, `idcp-ray-<version>.tar.gz`, `idcp-search-<version>.tar.gz`, `mongo-7.tar.gz` and `minio-2025.4.22.tar.gz`. They go into the folder `/opt/images`, next to the kit folder of step 2. From a USB drive, for example (here for version 1.1.0):
 
    ```bash
    lsblk                                  # find the drive, e.g. /dev/sdb1
    sudo mkdir -p /mnt/usb && sudo mount /dev/sdb1 /mnt/usb
    sudo cp /mnt/usb/idcp-onprem-*.tar /mnt/usb/idcp-onprem-*.tar.sha256 /opt/
+   sudo mkdir -p /opt/images              # part A: the images
+   sudo cp /mnt/usb/images/{idcp-api,idcp-web,idcp-ray,idcp-search}-1.1.0.tar.gz* /mnt/usb/images/{mongo-7,minio-2025.4.22}.tar.gz* /opt/images/
    sudo umount /mnt/usb
    ```
 
-   (A drive formatted as exFAT or NTFS needs the `exfatprogs` or `ntfs-3g` package. If the server cannot read it, copy over the network instead: `scp idcp-onprem-*.tar* user@server:/tmp/`, then `sudo mv /tmp/idcp-onprem-*.tar* /opt/`.)
+   (A drive formatted as exFAT or NTFS needs the `exfatprogs` or `ntfs-3g` package. If the server cannot read it, copy over the network instead: `scp idcp-onprem-*.tar* user@server:/tmp/`, then `sudo mv /tmp/idcp-onprem-*.tar* /opt/`; the same for the image files, into `/opt/images`.)
+
+   Part B needs no images. The GPU image `idcp-ray-gpu-<version>.tar.gz` is not needed either: it is for GPU machines of a Ray cluster ([ray-cluster.md](ray-cluster.md)).
 
 2. Check the file, unpack it, and give the folder the short name `/opt/idcp-kit` (this guide uses that name):
 
@@ -181,15 +185,15 @@ All following commands are run **inside `/opt/idcp/IDCP`**.
 
 ## A5. Load the images
 
+The image files are in `/opt/images` (step 1 of *Before part A or B*). Load them all:
+
 ```bash
-docker load -i /opt/idcp-kit/images/idcp-images-*.tar.gz
+bash /opt/idcp-kit/scripts/load-images.sh
 ```
 
-5 to 15 minutes; one `Loaded image: ...` line per image.
+It reads the kit's `IMAGES.txt`, finds each file in `/opt/images` (or in `/opt/idcp-kit/images`), checks it against its `.sha256` file and loads it. 5 to 15 minutes; one `Loaded image: ...` line per image. A missing file stops it with its name: copy that file and run it again. (By hand, one file at a time: `docker load -i /opt/images/idcp-api-1.1.0.tar.gz`.)
 
-**Check:** `docker image ls` lists `idcp-api`, `idcp-ray-head`, `idcp-ray-worker`, `idcp-search` and `idcp-web` (their TAG is the kit's version, for example `1.0.0`), `mongo` and `bitnamilegacy/minio`.
-
-(`bash /opt/idcp-kit/scripts/load-images.sh` does the same, and checks the file first.)
+**Check:** `docker image ls` lists `idcp-api`, `idcp-ray`, `idcp-search` and `idcp-web` (their TAG is the kit's version, for example `1.1.0`, and `dev`), `mongo` and `bitnamilegacy/minio`. `idcp-ray` is one image for the Ray head and the Ray workers.
 
 ## A6. Set the keys
 
@@ -209,7 +213,7 @@ chmod 600 .env
 
 | Line | What it is for |
 |---|---|
-| `IDCP_VERSION` | which images to run: the ones the kit brought, for example `idcp-api:1.0.0`. Without this line Docker looks for images with the tag `dev` and does not find them |
+| `IDCP_VERSION` | which images to run: the ones the kit brought, for example `idcp-api:1.1.0`. Without this line Docker runs the images with the tag `dev`: the image files carry that tag too, for the same images |
 | `IDFP_SECRET_KEY` | the master key that encrypts passwords stored in IDCP. **Keep a copy somewhere safe, apart from backups:** without it, stored passwords cannot be read |
 | `IDFP_JWT_SECRET` | signs the sign-in tokens |
 | `IDFP_WORKER_TOKEN` | lets the Ray workers talk to the API |

@@ -68,17 +68,21 @@ export function shownText(lang, ns, key, saved) {
   return fileText(lang, ns, key);
 }
 
-/** Per area: how many texts are in the files, saved (reviewed / drafts) and missing; plus the missing ones. */
-export function progress(lang, entries) {
+/**
+ * Per area: how many texts are in the files, saved (reviewed / drafts) and missing; plus the missing ones. `server`:
+ * the server's own texts (GET /i18n/server-texts/:lang: [{ns: _server | _words, key, english, file}]), counted too.
+ */
+export function progress(lang, entries, server = []) {
   const saved = new Map((entries || []).map((e) => [`${e.ns}|${e.key}`, e]));
   const areas = {};
   const missing = [];
-  for (const t of textsFor(lang)) {
+  const inFile = (t) => ('file' in t ? t.file !== undefined && t.file !== null : fileText(lang, t.ns, t.key) !== undefined);
+  for (const t of [...textsFor(lang), ...server]) {
     const a = (areas[t.ns] ||= { total: 0, file: 0, reviewed: 0, draft: 0, missing: 0 });
     a.total += 1;
     const s = saved.get(`${t.ns}|${t.key}`);
     if (s?.text) a[s.state === 'draft' ? 'draft' : 'reviewed'] += 1;
-    else if (fileText(lang, t.ns, t.key) !== undefined) a.file += 1;
+    else if (inFile(t)) a.file += 1;
     else {
       a.missing += 1;
       missing.push(t);

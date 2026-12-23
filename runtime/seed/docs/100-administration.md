@@ -698,8 +698,15 @@ texts into the source* below). A text nobody translated yet is shown in English.
 
 **Languages**
 
-The panel lists the **built-in** languages (English, 中文, Français, 日本語: their files are in the source) and the
-ones you added. To add one, fill in the three fields and press **Add the language**:
+The panel lists every language of the screens:
+
+- **English** is always there and cannot be taken out: a text that a language has no translation for is shown in
+  English.
+- **中文, Français, 日本語** have *files in the source* (their texts come with IDCP); what you save here is laid over
+  them.
+- Languages you **add** here have only the texts saved here (translate mode, or the model), English where none is yet.
+
+To add one, fill in the three fields in the table's last row and press **Add the language**:
 
 | Field | What to write | Example |
 |---|---|---|
@@ -709,10 +716,13 @@ ones you added. To add one, fill in the three fields and press **Add the languag
 
 - The language is in every language menu at once: on the sign-in page, under *Account → Preferences*, and as the
   *Default language* on the General tab. Its texts are English until you translate them.
-- **Take out** removes it from the menus. Its saved texts stay: adding it again brings them back. People who had
-  chosen it see English. The default language cannot be taken out: choose another default first.
-- Two things stay English in an added language: the **server's messages** (errors such as *"name is taken"*) and the
-  **sign-in page texts** of the Branding tab. They need the language built in (see the end of this section).
+- **Take out** removes any language but English from the menus, also one with files in the source. Nothing is deleted:
+  its saved texts stay, and so do its files. A language with files that was taken out stays in the table, marked
+  *taken out*, with **Put back**; one you added comes back by adding it again. People who had chosen it see the
+  default language.
+- The **default language** (General tab) cannot be taken out: choose another default first.
+- The **sign-in page texts** of the Branding tab have a field only for English and the languages with files: in an
+  added language that page shows the English ones.
 
 **Translation model**
 
@@ -789,7 +799,15 @@ Each language other than English has a panel:
     values or tags*) or when no server answered. Failed texts stay missing: translate them in translate mode.
   - Drafts are shown to everyone like reviewed texts. Check them in translate mode (orange outline).
 - **Translate on the screens**: starts translate mode for this language;
-- **Export files** and **Write into the source**: see *Putting the texts into the source*.
+- **Export files** and **Write into the source**: see *Putting the texts into the source*;
+- **Edit the server's messages**: the errors and notifications the server sends (*"name is taken"*, a run's error,
+  the bell's texts) and the words put into them (*edit*, *delete* …). They are counted in the panel as *server
+  messages* and *server words*, and **Translate N missing texts with the model** translates them too. They never
+  stand still on a screen, so translate mode cannot reach them: translate or correct them in this list instead. The list
+  is a table like the other lists: search it, filter by *Kind* or *State* (*missing* shows what is left), sort it; a text is saved when you leave its field, and an empty field
+  goes back to the file's text (English when there is none). Keep `{0}`, `{1}` … as they are: the server puts the
+  names and numbers there. Chinese and French have them in the source already; Japanese and added languages start
+  empty.
 
 **Translate mode**
 
@@ -829,20 +847,41 @@ of the source:
 
 - **Export files** downloads `locales-<code>.zip`: `<code>/common.json` … `<code>/admin.json` and `<code>.json` (the
   dictionary), the files of the source with every saved text merged in. Unzip it over `frontend/src/locales/` and
-  commit it with the code.
+  commit it with the code. When server messages were saved, the zip also has `server-messages.<code>.json`: they
+  belong in `server/src/locales/messages.json` (the language's column), which a developer fills from it.
 - **Write into the source** writes the same files there directly. It works only where the API server can see the
   source folder: a development machine started with IDCP's `docker-compose.yml` (it passes `frontend/src/locales` in
   and sets `IDFP_LOCALES_DIR`). Elsewhere it says *"writing into the source needs IDFP_LOCALES_DIR"*: use **Export
-  files** instead.
+  files** instead. The server messages are not written: take them from the zip.
 
 Once the files are in the source, the saved texts and the files say the same, and nothing changes on the screens.
 
-*Making an added language built in* (a developer's task, once its texts are exported): in `frontend/src/i18n.js` add
-`import es from './locales/es.json'`, `['es', 'Español']` to `LANGUAGES` and `es` to `DICTS`; in
-`server/src/utils/languages.js` add `'es'` to `UI_LANGUAGES` and `es: 'Spanish'` to `BUILT_IN_NAMES`. For the
-server's messages in that language, also add `'es'` to `LANGS` in `server/src/utils/i18n.js` and to the list in
-`server/src/scripts/messages-check.mjs`, and a column to `server/src/locales/messages.json`. Then take it out on this
-tab (it is built in now).
+**Taking texts from older files (Import files)**
+
+**Import files** in a language's panel takes texts from locale files into the app, for example when IDCP was updated
+and the translations made for the old version are still on your company's network:
+
+1. Press **Import files** and choose an **export of this tab** (`locales-<code>.zip`), or its `.json` files
+   (`<code>/common.json` …, `<code>.json`, `server-messages.<code>.json`; several at once).
+2. Each text in the files is compared with what the app shows now. The list shows only the texts that **differ**:
+   *missing now* (shown in English today) and *different now* (the app has another translation). The line above it
+   counts the others: the same as now, no longer in IDCP (a text that was removed or renamed), and texts whose values
+   or tags (`{0}`, `{{name}}`, `<b>`) do not match today's English (the English changed since: translate them again).
+3. Tick the texts to take. *Missing now* ones are ticked at first; search, filter by *What* or *Area*, and use the
+   table's select-all to choose many at once.
+4. **Take N chosen texts** saves them for everyone at once, **reviewed** (or as drafts, when you untick *Save as
+   reviewed*). They replace what was saved for those texts; every import is in the Audit log as
+   `translation.import`.
+
+When the files are of another language than the panel (a zip of `ja` opened in the `es` panel), it says so and
+compares them anyway; files holding several languages but not this one are not used.
+
+*Giving an added language files in the source* (a developer's task, once its texts are exported): in
+`frontend/src/i18n.js` add `import es from './locales/es.json'`, `['es', 'Español']` to `LANGUAGES` and `es` to
+`DICTS`; in `server/src/utils/languages.js` add `es: { label: 'Español', name: 'Spanish' }` to `SOURCE_LANGUAGES`. For
+its server messages in the source, also add `'es'` to `LANGS` in `server/src/utils/i18n.js` and to the list in
+`server/src/scripts/messages-check.mjs`, and a column to `server/src/locales/messages.json`. The language stays in the
+table; its *Texts* column then says *files in the source + saved here*.
 
 **If something is wrong**
 

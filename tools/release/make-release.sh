@@ -4,10 +4,12 @@
 #   tools/release/make-release.sh [--build] [--images] [--cache <folder>] [--out <folder>]
 #
 #   -> <out>/idcp-onprem-<version>.tar  and  idcp-onprem-<version>.tar.sha256     (version: the file VERSION)
+#   -> <out>/images/<image>-<tag>.tar.gz and .sha256: the images, one file each, NOT in the kit (its IMAGES.txt names
+#      the files it needs; the GPU Ray image idcp-ray-gpu-<version>.tar.gz is for GPU clusters)
 #
 #   --build           build IDCP's images first (tools/release/build-images.sh; needs internet access).
 #                     Without it the images that are on this machine are used: idcp-<part>:dev gets the version as tag.
-#   --images          save the images again even if <out>/images already has the file of this version
+#   --images          save the images again even if <out>/images already has their files
 #   --cache <folder>  the download folder, filled by tools\offline\pack.ps1 (default: ../idcp-offline next to the
 #                     repository): installers, RPM packages, programs, npm and Python packages.
 #                     What is not there is left out of the kit and listed in its README.md.
@@ -46,30 +48,21 @@ else
   done
   ok "the images on this machine are used (idcp-<part>:dev is now also idcp-<part>:$VERSION)"
 fi
-IMAGE_FILE=$OUT/images/idcp-images-$VERSION.tar.gz
-if [ -f "$IMAGE_FILE" ] && [ $RESAVE = 0 ]; then note "$IMAGE_FILE is there already and is used as it is (--images saves the images again)"
-else bash "$HERE/package-images.sh" onprem "$OUT/images"
-fi
-# the GPU Ray images, when they were built (build-images.sh --gpu): a file of their own, for GPU clusters
-GPU=0
-if docker image inspect idcp-ray-worker-gpu:dev >/dev/null 2>&1 && docker image inspect idcp-ray-head-gpu:dev >/dev/null 2>&1; then
-  GPU=1
-  docker tag idcp-ray-worker-gpu:dev "idcp-ray-worker-gpu:$VERSION" && docker tag idcp-ray-head-gpu:dev "idcp-ray-head-gpu:$VERSION"
-  GPU_FILE=$OUT/images/idcp-ray-gpu-images-$VERSION.tar.gz
-  if [ -f "$GPU_FILE" ] && [ $RESAVE = 0 ]; then note "$GPU_FILE is there already and is used as it is (--images saves the images again)"
-  else bash "$HERE/package-images.sh" gpu "$OUT/images"
-  fi
-else note "no GPU Ray images on this machine (tools/release/build-images.sh --gpu builds them): the kit has none"
+IMAGE_ARGS=(); [ $RESAVE = 1 ] && IMAGE_ARGS=(--images)
+bash "$HERE/package-images.sh" onprem "$OUT/images" "${IMAGE_ARGS[@]}"
+# the GPU Ray image, when it was built (build-images.sh --gpu): a file of its own, for GPU clusters
+if docker image inspect "$GPU_IMAGE:dev" >/dev/null 2>&1; then
+  docker tag "$GPU_IMAGE:dev" "$GPU_IMAGE:$VERSION"
+  bash "$HERE/package-images.sh" gpu "$OUT/images" "${IMAGE_ARGS[@]}"
+else note "no GPU Ray image on this machine (tools/release/build-images.sh --gpu builds it): only the CPU one is saved"
 fi
 
 say "2/6 The kit folder $KIT"
 rm -rf "$KIT"
 mkdir -p "$KIT"
 printf '%s\n' "$VERSION" > "$KIT/VERSION"
-for f in idcp-images-$VERSION.tar.gz idcp-images-$VERSION.tar.gz.sha256 idcp-images-$VERSION.txt; do put_copy "$OUT/images/$f" "$KIT/images"; done
-if [ $GPU = 1 ]; then
-  for f in idcp-ray-gpu-images-$VERSION.tar.gz idcp-ray-gpu-images-$VERSION.tar.gz.sha256 idcp-ray-gpu-images-$VERSION.txt; do put_copy "$OUT/images/$f" "$KIT/images"; done
-fi
+write_image_list onprem "$KIT/IMAGES.txt"
+ok "IMAGES.txt: $(grep -vc '^#' "$KIT/IMAGES.txt") image files (in $OUT/images, not in the kit)"
 
 say "3/6 The project, the deployment files, the scripts, the guides"
 copy_source "$KIT/app"
@@ -124,4 +117,5 @@ make_tar
 [ ${#MISSING[@]} -eq 0 ] || note "the kit is NOT complete: see \"Not in this kit\" in $KIT/README.md"
 echo
 echo "Carry both files to the other machine:  $OUT/$NAME.tar  and  $NAME.tar.sha256"
+echo "and the image files its IMAGES.txt names (each with its .sha256), from $OUT/images, into a folder images next to the kit"
 echo "Then: the kit's INSTALL.md"

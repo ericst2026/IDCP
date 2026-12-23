@@ -201,7 +201,7 @@ What each task or actor **reserves** on a node. Defaults: what the operator decl
 - GPUs: 1 = a whole GPU; 0.5 lets two small models share one GPU.
 - These are **reservations, not limits**: Ray does not stop a task from using more. Ask for what you actually use, or the node gets overloaded.
 - `local` steps ignore them.
-- **GPU steps need GPU workers that run the GPU images** (`idcp-ray-worker-gpu`, and `idcp-ray-head-gpu` on the head). They have PyTorch with CUDA, sentence-transformers and transformers, so operators like `text_embed` need no install on the nodes (the operator page shows *image* in the requirements check). Start each GPU machine with `--gpus all` and `NUM_GPUS` (install/ray-cluster.md, steps 6b and 7b). Each GPU is offered as 1; Ray runs a step that asks for 1 GPU only on a machine with a free GPU. With 4 GPUs and *Replicas* 4, each GPU gets one actor.
+- **GPU steps need GPU workers that run the GPU image** `idcp-ray-gpu` (one image for the head and the workers; use it on the head too). They have PyTorch with CUDA, sentence-transformers and transformers, so operators like `text_embed` need no install on the nodes (the operator page shows *image* in the requirements check). Start each GPU machine with `--gpus all` and `NUM_GPUS` (install/ray-cluster.md, steps 6b and 7b). Each GPU is offered as 1; Ray runs a step that asks for 1 GPU only on a machine with a free GPU. With 4 GPUs and *Replicas* 4, each GPU gets one actor.
 - **Models** come from IDCP storage: put the model's folder in, e.g., `cold:/models/<name>`, and give the operator `idfp://cold/models/<name>`. The operator copies it once to each machine's model cache (`idfp.models.local_model`) and reuses it in later runs; no machine downloads anything from the internet.
 
 Example on the local cluster (8 CPUs), `ray_tasks`, max in flight 16:
@@ -288,8 +288,8 @@ index-url = https://nexus.example.internal/repository/pypi-all/simple
 
 **Adding packages to the worker image.** Packages many operators share, large ones (`torch`), and ones that need
 Linux system libraries go into the image: add them, pinned, to `runtime/requirements-ray.txt`, then rebuild the Ray
-images (`docker compose build ray-head ray-worker`, or the release kit; see the install guides) and recreate the
-containers. `docker compose build` downloads from the same company pip server (`IDCP_PIP_INDEX_URL` in `.env`); for
+image `idcp-ray` (`docker compose build ray-head`: the workers use the same image; or the release kit, see the install
+guides) and recreate the containers. `docker compose build` downloads from the same company pip server (`IDCP_PIP_INDEX_URL` in `.env`); for
 the release kit's `tools/release/build-images.sh`, set `PIP_INDEX_URL` (and `PIP_TRUSTED_HOST`) in the shell first.
 Head and workers must always use the same image, because the check at publish runs on the head.
 

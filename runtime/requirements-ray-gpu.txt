@@ -1,4 +1,4 @@
-# Python libraries of the GPU Ray images (idcp-ray-head-gpu, idcp-ray-worker-gpu; docker/ray.Dockerfile, stage gpu).
+# Python libraries of the GPU Ray images (idcp-ray-gpu, head and workers; docker/ray.Dockerfile, stage gpu).
 # They come on top of requirements-ray.txt. The GPU images also run on machines without a GPU: PyTorch then uses
 # the CPU, and steps that reserve no GPU run as on the CPU images.
 #

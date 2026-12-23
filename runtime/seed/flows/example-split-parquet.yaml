@@ -6,7 +6,9 @@ sensor:
 schedule:
   enabled: false
   cron: ""
-param_presets: []
+param_presets:
+  - name: "test data (example-make-test-parquet)"
+    params: {"backend": "warm", "prefix": "test-parquet", "target_mb": 64, "out_backend": "warm", "out_folder": "tables/test-parquet-64mb"}
 spec:
   params:
     backend: cold

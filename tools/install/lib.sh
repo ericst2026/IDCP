@@ -19,7 +19,7 @@ default_kit() {
   local d
   for d in "$HERE/.." "$HERE/../../.."; do
     d=$(cd "$d" 2>/dev/null && pwd) || continue
-    if [ -f "$d/VERSION" ] && [ -d "$d/images" ]; then echo "$d"; return; fi
+    if [ -f "$d/VERSION" ] && [ -f "$d/IMAGES.txt" ]; then echo "$d"; return; fi
   done
   echo /opt/idcp-kit
 }
@@ -39,16 +39,47 @@ kit_find() {
   done
   return 1
 }
-# the file with the container images, and the list of the images in it (one per line, next to it)
-kit_images() { kit_find 'images/idcp-images-*.tar.gz' 'images/idcp-devkit-images-*.tar.gz'; }
-kit_image_list() { local f; f=$(kit_images); cat "${f%.tar.gz}.txt"; }
+# The kit's images are files of their own, one per image (<name>-<tag>.tar.gz, each with a .sha256), NOT in the kit:
+# the kit's IMAGES.txt names them, one line per file: "<file> <image> [<image>...]". They are looked for in the
+# folder images/ in the kit and in the folder images/ next to the kit (where the image files were copied).
+image_dirs() { echo "$KIT/images"; echo "$(dirname "$KIT")/images"; }
+# kit_image_files: the lines of IMAGES.txt ("<file> <image>...")
+kit_image_files() { grep -vE '^[[:space:]]*(#|$)' "$KIT/IMAGES.txt" | tr -d '\r'; }
+# kit_image_list: every image the kit needs, one per line
+kit_image_list() { kit_image_files | while read -r _ images; do printf '%s\n' $images; done; }
+# image_file <file name>: where that image file is (nothing: not found)
+image_file() {
+  local d
+  while IFS= read -r d; do
+    if [ -f "$d/$1" ]; then echo "$d/$1"; return 0; fi
+  done < <(image_dirs)
+  return 1
+}
 # the tag of the kit's IDCP images: its version in a release kit, "dev" in a development kit
 kit_tag() { if kit_image_list | grep -qx 'idcp-api:dev'; then echo dev; else tr -d ' \r\n' < "$KIT/VERSION"; echo; fi; }
-# load the kit's images into Docker unless they are all there already
+# need_images: every image file the kit names is there (before anything is changed on the machine)
+need_images() {
+  local file images lacking=""
+  while read -r file images; do
+    local all=1 i
+    for i in $images; do docker image inspect "$i" >/dev/null 2>&1 || all=0; done 2>/dev/null
+    [ $all = 1 ] || image_file "$file" >/dev/null || lacking="$lacking $file"
+  done < <(kit_image_files)
+  [ -z "$lacking" ] || fail "these image files are missing:$lacking. Copy them (with their .sha256 files) into $(dirname "$KIT")/images or $KIT/images (the kit's README.md: \"The images\")"
+}
+# load_images: load each image file whose images are not in Docker yet, after checking its checksum
 load_images() {
-  local image missing=0
-  for image in $(kit_image_list); do docker image inspect "$image" >/dev/null 2>&1 || missing=1; done
-  if [ $missing = 1 ]; then docker load < "$(kit_images)"; else ok "all images are loaded already"; fi
+  local file images f i all
+  while read -r file images; do
+    all=1
+    for i in $images; do docker image inspect "$i" >/dev/null 2>&1 || all=0; done
+    if [ $all = 1 ]; then ok "$file: loaded already"; continue; fi
+    f=$(image_file "$file") || fail "the image file $file is missing: copy it into $(dirname "$KIT")/images (the kit's README.md)"
+    if [ -f "$f.sha256" ]; then ( cd "$(dirname "$f")" && sha256sum -c "$file.sha256" --quiet ) || fail "$f is damaged: copy it again"; fi
+    echo "  loading $file ..."
+    docker load < "$f" >/dev/null
+    ok "$file: $images"
+  done < <(kit_image_files)
 }
 # copy_app <folder>: the project, from the release kit's app folder or from the development kit's git bundle
 copy_app() {

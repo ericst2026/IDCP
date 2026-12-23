@@ -1,46 +1,38 @@
 #!/bin/bash
-# Saves the images of a kit into one compressed file, with its checksum and the list of the images in it.
+# Saves the images of a kit, one file per image, into a folder (a file that is there already stays, unless --images).
 #
-#   tools/release/package-images.sh onprem|devkit <folder>
+#   tools/release/package-images.sh onprem|devkit|gpu <folder> [--images]
 #
-#   onprem   <folder>/idcp-images-<version>.tar.gz          IDCP's images with the version as tag, MongoDB, MinIO
-#   devkit   <folder>/idcp-devkit-images-<version>.tar.gz   the development images (tag dev), MongoDB, MinIO, and the
-#                                                           base images, so that every image can be built again offline
-#   gpu      <folder>/idcp-ray-gpu-images-<version>.tar.gz  the GPU Ray images (idcp-ray-head-gpu, idcp-ray-worker-gpu)
-#                                                           with the version as tag: one file, they share most layers
-# Next to it: <name>.tar.gz.sha256 and <name>.txt (the images, one per line).
-# Only the linux/amd64 form of each image is saved. An image that is not on this machine yet is pulled (internet).
+#   onprem   IDCP's images (idcp-api, idcp-web, idcp-ray, idcp-search; their file holds the version tag and "dev"),
+#            MongoDB, MinIO
+#   devkit   the same IDCP files, idcp-web-dev, MongoDB, MinIO and the base images, so that every image can be built
+#            again offline
+#   gpu      idcp-ray-gpu-<version>.tar.gz: the GPU Ray image, for the head and the workers of a GPU cluster
+# Each file: <folder>/<name>-<tag>.tar.gz and <name>-<tag>.tar.gz.sha256. Only the linux/amd64 form is saved.
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$HERE/release-lib.sh"
 need_root_folder
 need_docker
 KIND=${1:-}
 DEST=${2:-}
+[ "${3:-}" = --images ] && RESAVE=1
+[ -n "$DEST" ] || fail "say where to: package-images.sh onprem|devkit|gpu <folder>"
 case "$KIND" in
-  onprem) NAME=idcp-images-$VERSION;        IMAGES=$(onprem_images) ;;
-  devkit) NAME=idcp-devkit-images-$VERSION; IMAGES=$(devkit_images) ;;
-  gpu)    NAME=idcp-ray-gpu-images-$VERSION; IMAGES="idcp-ray-head-gpu:$VERSION idcp-ray-worker-gpu:$VERSION" ;;
+  onprem|devkit)
+    say "The images of the $KIND kit, one file each, in $DEST"
+    while read -r file images; do
+      # an IDCP image's file holds both its tags, so that the same file serves both kits
+      case "$file" in
+        idcp-web-dev-*) save_image "$DEST" "$file" idcp-web-dev:dev ;;
+        idcp-*) n=${images%%:*}
+          # (the version tag, when only "dev" is there yet: the same image)
+          docker image inspect "$n:$VERSION" >/dev/null 2>&1 || { docker image inspect "$n:dev" >/dev/null 2>&1 && docker tag "$n:dev" "$n:$VERSION"; }
+          save_image "$DEST" "$file" "$n:$VERSION" "$n:dev" ;;
+        *) save_image "$DEST" "$file" $images ;;
+      esac
+    done < <("${KIND}_lines") ;;
+  gpu)
+    say "The GPU Ray image in $DEST"
+    save_image "$DEST" "$GPU_IMAGE-$VERSION.tar.gz" "$GPU_IMAGE:$VERSION" "$GPU_IMAGE:dev" ;;
   *) fail "say which kit: package-images.sh onprem|devkit|gpu <folder>" ;;
 esac
-[ -n "$DEST" ] || fail "say where to: package-images.sh $KIND <folder>"
-mkdir -p "$DEST"
-
-say "Check the images"
-for image in $IMAGES; do
-  if docker image inspect "$image" >/dev/null 2>&1; then continue; fi
-  case "$image" in
-    idcp-*) fail "the image $image is not on this machine: build it first (tools/release/build-images.sh)" ;;
-    *) echo "  pulling $image"; docker pull --platform linux/amd64 "$image" ;;
-  esac
-done
-ok "$(echo "$IMAGES" | wc -w) images"
-
-say "Save and compress (several minutes)"
-# docker save --platform exists since Docker 28; an older Docker saves what it has
-PLATFORM=()
-if docker save --help 2>/dev/null | grep -q -- '--platform'; then PLATFORM=(--platform linux/amd64); fi
-docker save "${PLATFORM[@]}" $IMAGES | gzip > "$DEST/$NAME.tar.gz.part"
-mv "$DEST/$NAME.tar.gz.part" "$DEST/$NAME.tar.gz"
-printf '%s\n' $IMAGES > "$DEST/$NAME.txt"
-( cd "$DEST" && sha256 "$NAME.tar.gz" > "$NAME.tar.gz.sha256" )
-ok "$DEST/$NAME.tar.gz ($(size_of "$DEST/$NAME.tar.gz"))"

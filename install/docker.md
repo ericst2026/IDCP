@@ -8,7 +8,7 @@ All commands are run in the project folder (`C:\idcp\IDCP` or `/opt/idcp/IDCP`).
 
 ## Quick way: one command
 
-From the release kit, one script loads the images, makes the keys, starts IDCP and checks it. Docker must be installed and running (on CentOS 8 the script installs Docker from the kit itself).
+From the release kit, one script loads the images, makes the keys, starts IDCP and checks it. Docker must be installed and running (on CentOS 8 the script installs Docker from the kit itself). The images are not in the kit: they are files of their own (`idcp-api-<version>.tar.gz` and the others the kit's `IMAGES.txt` names, each with its `.sha256` file). Copy them into a folder `images` next to the kit folder (`C:\images` or `/opt/images`); the script finds them there.
 
 | You want | Windows (PowerShell) | CentOS (terminal) |
 |---|---|---|
@@ -56,20 +56,22 @@ COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml
 
 The hot tier is not a container: it is the folder `data/hot` in the project (`IDFP_HOT_DIR` in production).
 
-### The two Ray images
+### The Ray image
 
-Ray has one image for each role. Both hold the same Python and the same libraries (the list is `runtime/requirements-ray.txt`); they differ only in the command they start with:
+Ray has **one** image, `idcp-ray`, for the head and the workers. Its Python libraries are listed in `runtime/requirements-ray.txt`. Its start script picks the role from the environment variables:
 
-| Image | Starts as | Settings (environment variables) |
+| Role | When | Settings (environment variables) |
 |---|---|---|
-| `idcp-ray-head` | the head, with 0 CPUs for work; dashboard on port 8265 | `NUM_CPUS` (default `0`) |
-| `idcp-ray-worker` | a worker that joins the head | `RAY_ADDRESS` (default `ray-head:6379`), `NUM_CPUS` (default `4`) |
+| head | `RAY_ROLE=head`, or no `RAY_ADDRESS` | `NUM_CPUS` and `NUM_GPUS` (default `0`: it only coordinates); dashboard on port 8265 |
+| worker | `RAY_ROLE=worker`, or `RAY_ADDRESS` is set | `RAY_ADDRESS` (default `ray-head:6379`), `NUM_CPUS` (default `4`), `NUM_GPUS` (default: the GPUs the container sees) |
+
+Both roles also take `NODE_IP`: the machine's own address, when Ray cannot find it by itself (for example a machine with several network cards). In `docker-compose.yml` the services `ray-head` and `ray-worker` set `RAY_ROLE`.
 
 So one more worker needs only the image and the head's address. On the same machine, in IDCP's network:
 
 ```bash
 docker run -d --restart unless-stopped --shm-size=2g --network idcp_default \
-  -e RAY_ADDRESS=ray-head:6379 -e NUM_CPUS=4 idcp-ray-worker:dev
+  -e RAY_ADDRESS=ray-head:6379 -e NUM_CPUS=4 idcp-ray:dev
 ```
 
 (Production: use the kit's version in place of `dev`, and add `-v /opt/idcp/IDCP/data/hot:/data/hot` so that the worker sees the hot tier.)
@@ -135,11 +137,12 @@ Another program using one of IDCP's ports makes the start fail with *port is alr
 In production the code is inside the images. The normal Dockerfiles download libraries, so they cannot be built without internet. `docker/offline-update.Dockerfile` starts from the images you already have and only copies the code in:
 
 ```bash
-V=$(cat VERSION)        # the tag of your images: the kit's version, for example 1.0.0 (dev for images you built yourself)
-docker build -f docker/offline-update.Dockerfile --build-arg TAG=$V --target api        -t idcp-api:$V .
-docker build -f docker/offline-update.Dockerfile --build-arg TAG=$V --target ray-head   -t idcp-ray-head:$V .
-docker build -f docker/offline-update.Dockerfile --build-arg TAG=$V --target ray-worker -t idcp-ray-worker:$V .
+V=$(cat VERSION)        # the tag of your images: the kit's version, for example 1.1.0 (dev for images you built yourself)
+docker build -f docker/offline-update.Dockerfile --build-arg TAG=$V --target api -t idcp-api:$V .
+docker build -f docker/offline-update.Dockerfile --build-arg TAG=$V --target ray -t idcp-ray:$V .      # head and workers
 ```
+
+(A GPU cluster: also `--target ray-gpu -t idcp-ray-gpu:$V`, on a machine that has the image `idcp-ray-gpu:$V`.)
 
 For the web app, build its pages first. With Node.js on the machine: `npm run build` in `frontend/`. Without it, use the dev image (it is in the development kit):
 
@@ -150,7 +153,7 @@ docker build -f docker/offline-update.Dockerfile --build-arg TAG=$V --target web
 
 (In PowerShell write `${PWD}` in place of `$PWD`.) Then start again with the production start command: Docker replaces the containers whose image changed.
 
-A **new library** (a change in `package.json` or `requirements-*.txt`) cannot be added this way. Build the images on the PC with internet and make the kit again ([offline-bundle.md](offline-bundle.md)). The libraries of the Ray images are listed in `runtime/requirements-ray.txt`: edit that file, then build.
+A **new library** (a change in `package.json` or `requirements-*.txt`) cannot be added this way. Build the images on the PC with internet and make the kit again ([offline-bundle.md](offline-bundle.md)). The libraries of the Ray image are listed in `runtime/requirements-ray.txt`: edit that file, then build.
 
 ## Extra test data
 
@@ -161,7 +164,7 @@ The seed installs small samples. Two flows need more.
 ```bash
 docker run --rm --network idcp_default -v "$PWD/tools:/gen:ro" \
   -e S3_URL=http://minio-cold:9000 -e S3_KEY=idfp-cold -e S3_SECRET=idfp-cold-secret \
-  idcp-ray-worker:dev bash -c "pip install -q fpdf2 && python /gen/generate_test_pdfs.py"
+  idcp-ray:dev bash -c "pip install -q fpdf2 && python /gen/generate_test_pdfs.py"
 ```
 
 It ends with `done: 300 documents, 5447 pages`. Check under **Storage → cold → Browse → loadtest**.
@@ -223,7 +226,7 @@ and put a load balancer in front of `api` and `api-2`. Only one instance runs sc
 |---|---|
 | `docker: command not found` / *cannot connect to the Docker daemon* | Docker is not running: start Docker Desktop (Windows) or `sudo systemctl start docker` (CentOS) |
 | *port is already allocated* | another program uses that port: *Change a port* above |
-| compose tries to *pull* an image and fails | that image is not on this machine: load `idcp-images-<version>.tar.gz` (the install guide's *Load the images* step) |
+| compose tries to *pull* an image and fails | that image is not on this machine: load its file, for example `idcp-ray-<version>.tar.gz` (the install guide's *Load the images* step; `scripts/load-images.sh` in the kit loads every file the kit's `IMAGES.txt` names) |
 | *required variable IDFP_JWT_SECRET is missing* | production needs the three keys in `.env` |
 | the seed log keeps saying *waiting for services* | normal for 1 to 2 minutes. Longer: `docker compose ps` shows which container is not running, `docker compose logs <name>` shows its error |
 | the web app says it cannot reach the server | open http://localhost:8080/api/health; if it does not answer: `docker compose logs api` |

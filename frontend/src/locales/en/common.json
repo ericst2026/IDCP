@@ -183,7 +183,8 @@
       "title": "Translate mode",
       "help": "Alt+click a text to translate it into the language chosen here; the screens stay in English. Outline: green translated, orange draft, red missing.",
       "pick": "Choose the language to translate into.",
-      "exit": "Exit"
+      "exit": "Exit",
+      "drag": "Drag to move it; double-click to put it back"
     },
     "editor": {
       "title": "Translate into {{lang}}",

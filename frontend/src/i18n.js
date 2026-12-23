@@ -1,5 +1,5 @@
 /**
- * The UI's language: English (default), 中文, Français, 日本語.
+ * The UI's language: English, and those of Admin → Settings → Translation (in the source: 中文, Français, 日本語).
  *
  * The pages are written in English. A translator watches the page and replaces every English text that has a
  * translation (text, placeholder, title, aria-label, tooltip) with the chosen language, and puts the English back
@@ -27,9 +27,13 @@ for (const [path, mod] of Object.entries(files)) {
 }
 export const NAMESPACES = ['common', 'editor', 'data', 'library', 'admin'];
 
-// the built-in languages (locale files in the source), then those added in Admin → Settings → Translation (addLanguages)
+// The language menus: English, then the list of Admin → Settings → Translation (addLanguages, at sign-in). Until that
+// list is in, the languages with files in the source (BUILT_IN) are offered. A language taken out there leaves the
+// menus, also when it has files; one added there without files shows the texts saved in the app.
 export const LANGUAGES = [['en', 'English'], ['zh', '中文'], ['fr', 'Français'], ['ja', '日本語']];
+/** English and the languages with files in the source (src/locales/<code>/, <code>.json). */
 export const BUILT_IN = LANGUAGES.map(([code]) => code);
+const offered = (code) => code === 'en' || LANGUAGES.some(([c]) => c === code);
 /** LANGUAGES for a component: it renders again when languages are added or taken out. */
 export function useLanguages() {
   const [list, setList] = useState(() => [...LANGUAGES]);
@@ -58,43 +62,34 @@ const originalAttr = new WeakMap(); // element -> {attr: English}
 /** The language to use: the person's choice, else the platform's default, else the browser's (if supported), else English. */
 export function initialLanguage() {
   const chosen = localStorage.getItem(KEY);
-  if (chosen && (chosen === 'en' || DICTS[chosen])) return chosen;
+  if (chosen && offered(chosen)) return chosen;
   const platform = localStorage.getItem(`${KEY}.default`);
-  if (platform && (platform === 'en' || DICTS[platform])) return platform;
-  const browser = (navigator.language || 'en').slice(0, 2);
-  return DICTS[browser] ? browser : 'en';
+  if (platform && offered(platform)) return platform;
+  const browser = (navigator.language || 'en').toLowerCase().split('-')[0];
+  return offered(browser) ? browser : 'en';
 }
 
 /**
- * The languages added in the app ([{code, label}], from /auth/options): offered in the language menus, their texts
- * the ones saved in the app (English where none is). A language taken out leaves the menus; its page shows English.
+ * The languages besides English ([{code, label}], from /auth/options), in the menus' order. One with files in the
+ * source keeps them when taken out (it only leaves the menus); one without has the texts saved in the app (English
+ * where none is). The person's language, if taken out, becomes the default one.
  */
 export function addLanguages(list) {
-  const want = (Array.isArray(list) ? list : []).filter((l) => l?.code && !BUILT_IN.includes(l.code));
-  let changed = false;
-  for (let i = LANGUAGES.length - 1; i >= 0; i -= 1) {
-    if (!BUILT_IN.includes(LANGUAGES[i][0]) && !want.some((l) => l.code === LANGUAGES[i][0])) {
-      delete DICTS[LANGUAGES[i][0]];
-      LANGUAGES.splice(i, 1);
-      changed = true;
-    }
-  }
-  for (const { code, label } of want) {
-    const at = LANGUAGES.findIndex(([c]) => c === code);
-    if (at >= 0) {
-      if (LANGUAGES[at][1] !== label) { LANGUAGES[at] = [code, label]; changed = true; }
-      continue;
-    }
-    LANGUAGES.push([code, label]);
-    DICTS[code] ||= {};
+  if (!Array.isArray(list)) return;
+  const want = list.filter((l) => l?.code && l.code !== 'en');
+  const next = [['en', 'English'], ...want.map(({ code, label }) => [code, label || code])];
+  const changed = next.length !== LANGUAGES.length || next.some(([c, l], i) => LANGUAGES[i][0] !== c || LANGUAGES[i][1] !== l);
+  for (const { code } of want) {
+    if (DICTS[code]) continue;
+    DICTS[code] = {};
     for (const ns of NAMESPACES) if (!i18next.hasResourceBundle(code, ns)) i18next.addResourceBundle(code, ns, {});
-    changed = true;
   }
   if (!changed) return;
+  LANGUAGES.splice(0, LANGUAGES.length, ...next);
   window.dispatchEvent(new Event('idfp:languages'));
   // the person's language may be one just added (or one taken out)
-  const next = initialLanguage();
-  if (next !== lang) show(next);
+  const now = initialLanguage();
+  if (now !== lang) show(now);
 }
 
 export const currentLanguage = () => lang;
@@ -258,7 +253,7 @@ export function setLanguage(next) {
   show(next);
 }
 function show(next) {
-  lang = next === 'en' || DICTS[next] || resources[next] ? next : 'en';
+  lang = offered(next) && (next === 'en' || DICTS[next] || resources[next]) ? next : 'en';
   i18next.changeLanguage(lang);
   document.documentElement.lang = lang;
   translateTree(document.body);

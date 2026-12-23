@@ -183,7 +183,8 @@
       "title": "Mode traduction",
       "help": "Alt+clic sur un texte pour le traduire dans la langue choisie ici ; les écrans restent en anglais. Contour : vert traduit, orange brouillon, rouge manquant.",
       "pick": "Choisissez la langue de traduction.",
-      "exit": "Quitter"
+      "exit": "Quitter",
+      "drag": "Faites glisser pour la déplacer ; double-cliquez pour la remettre en place"
     },
     "editor": {
       "title": "Traduire en {{lang}}",

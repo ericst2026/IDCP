@@ -22,20 +22,59 @@ need_root_folder() { [ -n "$ROOT" ] || fail "the IDCP source was not found (look
 if [ -n "$ROOT" ]; then VERSION=$(tr -d ' \r\n' < "$ROOT/VERSION"); fi
 
 # ---- the images
-# IDCP's own images: built from docker/*.Dockerfile, named idcp-<part>:<tag>
-IDCP_IMAGES="idcp-api idcp-web idcp-ray-head idcp-ray-worker idcp-search"
+# Every image is a file of its own, NOT in a kit: <name>-<tag>.tar.gz with its .sha256, in the folder images/ next
+# to the kits (one file serves both kits: an IDCP image's file holds its version tag and "dev"). A kit's IMAGES.txt
+# names the files it needs, one line per file: "<file> <image> [<image>...]".
+# IDCP's own images: built from docker/*.Dockerfile, named idcp-<part>:<tag>. idcp-ray: the head AND the workers.
+IDCP_IMAGES="idcp-api idcp-web idcp-ray idcp-search"
+# the GPU Ray image (head and workers of a GPU cluster; build-images.sh --gpu): a file of its own, for GPU machines
+GPU_IMAGE=idcp-ray-gpu
 # images IDCP runs as they are
 OTHER_IMAGES="mongo:7 bitnamilegacy/minio:2025.4.22"
 # the images the Dockerfiles start from: with them every IDCP image can be built again without internet access
 BASE_IMAGES="node:22-bookworm-slim nginx:1.27-alpine rayproject/ray:2.49.2-py312 docker.elastic.co/elasticsearch/elasticsearch:8.15.3"
 
-# the images of the release kit: IDCP's own with the version as tag, and the others
-onprem_images() { local i; for i in $IDCP_IMAGES; do echo "$i:$VERSION"; done; for i in $OTHER_IMAGES; do echo "$i"; done; }
-# the images of the development kit: the development images (tag dev), the others and the base images
-devkit_images() {
+# image_file <image>: the file name of an image: the last part of its name and its tag (bitnamilegacy/minio:2025.4.22
+# -> minio-2025.4.22.tar.gz)
+image_file() { local n=${1##*/}; echo "${n/:/-}.tar.gz"; }
+# the lines of IMAGES.txt ("<file> <image>") of the release kit: IDCP's images with the version as tag, and the others
+onprem_lines() { local i; for i in $IDCP_IMAGES; do echo "$i-$VERSION.tar.gz $i:$VERSION"; done; for i in $OTHER_IMAGES; do echo "$(image_file "$i") $i"; done; }
+# ... of the development kit: the development images (tag dev, in the same files), the others and the base images
+devkit_lines() {
   local i
-  for i in idcp-api idcp-web-dev idcp-ray-head idcp-ray-worker idcp-search; do echo "$i:dev"; done
-  for i in $OTHER_IMAGES $BASE_IMAGES; do echo "$i"; done
+  for i in idcp-api idcp-ray idcp-search; do echo "$i-$VERSION.tar.gz $i:dev"; done
+  echo "idcp-web-dev-$VERSION.tar.gz idcp-web-dev:dev"
+  for i in $OTHER_IMAGES $BASE_IMAGES; do echo "$(image_file "$i") $i"; done
+}
+# save_image <folder> <file> <image>...: the images into <folder>/<file> (gzip) and <file>.sha256. A file that is
+# there already stays as it is, unless RESAVE=1. An image that is not on this machine is pulled (internet), unless
+# it is IDCP's own (build it first).
+RESAVE=${RESAVE:-0}
+save_image() {
+  local dir=$1 file=$2 image; shift 2
+  if [ -f "$dir/$file" ] && [ -f "$dir/$file.sha256" ] && [ "$RESAVE" = 0 ]; then ok "$file is there already (--images saves it again)"; return; fi
+  for image in "$@"; do
+    docker image inspect "$image" >/dev/null 2>&1 && continue
+    case "$image" in
+      idcp-*) fail "the image $image is not on this machine: build it first (tools/release/build-images.sh)" ;;
+      *) echo "  pulling $image"; docker pull --platform linux/amd64 "$image" ;;
+    esac
+  done
+  mkdir -p "$dir"
+  echo "  saving $file ($*) ..."
+  # docker save --platform exists since Docker 28; an older Docker saves what it has
+  local platform=()
+  if docker save --help 2>/dev/null | grep -q -- '--platform'; then platform=(--platform linux/amd64); fi
+  docker save "${platform[@]}" "$@" | gzip > "$dir/$file.part"
+  mv "$dir/$file.part" "$dir/$file"
+  ( cd "$dir" && sha256 "$file" > "$file.sha256" )
+  ok "$file ($(size_of "$dir/$file"))"
+}
+# write_image_list <kind> <file>: IMAGES.txt of a kit (onprem or devkit)
+write_image_list() {
+  { echo "# The images this kit needs: one file per line, \"<file> <image>...\". The files are NOT in the kit: copy them"
+    echo "# (each with its .sha256 file) into the folder images/ next to the kit folder, or into images/ inside it."
+    "$1_lines"; } > "$2"
 }
 
 need_docker() { docker info >/dev/null 2>&1 || fail "Docker is not running (on Windows: start Docker Desktop and wait for \"Engine running\")"; }

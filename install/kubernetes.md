@@ -16,15 +16,15 @@ IDCP runs on Kubernetes from the same images as in Docker. The files that descri
 
 **Time needed:** about 1 hour (1.5 hours if you also install Kubernetes itself).
 
-**Not tested on a cluster:** the files were checked to be valid (`kubectl kustomize deploy/k8s` prints every object, with the two Ray images), and they use the same images, settings and start commands as the Docker setup. They were not applied to a real cluster while this guide was written, and the k3s install of step 1 was not run. If a pod does not start, see *Problems* at the end.
+**Not tested on a cluster:** the files were checked to be valid (`kubectl kustomize deploy/k8s` prints every object, with the Ray image of the head and the workers), and they use the same images, settings and start commands as the Docker setup. They were not applied to a real cluster while this guide was written, and the k3s install of step 1 was not run. If a pod does not start, see *Problems* at the end.
 
-Without internet you need the release kit `idcp-onprem-<version>.tar` ([offline-bundle.md](offline-bundle.md)), unpacked to `/opt/idcp-kit` as in [centos.md](centos.md), *Before part A or B*.
+Without internet you need the release kit `idcp-onprem-<version>.tar` ([offline-bundle.md](offline-bundle.md)), unpacked to `/opt/idcp-kit` as in [centos.md](centos.md), *Before part A or B*, and the image files it names, in `/opt/images` (the same step 1, as for part A).
 
 ---
 
 ## Quick way: one command
 
-One script does every step of this guide. Unpack the kit on the machine as `/opt/idcp-kit` ([centos.md](centos.md), *Before part A or B*, steps 1 and 2), then run:
+One script does every step of this guide. Unpack the kit on the machine as `/opt/idcp-kit`, with the image files in `/opt/images` ([centos.md](centos.md), *Before part A or B*, steps 1 and 2), then run:
 
 ```bash
 sudo bash /opt/idcp-kit/scripts/install-k8s.sh
@@ -95,15 +95,25 @@ kubectl get storageclass        # local-path (default)
 
 A cluster without internet cannot pull images, so you bring them. Pick the way that fits your cluster.
 
-**k3s (one node, or a few):** import the file on **every node**:
+The images are files of their own, one per image, each with its `.sha256` file: the six files the kit's `IMAGES.txt` names (`idcp-api-<version>.tar.gz`, `idcp-web-<version>.tar.gz`, `idcp-ray-<version>.tar.gz`, `idcp-search-<version>.tar.gz`, `mongo-7.tar.gz`, `minio-2025.4.22.tar.gz`). Here they are in `/opt/images`, next to the kit folder.
+
+**k3s (one node, or a few):** import the files on **every node**:
 
 ```bash
-gunzip -c /opt/idcp-kit/images/idcp-images-*.tar.gz | sudo /usr/local/bin/k3s ctr images import -
+sudo bash /opt/idcp-kit/scripts/load-images.sh --containerd
 ```
 
-(`sudo bash /opt/idcp-kit/scripts/load-images.sh --containerd` does the same, and checks the file first. The full path `/usr/local/bin/k3s` is needed because `sudo` on CentOS 8 does not look in `/usr/local/bin`.)
+It finds each file the kit's `IMAGES.txt` names (in `/opt/images` or `/opt/idcp-kit/images`), checks it against its `.sha256` file and imports it. By hand, one file at a time:
 
-**Check:** `sudo /usr/local/bin/k3s ctr images ls | grep -E "idcp|mongo|minio"` lists `idcp-api`, `idcp-ray-head`, `idcp-ray-worker`, `idcp-search`, `idcp-web`, `mongo` and `minio`.
+```bash
+cd /opt/images
+sha256sum -c idcp-api-1.1.0.tar.gz.sha256                           # must print: OK
+gunzip -c idcp-api-1.1.0.tar.gz | sudo /usr/local/bin/k3s ctr images import -
+```
+
+(and the same for the other five files). The full path `/usr/local/bin/k3s` is needed because `sudo` on CentOS 8 does not look in `/usr/local/bin`.
+
+**Check:** `sudo /usr/local/bin/k3s ctr images ls | grep -E "idcp|mongo|minio"` lists `idcp-api`, `idcp-ray`, `idcp-search`, `idcp-web`, `mongo` and `minio`. `idcp-ray` is one image for the Ray head and the Ray workers.
 
 **A cluster with its own image registry:** on a machine with Docker that can reach the registry, load the images, give them the registry's name and push them. Replace `registry.example.internal/idcp` with your registry:
 
@@ -111,17 +121,17 @@ gunzip -c /opt/idcp-kit/images/idcp-images-*.tar.gz | sudo /usr/local/bin/k3s ct
 bash /opt/idcp-kit/scripts/load-images.sh registry.example.internal/idcp
 ```
 
-It loads the images into Docker, then tags and pushes each one, for example `idcp-api:1.0.0` as `registry.example.internal/idcp/idcp-api:1.0.0`.
+It loads the image files into Docker, then tags and pushes each image, for example `idcp-api:1.1.0` as `registry.example.internal/idcp/idcp-api:1.1.0`. (That machine needs the kit folder and the image files too, in a folder `images` next to it.)
 
 Then tell IDCP's files the new names: in `deploy/k8s/kustomization.yaml`, set each `newName` and leave `newTag` as it is (the kit's version), for example
 
 ```yaml
   - name: idcp-api
     newName: registry.example.internal/idcp/idcp-api
-    newTag: 1.0.0
+    newTag: 1.1.0
 ```
 
-(and the same for `idcp-ray-head`, `idcp-ray-worker`, `idcp-search`, `idcp-web`, `mongo` and `bitnamilegacy/minio` → `registry.example.internal/idcp/minio`).
+(and the same for `idcp-ray`, `idcp-search`, `idcp-web`, `mongo` and `bitnamilegacy/minio` → `registry.example.internal/idcp/minio`).
 
 ## 3. Copy the project
 
@@ -225,7 +235,7 @@ kubectl -n idcp get pods
 
    ```bash
    V=$(cat /opt/idcp-kit/VERSION)
-   docker save -o idcp-update.tar idcp-api:$V idcp-ray-head:$V idcp-ray-worker:$V idcp-web:$V
+   docker save -o idcp-update.tar idcp-api:$V idcp-ray:$V idcp-web:$V
    ```
 
 2. Give them to the cluster as in step 2 (`sudo /usr/local/bin/k3s ctr images import idcp-update.tar` on every node, or tag and push).
@@ -249,8 +259,8 @@ Two or more API pods (so IDCP keeps working if one stops): set `replicas: 2` und
 **KubeRay** is a Kubernetes operator for Ray: you describe the Ray cluster once (a `RayCluster`), and KubeRay starts
 the head and worker pods, checks their health, restarts what fails and can change the number of workers. Use it when
 your cluster already runs KubeRay, or when you want those features; otherwise the plain Deployments of steps 1 to 10
-are enough. KubeRay does **not** replace IDCP's Ray images: it runs them. `idcp-ray-head` and `idcp-ray-worker` work
-under KubeRay as they are (checked with KubeRay's start command and health checks).
+are enough. KubeRay does **not** replace IDCP's Ray image: it runs it. `idcp-ray` works for the head and the workers
+under KubeRay as it is (checked with KubeRay's start command and health checks).
 
 What the release folder has for it:
 

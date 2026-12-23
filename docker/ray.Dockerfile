@@ -1,22 +1,21 @@
-# Ray images, two from this one file: the head and the worker. They hold the same software (stage "base") and differ
-# only in the command they start with.
+# The Ray image: ONE image for the head and the workers. Its start script (docker/ray-start.sh) picks the role:
+# RAY_ROLE=head or worker; without it, a container with RAY_ADDRESS set is a worker, one without it the head.
 #
-#   docker build -f docker/ray.Dockerfile --target idcp-ray-head   -t idcp-ray-head:dev   .
-#   docker build -f docker/ray.Dockerfile --target idcp-ray-worker -t idcp-ray-worker:dev .
+#   docker build -f docker/ray.Dockerfile --target idcp-ray -t idcp-ray:dev .
 #
-#   idcp-ray-head     scheduler, dashboard (port 8265) and Jobs API; run drivers live here; it does no work itself
-#   idcp-ray-worker   joins the head at RAY_ADDRESS (default ray-head:6379) and does the work:
-#                       docker run -d --shm-size=2g -e RAY_ADDRESS=<head>:6379 -e NUM_CPUS=8 idcp-ray-worker:<version>
+#   head     scheduler, dashboard (port 8265) and Jobs API; run drivers live here; it does no work itself:
+#              docker run -d --network host --shm-size=2g idcp-ray:<version>
+#   worker   joins the head at RAY_ADDRESS and does the work:
+#              docker run -d --network host --shm-size=2g -e RAY_ADDRESS=<head>:6379 -e NUM_CPUS=8 idcp-ray:<version>
 #
-# GPU images: the same, plus PyTorch for CUDA 12.8 and model libraries (runtime/requirements-ray-gpu.txt). They run
-# on machines with and without GPUs, so one cluster can mix both:
+# GPU image: the same, plus PyTorch for CUDA 12.8 and model libraries (runtime/requirements-ray-gpu.txt). It runs on
+# machines with and without GPUs, so one cluster can mix both:
 #
-#   docker build -f docker/ray.Dockerfile --target idcp-ray-head-gpu   -t idcp-ray-head-gpu:dev   .
-#   docker build -f docker/ray.Dockerfile --target idcp-ray-worker-gpu -t idcp-ray-worker-gpu:dev .
-#   docker run -d --gpus all --shm-size=16g -e RAY_ADDRESS=<head>:6379 -e NUM_CPUS=24 idcp-ray-worker-gpu:<version>
+#   docker build -f docker/ray.Dockerfile --target idcp-ray-gpu -t idcp-ray-gpu:dev .
+#   docker run -d --gpus all --shm-size=16g -e RAY_ADDRESS=<head>:6379 -e NUM_CPUS=24 idcp-ray-gpu:<version>
 #
-# NUM_GPUS (both kinds): how many GPUs the node offers to Ray. On a worker, empty means: Ray counts the GPUs the
-# container sees (docker run --gpus all). On the head, empty means 0: it only coordinates.
+# NUM_GPUS: how many GPUs the node offers to Ray. On a worker, empty means: Ray counts the GPUs the container sees
+# (docker run --gpus all). On the head, empty means 0: it only coordinates.
 #
 # The runtime (idfp + flowsdk) is mounted at /app/runtime in development and copied in for a self-contained image.
 # Operator packages are NOT baked in: workers download the exact version a run pinned from the control plane.
@@ -24,7 +23,8 @@
 # The Python libraries are listed in runtime/requirements-ray.txt: edit that file and build again to change them.
 #
 # RAY_BASE is the image to start from. To build again without internet (only code or small changes), start from an
-# image built earlier: --build-arg RAY_BASE=idcp-ray-worker:<version>; what is installed already is not downloaded.
+# image built earlier: --build-arg RAY_BASE=idcp-ray:<version> (idcp-ray-gpu:<version> for the GPU image); what is
+# installed already is not downloaded.
 ARG RAY_BASE=rayproject/ray:2.49.2-py312
 FROM ${RAY_BASE} AS base
 
@@ -54,27 +54,20 @@ RUN --mount=type=cache,target=/home/ray/.cache/pip,uid=1000,gid=100 \
 # (when RAY_BASE is an earlier IDCP image, its old code is taken out first: a deleted file must not stay)
 RUN sudo rm -rf /app/runtime
 COPY --chown=ray:users runtime /app/runtime
+# TZ: times in UTC (the Ray base image sets a region's time zone)
 ENV PYTHONPATH=/app/runtime \
     IDFP_PACKAGE_CACHE=/tmp/idfp/packages \
-    IDFP_CACHE_DIR=/tmp/idfp/inputs
+    IDFP_CACHE_DIR=/tmp/idfp/inputs \
+    TZ=UTC
 WORKDIR /app/runtime
 
-# The start commands of the two roles (the same in the CPU and the GPU images).
-#   worker: RAY_ADDRESS   the head, host:port (default ray-head:6379)
-#           NUM_CPUS      how many steps this worker runs at once (default 4)
-#           NUM_GPUS      GPUs offered to Ray (default: the GPUs the container sees)
-#           NODE_IP       this worker's own address, when Ray cannot find it itself (Kubernetes sets it to the pod's)
-#   head:   it only coordinates (NUM_CPUS=0, NUM_GPUS=0); drivers run here as Ray jobs, the work runs on the workers.
-#           Set NUM_CPUS / NUM_GPUS to let it work too. 6379: the port workers join on, 8265: dashboard and Jobs API
-
-# ---- the worker: joins a head and runs the steps.
-FROM base AS idcp-ray-worker
-CMD ["/bin/bash", "-c", "exec ray start --address=${RAY_ADDRESS:-ray-head:6379} --num-cpus=${NUM_CPUS:-4} ${NUM_GPUS:+--num-gpus=$NUM_GPUS} ${NODE_IP:+--node-ip-address=$NODE_IP} --block"]
-
-# ---- the head
-FROM base AS idcp-ray-head
+# the start script: head or worker (see its top, and the top of this file)
+COPY --chmod=755 docker/ray-start.sh /usr/local/bin/idcp-ray-start
 EXPOSE 6379 8265
-CMD ["/bin/bash", "-c", "exec ray start --head --num-cpus=${NUM_CPUS:-0} --num-gpus=${NUM_GPUS:-0} --port=6379 --dashboard-host=0.0.0.0 --dashboard-port=8265 ${NODE_IP:+--node-ip-address=$NODE_IP} --block"]
+CMD ["/usr/local/bin/idcp-ray-start"]
+
+# ---- the image without GPU libraries
+FROM base AS idcp-ray
 
 # ---- GPU: PyTorch (CUDA 12.8) and model libraries on top of the base (runtime/requirements-ray-gpu.txt).
 # PyTorch comes from TORCH_INDEX_URL (PyTorch's index; with a company pip server, its mirror of it), the rest from
@@ -92,9 +85,4 @@ RUN --mount=type=cache,target=/home/ray/.cache/pip,uid=1000,gid=100 \
  && pip install -c /tmp/ray-pins.txt -r /tmp/gpu-rest.txt \
  && python -c "import torch, sentence_transformers, xformers.ops; print('torch', torch.__version__, 'cuda', torch.version.cuda)"
 
-FROM gpu AS idcp-ray-worker-gpu
-CMD ["/bin/bash", "-c", "exec ray start --address=${RAY_ADDRESS:-ray-head:6379} --num-cpus=${NUM_CPUS:-4} ${NUM_GPUS:+--num-gpus=$NUM_GPUS} ${NODE_IP:+--node-ip-address=$NODE_IP} --block"]
-
-FROM gpu AS idcp-ray-head-gpu
-EXPOSE 6379 8265
-CMD ["/bin/bash", "-c", "exec ray start --head --num-cpus=${NUM_CPUS:-0} --num-gpus=${NUM_GPUS:-0} --port=6379 --dashboard-host=0.0.0.0 --dashboard-port=8265 ${NODE_IP:+--node-ip-address=$NODE_IP} --block"]
+FROM gpu AS idcp-ray-gpu

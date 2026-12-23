@@ -305,10 +305,9 @@ npm run dev     # run the API outside Docker (set IDFP_MONGO_URI, IDFP_RAY_DASHB
   `runtime/tests/cloud.env.example` to `runtime/tests/cloud.env` (git-ignored), fill in test accounts and run
   `tests/test_connectors_cloud.py`.
 - Image builds: if `docker compose build` asks for extra privileges (Buildx bake), build directly:
-  `docker build -f docker/api.Dockerfile -t idcp-api:dev .`, and for the two Ray images
-  `docker build -f docker/ray.Dockerfile --target idcp-ray-head -t idcp-ray-head:dev .` and
-  `docker build -f docker/ray.Dockerfile --target idcp-ray-worker -t idcp-ray-worker:dev .`
-  (or all of them: `bash tools/release/build-images.sh`). The Ray images' Python libraries are listed in
+  `docker build -f docker/api.Dockerfile -t idcp-api:dev .`, and for the Ray image (one image for the head and the
+  workers) `docker build -f docker/ray.Dockerfile --target idcp-ray -t idcp-ray:dev .`
+  (or all of them: `bash tools/release/build-images.sh`). The Ray image's Python libraries are listed in
   `runtime/requirements-ray.txt`.
 - 3FS or BeeGFS: mount it at the same path on the API host and every Ray node and register it as a `posix` storage
   backend (e.g. as the hot tier). MinIO stays the `s3` cold tier; one flow can read from one and write to the other.

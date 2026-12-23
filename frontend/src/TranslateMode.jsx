@@ -193,14 +193,14 @@ export default function TranslateHost() {
   if (!on) return null;
   return (
     <>
-      <div className="tr-bar tr-ui" role="status">
+      <TranslateBar>
         <b>{t('translate.bar.title')}</b>
         <select className="no-i18n" value={lang} onChange={(e) => setTarget(e.target.value)} title={t('translate.bar.pick')}>
           {languages.filter(([code]) => code !== 'en').map(([code, label]) => <option key={code} value={code}>{label}</option>)}
         </select>
         <span className="small">{t('translate.bar.help')}</span>
         <button className="small" onClick={stopTranslateMode}>{t('translate.bar.exit')}</button>
-      </div>
+      </TranslateBar>
       {picked && (
         <TranslateEditor lang={lang} picked={picked} saved={saved} onClose={() => setPicked(null)}
           onSaved={(list) => setSaved((m) => { const n = new Map(m); list.forEach((e) => (e.text ? n.set(`${e.ns}|${e.key}`, e) : n.delete(`${e.ns}|${e.key}`))); return n; })} />
@@ -325,5 +325,57 @@ function TranslateEditor({ lang, picked, saved, onClose, onSaved }) {
         </div>
       </div>
     </Modal>
+  );
+}
+
+const BAR_POS = 'idfp.translate.bar';
+
+/**
+ * The translate mode bar: drag it anywhere (by its free space or its title) when it covers something; where it was
+ * put is kept for this browser tab. Double-click puts it back at the bottom left.
+ */
+function TranslateBar({ children }) {
+  const { t } = useTranslation('common');
+  const ref = useRef(null);
+  const [pos, setPos] = useState(() => {
+    try { return JSON.parse(sessionStorage.getItem(BAR_POS) || 'null'); } catch { return null; }
+  });
+  const fit = (p) => {
+    const el = ref.current;
+    const w = el?.offsetWidth || 300;
+    const h = el?.offsetHeight || 50;
+    return { x: Math.max(0, Math.min(window.innerWidth - w, p.x)), y: Math.max(0, Math.min(window.innerHeight - h, p.y)) };
+  };
+  useEffect(() => {
+    const keep = () => setPos((p) => (p ? fit(p) : p));
+    window.addEventListener('resize', keep);
+    return () => window.removeEventListener('resize', keep);
+  }, []);
+  const down = (e) => {
+    if (e.button !== 0 || e.target.closest('select, button, input, a')) return;
+    e.preventDefault();
+    const box = ref.current.getBoundingClientRect();
+    const dx = e.clientX - box.left;
+    const dy = e.clientY - box.top;
+    let last = null;
+    const move = (ev) => { last = fit({ x: ev.clientX - dx, y: ev.clientY - dy }); setPos(last); };
+    const up = () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+      if (last) sessionStorage.setItem(BAR_POS, JSON.stringify(last));
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  };
+  const reset = (e) => {
+    if (e.target.closest('select, button, input, a')) return;
+    setPos(null);
+    sessionStorage.removeItem(BAR_POS);
+  };
+  return (
+    <div ref={ref} className="tr-bar tr-ui" role="status" title={t('translate.bar.drag')} onMouseDown={down} onDoubleClick={reset}
+      style={pos ? { left: pos.x, top: pos.y, bottom: 'auto' } : undefined}>
+      {children}
+    </div>
   );
 }

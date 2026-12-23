@@ -1,10 +1,10 @@
 # Ray on other machines (with the Docker images), step by step
 
 This guide sets up a **Ray cluster on machines of their own**, for example a few servers with GPUs for a test, using
-IDCP's two Ray images. It is written for people who have not installed Ray or Docker before: every step says what to
+IDCP's Ray image. It is written for people who have not installed Ray or Docker before: every step says what to
 type, what you should see, and what to do when it is different.
 
-You need nothing of IDCP on these machines except the two image files. At the end (step 9) you can connect the
+You need nothing of IDCP on these machines except the Ray image file. At the end (step 9) you can connect the
 cluster to an IDCP server, or keep it alone for tests.
 
 Contents:
@@ -37,9 +37,10 @@ Contents:
 
 - **One head**: it keeps track of the cluster. Workers join it.
 - **Workers**: one per machine. Each says how many CPUs (and GPUs) it offers.
-- IDCP has one image for each role: `idcp-ray-head` and `idcp-ray-worker`. Both hold the same Ray (2.49.2), the same
-  Python (3.12) and the same libraries; only the command they start with differs. GPU machines use the GPU images
-  `idcp-ray-head-gpu` and `idcp-ray-worker-gpu`: the same, plus PyTorch with CUDA for the GPU operators (step 4).
+- IDCP has **one** Ray image for the head and the workers: `idcp-ray`, with Ray (2.49.2), Python (3.12) and IDCP's
+  libraries. Its start script picks the role: a container started with `RAY_ADDRESS` (the head's address) is a
+  worker, one without it is the head (or say it with `-e RAY_ROLE=head` or `-e RAY_ROLE=worker`). GPU machines use
+  the GPU image `idcp-ray-gpu`: the same, plus PyTorch with CUDA for the GPU operators (step 4).
 
 The addresses `10.0.0.20`, `10.0.0.21`, `10.0.0.22` are examples: use your machines' addresses everywhere below. The
 commands are for **Ubuntu** (22.04 or 24.04); for CentOS see the notes in step 2.
@@ -70,7 +71,7 @@ on Windows).
 | 1 | every server | note the address (`hostname -I`), Ubuntu name (`lsb_release -cs`), kernel (`uname -r`), GPU (`lspci \| grep -i nvidia`) | 1, 2.1, 3.1.1 |
 | 2 | download PC | download Docker and the NVIDIA Container Toolkit (`.deb` files) | 2.2 |
 | 3 | download PC | download the NVIDIA driver (only if `nvidia-smi` is missing on the servers) | 3.1.2, 3.1.3 |
-| 4 | download PC | copy `~/ray-offline` and the image `.tar` files to the servers (GPU servers: the GPU images file) | 2.3, 4 |
+| 4 | download PC | copy `~/ray-offline` and the image file to the servers (GPU servers: the GPU image file) | 2.3, 4 |
 | 5 | every server | install Docker, add your user to the `docker` group, **log out and in** | 2.4 |
 | 6 | GPU servers | install the driver and reboot; `nvidia-smi` shows the GPU | 3.1.4 |
 | 7 | GPU servers | install the toolkit, `nvidia-ctk runtime configure`, **restart Docker** | 3.2 |
@@ -88,8 +89,8 @@ on Windows).
 |---|---|
 | 2 or more machines with Ubuntu, 64-bit (x86_64), that can reach each other on the network | — |
 | on each: a user that may use `sudo`, and 30 GB free disk | — |
-| `idcp-ray-head-1.0.0.tar` and its `.sha256` file (for the head machine) | the release folder: `images/` |
-| `idcp-ray-worker-1.0.0.tar` and its `.sha256` file (for each worker machine) | the release folder: `images/` |
+| `idcp-ray-1.1.0.tar.gz` and its `.sha256` file (for every machine: the head and the workers) | the release folder: `images/` |
+| GPU machines: `idcp-ray-gpu-1.1.0.tar.gz` and its `.sha256` file, in place of the one above | the release folder: `images/` (when the release was made with the GPU image) |
 | GPU machines: an NVIDIA GPU | — |
 
 **Find a machine's address**: `hostname -I` prints it (the first number, e.g. `10.0.0.21`). Write down the address of
@@ -335,10 +336,10 @@ Check: `nvidia-ctk --version` prints the toolkit version.
 docker daemon be restarted*: that is the expected result, not an error; the `systemctl restart docker` after it is
 that restart. (Containers with `--restart unless-stopped` start again by themselves.)
 
-**Check** (after step 4, when the image is loaded; on the head use `idcp-ray-head:1.0.0`, the image it has):
+**Check** (after step 4, when the image is loaded):
 
 ```bash
-docker run --rm --gpus all idcp-ray-worker:1.0.0 nvidia-smi
+docker run --rm --gpus all idcp-ray-gpu:1.1.0 nvidia-smi
 ```
 
 It must print the same GPU table as on the machine. If it says *could not select device driver*, the toolkit is
@@ -352,45 +353,45 @@ the memory that is left.
 
 ## 4. Load the images
 
-Copy the image files to the machines: the head image to the head, the worker image to every worker. With `scp`, from
-the machine that has the files:
+Copy the image file to every machine: the same file for the head and the workers. With `scp`, from the machine that
+has the files:
 
 ```bash
-scp idcp-ray-head-1.0.0.tar idcp-ray-head-1.0.0.tar.sha256 user@10.0.0.20:~/
-scp idcp-ray-worker-1.0.0.tar idcp-ray-worker-1.0.0.tar.sha256 user@10.0.0.21:~/
+scp idcp-ray-1.1.0.tar.gz idcp-ray-1.1.0.tar.gz.sha256 user@10.0.0.20:~/
+scp idcp-ray-1.1.0.tar.gz idcp-ray-1.1.0.tar.gz.sha256 user@10.0.0.21:~/
 ```
 
 On each machine, in the folder with the files:
 
 ```bash
-sha256sum -c idcp-ray-worker-1.0.0.tar.sha256     # must print: OK   (a damaged copy prints FAILED: copy it again)
-docker load -i idcp-ray-worker-1.0.0.tar          # prints: Loaded image: idcp-ray-worker:1.0.0
+sha256sum -c idcp-ray-1.1.0.tar.gz.sha256     # must print: OK   (a damaged copy prints FAILED: copy it again)
+docker load -i idcp-ray-1.1.0.tar.gz          # prints: Loaded image: idcp-ray:1.1.0 (and idcp-ray:dev, the same image)
 ```
 
-(on the head the same with `idcp-ray-head-1.0.0.tar`). Loading takes a minute or two.
+Loading takes a minute or two.
 
 - `sha256sum` prints `FAILED`: the copy is damaged; copy the file again.
 - `docker load` prints `permission denied while trying to connect to the docker API`: your user may not use Docker
   yet; step 2, *let your user run Docker*, then log out and in.
 
-**Check:** `docker images | grep idcp-ray` lists the image with the tag `1.0.0`.
+**Check:** `docker images | grep idcp-ray` lists the image with the tag `1.1.0`.
 
-**GPU machines: load the GPU images instead.** The GPU operators (`text_embed`, `text_classify`, `semantic_dedup`) need
-PyTorch with CUDA. It is in the GPU images `idcp-ray-head-gpu` and `idcp-ray-worker-gpu`: the plain image's packages,
-plus PyTorch 2.11 for CUDA 12.8 (RTX 20xx to RTX 50xx, driver 570 or newer), sentence-transformers and transformers.
-Both are in one file, `idcp-ray-gpu-images-1.1.0.tar` (5.2 GB; about 16 GB once loaded), in the kit's `images/`
-folder. Copy that one file to every GPU machine, the head included if it also works (6b):
+**GPU machines: load the GPU image instead.** The GPU operators (`text_embed`, `text_classify`, `semantic_dedup`) need
+PyTorch with CUDA. It is in the GPU image `idcp-ray-gpu`, again one image for the head and the workers: the plain
+image's packages, plus PyTorch 2.11 for CUDA 12.8 (RTX 20xx to RTX 50xx, driver 570 or newer), sentence-transformers
+and transformers. Its file is `idcp-ray-gpu-1.1.0.tar.gz` (about 5 GB; about 16 GB once loaded), in the release
+folder's `images/`. Copy it to every GPU machine, the head included if it also works (6b):
 
 ```bash
-scp idcp-ray-gpu-images-1.1.0.tar idcp-ray-gpu-images-1.1.0.tar.sha256 user@10.0.0.21:~/
+scp idcp-ray-gpu-1.1.0.tar.gz idcp-ray-gpu-1.1.0.tar.gz.sha256 user@10.0.0.21:~/
 ```
 
 On each GPU machine:
 
 ```bash
-sha256sum -c idcp-ray-gpu-images-1.1.0.tar.sha256   # OK
-docker load -i idcp-ray-gpu-images-1.1.0.tar        # Loaded image: idcp-ray-head-gpu:1.1.0 and idcp-ray-worker-gpu:1.1.0
-rm idcp-ray-gpu-images-1.1.0.tar                    # optional: frees 5 GB
+sha256sum -c idcp-ray-gpu-1.1.0.tar.gz.sha256   # OK
+docker load -i idcp-ray-gpu-1.1.0.tar.gz        # Loaded image: idcp-ray-gpu:1.1.0 (and idcp-ray-gpu:dev)
+rm idcp-ray-gpu-1.1.0.tar.gz                    # optional: frees 5 GB
 ```
 
 A machine without a GPU keeps the plain image. GPU steps then run only on the GPU machines: Ray places a step that
@@ -440,10 +441,10 @@ docker run -d --name ray-head --restart unless-stopped \
   --network host --shm-size=2g \
   -e NODE_IP=$MY_IP \
   -v /data/hot:/data/hot \
-  idcp-ray-head:1.0.0
+  idcp-ray:1.1.0
 ```
 
-**6b. A head that also works**, with its CPUs and GPUs (after step 3 on the head, with the GPU images loaded).
+**6b. A head that also works**, with its CPUs and GPUs (after step 3 on the head, with the GPU image loaded).
 `NUM_CPUS` and `NUM_GPUS` say what it offers; keep 2 CPUs free for the head's own work (Ray's control processes,
 the dashboard and the IDCP run drivers). `$(nvidia-smi -L | wc -l)` counts this machine's GPUs:
 
@@ -454,10 +455,10 @@ docker run -d --name ray-head --restart unless-stopped \
   -e NUM_CPUS=$(( $(nproc) - 2 )) \
   -e NUM_GPUS=$(nvidia-smi -L | wc -l) \
   -v /data/hot:/data/hot \
-  idcp-ray-head-gpu:1.1.0
+  idcp-ray-gpu:1.1.0
 ```
 
-(A head without a GPU that also works: the plain image `idcp-ray-head:1.0.0` with `-e NUM_CPUS=...`, without
+(A head without a GPU that also works: the plain image `idcp-ray:1.1.0` with `-e NUM_CPUS=...`, without
 `--gpus all` and `NUM_GPUS`.)
 
 What each part means:
@@ -471,7 +472,7 @@ What each part means:
 | `--shm-size=2g` | shared memory for Ray's object store |
 | `-e NODE_IP=...` / `--node-ip-address` | this machine's address, so the workers find the head at it |
 | `-v /data/hot:/data/hot` | the shared folder (step 9) |
-| `idcp-ray-head:1.0.0` | the image; it starts `ray start --head ...` by itself, with no CPUs offered unless `NUM_CPUS` is set (6a) |
+| `idcp-ray:1.1.0` | the image; without `RAY_ADDRESS` it starts as the head (`ray start --head ...`) by itself, with no CPUs offered unless `NUM_CPUS` is set (6a) |
 | `--gpus all`, `NUM_CPUS`, `NUM_GPUS` (6b) | give the machine's GPUs to the container, and offer its CPUs and GPUs to Ray |
 
 **Check** (wait 20 seconds):
@@ -505,10 +506,10 @@ docker run -d --name ray-worker --restart unless-stopped \
   -e NUM_CPUS=$(nproc) \
   -e NODE_IP=$MY_IP \
   -v /data/hot:/data/hot \
-  idcp-ray-worker:1.0.0
+  idcp-ray:1.1.0
 ```
 
-**7b. A worker with GPUs** (after step 3, with the GPU images loaded); `$(nvidia-smi -L | wc -l)` counts this
+**7b. A worker with GPUs** (after step 3, with the GPU image loaded); `$(nvidia-smi -L | wc -l)` counts this
 machine's GPUs:
 
 ```bash
@@ -519,14 +520,14 @@ docker run -d --name ray-worker --restart unless-stopped \
   -e NUM_GPUS=$(nvidia-smi -L | wc -l) \
   -e NODE_IP=$MY_IP \
   -v /data/hot:/data/hot \
-  idcp-ray-worker-gpu:1.1.0
+  idcp-ray-gpu:1.1.0
 ```
 
 (To offer fewer CPUs than the machine has, write a number in place of `$(nproc)`, e.g. `-e NUM_CPUS=8`.)
 
 | Part | Meaning |
 |---|---|
-| `RAY_ADDRESS` / `--address` | the head's address and port 6379 |
+| `RAY_ADDRESS` / `--address` | the head's address and port 6379. With it, the image starts as a worker |
 | `NUM_CPUS` / `--num-cpus` | how many tasks (IDCP: steps) this machine runs at once; usually its number of cores (`nproc` prints it) |
 | `NUM_GPUS` | how many GPUs this machine offers to Ray |
 | `--gpus all` | gives the machine's GPUs to the container (step 3) |
@@ -595,7 +596,7 @@ Ray sent a task to every GPU worker, and the GPU is visible there. A machine mis
 **The Ray dashboard** (`http://<head>:8265`, *Cluster*) and IDCP's dashboard (*Ray workers*) show each machine's
 GPU: the model, its use now and its memory.
 
-**Note about GPU libraries.** The images hold IDCP's libraries, but no GPU computing libraries such as PyTorch. Code
+**Note about GPU libraries.** The plain image `idcp-ray` holds IDCP's libraries, but no GPU computing libraries such as PyTorch. Code
 that computes on the GPU brings its own: as the operator's *Requirements* (e.g. `torch>=2.7`; PyTorch's Linux
 packages include the CUDA libraries they need, only the driver of step 3 must be on the machine), or in a worker
 image made for it. The driver must be new enough for the CUDA version of the library (`nvidia-smi` shows the
@@ -610,10 +611,10 @@ newer; older builds fail there with *no kernel image is available for execution 
 
 For IDCP to run its flows on this cluster, these things must agree.
 
-**9.0 The same IDCP version.** The Ray images contain IDCP's run code (`/app/runtime`). It must be the version of
+**9.0 The same IDCP version.** The Ray image contains IDCP's run code (`/app/runtime`). It must be the version of
 the IDCP server, or runs and operator checks can fail (for example *No module named idfp.runtime.requirements*).
 Compare: `docker exec ray-head ls /app/runtime/idfp/runtime/` on the head and `ls runtime/idfp/runtime/` in IDCP's
-folder list the same files. If they differ, either load the Ray images of the same release as the IDCP server
+folder list the same files. If they differ, either load the Ray image of the same release as the IDCP server
 (step 4), or, for a test, give the containers IDCP's current run code: copy the two folders `runtime/idfp` and
 `runtime/flowsdk` of IDCP to every Ray machine (e.g. `scp -r runtime/idfp runtime/flowsdk user@server02:~/idcp-runtime/`
 after `ssh user@server02 mkdir -p idcp-runtime`), and add
@@ -634,14 +635,14 @@ docker rm -f ray-worker
 docker run -d --name ray-worker --restart unless-stopped --network host --shm-size=16g --gpus all \
   -v /data/hot:/data/hot \
   -v ~/idcp-runtime/idfp:/app/runtime/idfp:ro -v ~/idcp-runtime/flowsdk:/app/runtime/flowsdk:ro \
-  idcp-ray-worker:1.0.0 \
+  idcp-ray:1.1.0 \
   /bin/bash -c "exec ray start --address=$HEAD_IP:6379 --num-cpus=$(nproc) --num-gpus=$(nvidia-smi -L | wc -l) --node-ip-address=$MY_IP --block"
 ```
 
 Check on the head: `docker exec ray-head ls /app/runtime/idfp/runtime/` now lists `requirements.py` too. After each
 IDCP update, copy the two folders again and `docker restart ray-head` / `docker restart ray-worker`.
 
-Images built from the same IDCP version as the server (for example the GPU images `1.1.0` of step 4) already hold the
+Images built from the same IDCP version as the server (for example the GPU image `1.1.0` of step 4) already hold the
 current run code: start them **without** these two `-v ~/idcp-runtime/...` mounts, or the older copied folders hide
 the image's newer code (an operator then fails with *No module named idfp.models*).
 
@@ -720,13 +721,15 @@ you get `cold:/models/all-MiniLM-L6-v2/...` and `cold:/models/fineweb-edu-classi
 The operators' defaults point there (`idfp://cold/models/all-MiniLM-L6-v2`): an address in IDCP storage, not a path on
 the Ray machines. Each machine copies the folder once into its Ray container (`/home/ray/.cache/idfp/models/`); to keep
 the copies when the container is recreated, add `-v ~/idcp-models:/home/ray/.cache/idfp/models` to the `docker run` of
-steps 6 and 7 (after `mkdir -p ~/idcp-models && sudo chown 1000:100 ~/idcp-models`). Another model: download its folder on
+steps 6 and 7 (after `mkdir -p ~/idcp-models && sudo chown 1000:100 ~/idcp-models`). A container started without it
+keeps its copies inside: before you remove it (a new image, a new setting), take them out once, so that nothing is
+copied again: `docker cp ray-worker:/home/ray/.cache/idfp/models/. ~/idcp-models/` (`ray-head` on the head). Another model: download its folder on
 a PC with internet (`tools/offline/pack.ps1 -Only Models`), copy it to the IDCP server, upload it the same way, and
 give its `idfp://...` path in the step's *model* parameter.
 
 **9.6 Large data on the cluster's own disks (optional).** When the IDCP server's disk is too small for test or work
 data, run one more MinIO on a Ray machine with a large disk and add it in IDCP as a storage backend. On the machine,
-after loading the MinIO image IDCP uses (copy the `.tar` from the IDCP server, as in step 4):
+after loading the MinIO image IDCP uses (its file `minio-2025.4.22.tar.gz` is in the release folder's `images/`; copy and load it as in step 4):
 
 ```bash
 mkdir -p ~/idcp-big
@@ -744,6 +747,29 @@ look at the files in IDCP's **Storage** page or in that console.
 dashboard (**Jobs**) shows its run. (A flow with no published version answers *the flow has no published version
 yet*: publish it, or run its working copy from the editor.)
 
+**9.7 Operators that need their own Python environment (optional).** Some operator packages run a program that
+needs other versions of the same libraries than the GPU image has: for example a language-model server (vLLM)
+with its own PyTorch. Such an environment is made once as a separate Python environment (a *venv*) at a fixed path,
+on the GPU image's own Python, and given to the containers in one of two ways:
+
+- **mounted:** the environment is a folder on each Ray machine, e.g. `~/myenv`, and steps 6 and 7 add
+  `-v ~/myenv:/opt/myenv:ro`. Good while you try things: a change is a copy of the folder.
+- **in an image of its own** (the better way once it works): an image built on IDCP's GPU image with the environment
+  inside, so a Ray machine needs only that image. Its `Dockerfile` takes three lines more than the GPU image:
+
+  ```dockerfile
+  FROM idcp-ray-gpu:1.1.0
+  COPY --chown=ray:users myenv /opt/myenv
+  ENV TZ=UTC
+  ```
+
+  The start script comes with the GPU image, so the new image too starts as the head or as a worker (with
+  `RAY_ADDRESS`), like `idcp-ray-gpu`. Build it **on a Ray
+  machine that has the GPU image and the folder**: nothing is downloaded. An operator package may come with such a
+  `Dockerfile` and a `build.sh`; then follow its instructions.
+
+Then copy the new image to the other Ray machines and switch the cluster to it (step 10.1).
+
 ## 10. Everyday commands
 
 | To | Command (on that machine) |
@@ -753,8 +779,40 @@ yet*: publish it, or run its working copy from the editor.)
 | stop / start a worker | `docker stop ray-worker` / `docker start ray-worker` |
 | restart the whole cluster | restart the head first (`docker restart ray-head`), then every worker (`docker restart ray-worker`) |
 | change a setting (e.g. more CPUs) | remove the container and start it again with the new setting: `docker rm -f ray-worker`, then step 7 |
-| install a newer version | load the new `.tar` (step 4), `docker rm -f ray-worker` (or `ray-head`), start it again with the new tag; the head and all workers must have the **same version** |
-| remove Ray from a machine | `docker rm -f ray-worker` and `docker rmi idcp-ray-worker:1.0.0` |
+| install a newer version | load the new image file (step 4), `docker rm -f ray-worker` (or `ray-head`), start it again with the new tag; the head and all workers must have the **same version** (step 10.1, step by step) |
+| remove Ray from a machine | `docker rm -f ray-worker` (or `ray-head`) and `docker rmi idcp-ray:1.1.0` |
+
+### 10.1 Switching the cluster to another image
+
+For a new IDCP release or an image of your own (step 9.7). The example: the head on `10.0.0.20`, a GPU worker on
+`10.0.0.21`, the new image `idcp-ray-gpu:1.2.0` (one image: the head and the worker both start from it).
+
+1. **No runs are going on.** In IDCP, **Runs**: nothing *running* or *queued*. Switching restarts Ray, which stops
+   every run on the cluster.
+2. **Every machine has the new image.** With an image file (`idcp-ray-gpu-1.2.0.tar.gz`): step 4. From a machine
+   that already has it, copy it over the local network without a file in between (from a PC that reaches both;
+   about 16 GB take a few minutes):
+
+   ```bash
+   ssh user@10.0.0.20 docker save idcp-ray-gpu:1.2.0 | ssh user@10.0.0.21 docker load
+   ```
+
+   To keep a file of it on the PC as well: `ssh user@10.0.0.20 docker save idcp-ray-gpu:1.2.0 | gzip > idcp-ray-gpu-1.2.0.tar.gz`
+   (`docker load -i` reads it as it is).
+3. **The model copies stay** (step 9.5): if the containers were started without `-v ~/idcp-models:...`, take the
+   copies out first, on each machine: `mkdir -p ~/idcp-models && docker cp ray-worker:/home/ray/.cache/idfp/models/. ~/idcp-models/`.
+4. **Note the current settings**, to start the new container the same way:
+   `docker inspect ray-worker --format '{{json .Config.Env}} {{json .HostConfig.Binds}}'`.
+5. **The head first:** `docker rm -f ray-head`, then the `docker run` of step 6 with the new image `idcp-ray-gpu:1.2.0` (and
+   `-v ~/idcp-models:/home/ray/.cache/idfp/models`; without mounts the new image already holds, e.g. `~/idcp-runtime`
+   or a mounted environment).
+6. **Then every worker:** `docker rm -f ray-worker`, then the `docker run` of step 7 with the same image
+   `idcp-ray-gpu:1.2.0` (its `RAY_ADDRESS` makes it a worker).
+7. **Check:** `docker exec ray-head ray status` lists every machine with its CPUs and GPUs (step 8), and a small flow
+   runs (for GPU operators: a small run of one GPU flow).
+
+To go back, the same with the old tag: the old image stays on the machines until you remove it
+(`docker rmi idcp-ray-gpu:<old version>`).
 
 ## 11. Problems
 
@@ -778,11 +836,13 @@ yet*: publish it, or run its working copy from the editor.)
 | GPU tasks fail with *no kernel image is available for execution on the device* | the GPU library is too old for this GPU (e.g. RTX 50xx) | a newer build, e.g. PyTorch 2.7+ for CUDA 12.8+ (step 8, note) |
 | PowerShell: *Variable reference is not valid. ':' was not followed by a valid variable name character* | `"$n:"` in a PowerShell string | write `${n}:` (step 2.3) |
 | the Ray dashboard lists old nodes as **DEAD** | containers were started again; Ray keeps the old node ids until the head restarts | nothing to do; `docker restart ray-head` clears them (then restart the workers) |
-| IDCP runs or operator checks fail with *No module named idfp.runtime...* | the Ray images hold another IDCP version than the IDCP server | step 9.0 |
-| a GPU step fails with *No module named 'torch'*, or the operator page shows *install* for `torch` in the requirements check | the head or a worker runs the plain image | step 4, *GPU images*; start the GPU machines and the head with `idcp-ray-*-gpu` (6b, 7b), then open the operator page again |
+| IDCP runs or operator checks fail with *No module named idfp.runtime...* | the Ray image holds another IDCP version than the IDCP server | step 9.0 |
+| a GPU step fails with *No module named 'torch'*, or the operator page shows *install* for `torch` in the requirements check | the head or a worker runs the plain image | step 4, *GPU image*; start the GPU machines and the head with `idcp-ray-gpu` (6b, 7b), then open the operator page again |
 | a GPU step is refused: *no node of the cluster has that much* (1 GPU) | the GPU machines were started without `--gpus all` or `NUM_GPUS` | 6b / 7b; `ray status` must show `0.0/N GPU` |
-| *No module named idfp.models* | the containers mount an older copy of IDCP's run code | step 9.0: start the GPU images without the `-v ~/idcp-runtime/...` mounts |
+| *No module named idfp.models* | the containers mount an older copy of IDCP's run code | step 9.0: start the GPU image without the `-v ~/idcp-runtime/...` mounts |
 | a model step fails: *model idfp://cold/models/...: no files there* | the model is not in IDCP storage | step 9.5 |
+| after a new image or a restart, the first GPU run spends minutes copying its model again | the containers keep the model copies inside, not in `~/idcp-models` | step 9.5: the `-v ~/idcp-models:...` mount (step 10.1 keeps the copies when switching) |
+| an operator fails with *No such file or directory: /opt/.../bin/python* | its own Python environment is neither mounted nor in the image | step 9.7 |
 | `could not select device driver "" with capabilities: [[gpu]]` | the NVIDIA Container Toolkit is missing or Docker was not restarted | step 3.2 |
 | tasks fail with *out of memory* or the worker restarts | too many tasks for the memory | lower `NUM_CPUS`, or give the machine more memory |
 | the dashboard does not open from your PC | the firewall on the head | step 5, the dashboard rule |

@@ -29,7 +29,9 @@ $App = Join-Path $Install 'IDCP'
 $mode = 'production'; if ($Dev) { $mode = 'development' }
 
 Say '1/7 Check Docker Desktop and the kit'
-Need-InKit $Kit @('VERSION', 'images')
+Need-InKit $Kit @('VERSION', 'IMAGES.txt')
+$lacking = @(Get-KitImageFiles $Kit | Where-Object { -not (Find-ImageFile $Kit $_.File) } | ForEach-Object { $_.File })
+if ($lacking.Count) { Note "image files not found next to the kit (only a problem if their images are not loaded yet): $($lacking -join ', ')" }
 $tag = Get-KitTag $Kit
 if ($Dev) {
   if ($tag -ne 'dev') { Stop-Install "development needs the development kit (idcp-devkit-<version>); $Kit is a release kit. Leave out -Dev, or give the development kit with -Kit" }

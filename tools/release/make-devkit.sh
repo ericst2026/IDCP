@@ -1,13 +1,14 @@
 #!/bin/bash
 # Makes the development kit: everything needed to develop IDCP on machines without internet access, as ONE file:
-# the source with its history, the development images and the images they are built from, every npm and Python
-# package, Node.js, Python, Docker, Git and an editor.
+# the source with its history, every npm and Python package, Node.js, Python, Docker, Git and an editor. The images
+# (the development images and the images they are built from) are files of their own, one per image, in
+# <out>/images: the kit's IMAGES.txt names them.
 #
 #   tools/release/make-devkit.sh [--images] [--cache <folder>] [--out <folder>]
 #
 #   -> <out>/idcp-devkit-<version>.tar  and  idcp-devkit-<version>.tar.sha256     (version: the file VERSION)
 #
-#   --images          save the images again even if <out>/images already has the file of this version
+#   --images          save the images again even if <out>/images already has their files
 #   --cache <folder>  the download folder, filled by tools\offline\pack.ps1 (default: ../idcp-offline next to the
 #                     repository). What is not there is left out of the kit and listed in its README.md.
 #   --out <folder>    where the kit goes (default: ../idcp-release next to the repository)
@@ -37,16 +38,15 @@ KIT=$OUT/$NAME
 need_docker
 
 say "1/6 The development images"
-IMAGE_FILE=$OUT/images/idcp-devkit-images-$VERSION.tar.gz
-if [ -f "$IMAGE_FILE" ] && [ $RESAVE = 0 ]; then note "$IMAGE_FILE is there already and is used as it is (--images saves the images again)"
-else bash "$HERE/package-images.sh" devkit "$OUT/images"
-fi
+IMAGE_ARGS=(); [ $RESAVE = 1 ] && IMAGE_ARGS=(--images)
+bash "$HERE/package-images.sh" devkit "$OUT/images" "${IMAGE_ARGS[@]}"
 
 say "2/6 The kit folder $KIT"
 rm -rf "$KIT"
 mkdir -p "$KIT/source" "$KIT/scripts" "$KIT/docs"
 printf '%s\n' "$VERSION" > "$KIT/VERSION"
-for f in idcp-devkit-images-$VERSION.tar.gz idcp-devkit-images-$VERSION.tar.gz.sha256 idcp-devkit-images-$VERSION.txt; do put_copy "$OUT/images/$f" "$KIT/images"; done
+write_image_list devkit "$KIT/IMAGES.txt"
+ok "IMAGES.txt: $(grep -vc '^#' "$KIT/IMAGES.txt") image files (in $OUT/images, not in the kit)"
 
 say "3/6 The source with its history (git bundle), the scripts, the guides"
 DIRTY=$(cd "$ROOT" && git status --porcelain | wc -l)
@@ -98,4 +98,5 @@ make_tar
 [ ${#MISSING[@]} -eq 0 ] || note "the kit is NOT complete: see \"Not in this kit\" in $KIT/README.md"
 echo
 echo "Carry both files to the other machine:  $OUT/$NAME.tar  and  $NAME.tar.sha256"
+echo "and the image files its IMAGES.txt names (each with its .sha256), from $OUT/images, into a folder images next to the kit"
 echo "Then: the kit's docs/offline-development.md"

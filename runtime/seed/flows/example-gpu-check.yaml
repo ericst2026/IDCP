@@ -1,0 +1,72 @@
+name: example-gpu-check
+description: 'GPU check of the Ray cluster: `count` empty items → a GPU step on ray_actors (one actor per GPU, `replicas`
+  of them; set it to the number of GPUs) → for each item, the machine, the GPU Ray gave the actor and what nvidia-smi says
+  about it (name, memory, use). Run it after adding a GPU machine or a new Ray image: every GPU should appear once per actor.
+  Needs GPU Ray workers (the GPU images).'
+sensor:
+  enabled: false
+  asset: ''
+schedule:
+  enabled: false
+  cron: ''
+param_presets: []
+spec:
+  params:
+    count: 4
+  steps:
+    tasks:
+      code:
+        source: |
+          from flowsdk import NewItem, SourceOperator, param
+
+
+          class Tasks(SourceOperator):
+              """count empty items: work units for the GPU step."""
+              params = {"count": param(12, description="How many items")}
+
+              def partitions(self, ctx):
+                  return [None]
+
+              def list(self, partition, ctx):
+                  for i in range(int(self.p["count"])):
+                      yield NewItem(key=f"t{i + 1:02d}", fingerprint="1")
+      inputs: []
+      params:
+        count: ${params.count}
+    gpu:
+      code:
+        source: |
+          import os, socket, subprocess, time
+
+          from flowsdk import Operator
+
+
+          class GpuProbe(Operator):
+              """Runs on a GPU the step reserved: which machine, which GPU Ray gave it, and what the GPU says."""
+              input_kind = "none"
+              output_ext = ".json"
+              resources = {"num_gpus": 1}
+
+              def setup(self, ctx):
+                  import ray
+                  self.gpu_ids = [str(g) for g in ray.get_gpu_ids()]
+                  self.started = time.time()
+
+              def process(self, item, ctx):
+                  q = subprocess.run(["nvidia-smi", "--query-gpu=name,uuid,memory.used,memory.total,utilization.gpu",
+                                      "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=30)
+                  time.sleep(2)  # so the three actors overlap
+                  name, uuid, used, total, util = [s.strip() for s in (q.stdout.strip().splitlines() or [",,,,"])[0].split(",")]
+                  return {"item": item.key, "host": socket.gethostname(), "ray_gpu_ids": self.gpu_ids,
+                          "cuda_visible_devices": os.environ.get("CUDA_VISIBLE_DEVICES"), "gpus_visible": len(q.stdout.strip().splitlines()),
+                          "gpu": name, "uuid": uuid, "memory_used_mib": used, "memory_total_mib": total, "util_percent": util,
+                          "pid": os.getpid()}
+      inputs:
+      - tasks
+      params: {}
+      strategy: ray_actors
+      replicas: 2
+      batch_size: 1
+      resources:
+        num_gpus: 1
+        num_cpus: 1

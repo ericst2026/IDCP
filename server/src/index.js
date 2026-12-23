@@ -10,6 +10,9 @@ import { installSeedOperators } from './services/registry.js';
 import { startScheduler, stopScheduler } from './services/scheduler.js';
 import { startSearchIndexer, stopSearchIndexer } from './services/searchIndex.js';
 import { settings } from './services/settings.js';
+import { col } from './config/db.js';
+import { loadServerTexts } from './utils/i18n.js';
+import { uiLanguages } from './utils/languages.js';
 
 try {
   await connectDB(config.mongoUri);
@@ -18,6 +21,9 @@ try {
   process.exit(1);
 }
 await syncAllIndexes();
+// the server's messages as translated in the app (Admin → Settings → Translation), and the UI's language list
+await loadServerTexts(col('ui_translations'));
+await uiLanguages();
 
 // Bootstrap the first admin account so a fresh install can sign in.
 if (!(await User.exists({ role: 'admin' }))) {

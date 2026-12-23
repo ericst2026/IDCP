@@ -441,6 +441,17 @@
     "at most 20 added languages": ["最多可添加 20 种语言", "20 langues ajoutées au plus"],
     "not an added language: {0}": ["不是新增的语言：{0}", "pas une langue ajoutée : {0}"],
     "{0} is the default language: choose another default first": ["{0} 是默认语言：请先选择其他默认语言", "{0} est la langue par défaut : choisissez d’abord une autre langue par défaut"],
-    "none of the chosen translation servers is set any more: reload the page": ["所选的翻译服务器都已不存在：请重新加载页面", "aucun des serveurs de traduction choisis n’existe plus : rechargez la page"]
+    "none of the chosen translation servers is set any more: reload the page": ["所选的翻译服务器都已不存在：请重新加载页面", "aucun des serveurs de traduction choisis n’existe plus : rechargez la page"],
+    "which customer": ["哪个客户", "quel client"],
+    "at most 30 languages": ["最多 30 种语言", "30 langues au plus"],
+    "English cannot be taken out: it is the text shown wherever a language has none": ["不能移除英文：任何语言缺少译文时都显示英文", "l’anglais ne peut pas être retiré : c’est le texte affiché partout où une langue n’en a pas"],
+    "not a language of the menus: {0}": ["不是语言菜单中的语言：{0}", "pas une langue des menus : {0}"],
+    "storage not found": ["未找到存储", "stockage introuvable"],
+    "operator.yaml: requirements must be a list, e.g. [\"regex==2024.11.6\"]": ["operator.yaml：requirements 必须是列表，例如 [\"regex==2024.11.6\"]", "operator.yaml : requirements doit être une liste, p. ex. [\"regex==2024.11.6\"]"],
+    "requirements: {0}": ["requirements：{0}", "requirements : {0}"],
+    "give the folder: the top of a storage is not deleted": ["请指定文件夹：存储的顶层不会被删除", "indiquez le dossier : le haut d’un stockage n’est pas supprimé"],
+    "runs/ holds the runs' work areas: delete a run's files on its run page (Delete files), or let the run cleanup do it": ["runs/ 存放运行的工作区：请在运行页面删除其文件（删除文件），或交给运行清理", "runs/ contient les zones de travail des exécutions : supprimez les fichiers d’une exécution sur sa page (Supprimer les fichiers), ou laissez le nettoyage des exécutions le faire"],
+    "run {0} (step {1}) may still write into this folder: wait until it ends, or cancel it": ["运行 {0}（步骤 {1}）可能仍在写入此文件夹：请等它结束，或取消它", "l’exécution {0} (étape {1}) peut encore écrire dans ce dossier : attendez qu’elle se termine, ou annulez-la"],
+    "the latest version of exported dataset \"{0}\" (v{1}) has files in this folder, which flows read: publish a newer version first": ["导出数据集“{0}”的最新版本（v{1}）在此文件夹中有文件，流程会读取它们：请先发布更新的版本", "la dernière version du jeu de données exporté « {0} » (v{1}) a des fichiers dans ce dossier, que des flows lisent : publiez d’abord une version plus récente"]
   }
 }

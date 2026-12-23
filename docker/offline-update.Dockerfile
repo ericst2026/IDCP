@@ -2,8 +2,8 @@
 # offline; these targets start from the images you already loaded and only copy the code in.
 #
 #   docker build -f docker/offline-update.Dockerfile --target api -t idcp-api:dev .
-#   docker build -f docker/offline-update.Dockerfile --target ray-head -t idcp-ray-head:dev .
-#   docker build -f docker/offline-update.Dockerfile --target ray-worker -t idcp-ray-worker:dev .
+#   docker build -f docker/offline-update.Dockerfile --target ray -t idcp-ray:dev .        (head and workers)
+#   docker build -f docker/offline-update.Dockerfile --target ray-gpu -t idcp-ray-gpu:dev .
 #   docker build -f docker/offline-update.Dockerfile --target web -t idcp-web:dev .     (after: npm run build in frontend/)
 #
 # A new library (package.json, requirements-*.txt, a pip install in a Dockerfile) still needs a build with internet.
@@ -19,13 +19,17 @@ COPY server/src /app/server/src
 COPY runtime /app/runtime
 COPY examples /app/examples
 
-FROM idcp-ray-head:${TAG} AS ray-head
+FROM idcp-ray:${TAG} AS ray
 RUN sudo rm -rf /app/runtime
 COPY --chown=ray:users runtime /app/runtime
+COPY docker/ray-start.sh /usr/local/bin/idcp-ray-start
+RUN sudo chmod 755 /usr/local/bin/idcp-ray-start
 
-FROM idcp-ray-worker:${TAG} AS ray-worker
+FROM idcp-ray-gpu:${TAG} AS ray-gpu
 RUN sudo rm -rf /app/runtime
 COPY --chown=ray:users runtime /app/runtime
+COPY docker/ray-start.sh /usr/local/bin/idcp-ray-start
+RUN sudo chmod 755 /usr/local/bin/idcp-ray-start
 
 FROM idcp-web:${TAG} AS web
 RUN rm -rf /usr/share/nginx/html/*
