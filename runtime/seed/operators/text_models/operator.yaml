@@ -1,0 +1,21 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: text_models
+version: 1.0.2
+description: "Model operators for text in tables, on GPU workers (CPU when none): embeddings, a classifier's score, near-duplicate removal."
+# PyTorch and sentence-transformers are in the GPU Ray images (idcp-ray-*-gpu): there nothing is installed. On the CPU
+# images they would be installed from the package server (needs one the workers can reach).
+requirements:
+  - torch>=2.7
+  - sentence-transformers>=3.0
+changelog: "The descriptions of text_embed and text_classify name their default model folder in IDCP storage"
+operators:
+  - name: text_embed
+    entry: text_models.ops:TextEmbed
+    description: "Add an embedding vector of a text field to each row (sentence-transformers model, GPU). Model: idfp://cold/models/all-MiniLM-L6-v2 in IDCP storage by default (the model parameter); each Ray worker copies it once into its model cache."
+  - name: text_classify
+    entry: text_models.ops:TextClassify
+    description: "Add a classifier's label and score for a text field to each row (Hugging Face model, GPU). Model: idfp://cold/models/fineweb-edu-classifier in IDCP storage by default (the model parameter); each Ray worker copies it once into its model cache."
+  - name: semantic_dedup
+    entry: text_models.ops:SemanticDedup
+    description: "Remove near-duplicate rows across all items by the cosine similarity of their vectors (GPU)."
+official: true

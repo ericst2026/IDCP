@@ -683,6 +683,7 @@ input.content-q { max-width: 520px; }
 .modal .browse-list, .modal .rows-table { max-height: none; }
 .modal .mh strong { min-width: 0; overflow-wrap: anywhere; }
 .drawer .mh strong, .drawer td { min-width: 0; overflow-wrap: anywhere; }
+.drawer table.kv td:first-child { overflow-wrap: normal; } /* labels stay whole; long values wrap */
 .modal .mf button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .modal .mb label.field > input, .modal .mb label.field > select, .modal .mb label.field > textarea { width: 100%; box-sizing: border-box; }
 .modal .mb label.check { margin-left: 164px; }
@@ -740,12 +741,24 @@ svg.spark line.down { stroke: var(--danger); stroke-width: 2; }
 .check-list { display: flex; flex-direction: column; gap: 4px; max-height: 180px; overflow-y: auto; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; margin-top: 4px; }
 .check-list .check { margin: 0; }
 /* operator page: declarations on the left, the code (wider) on the right; fixed shares, so scrolling the code never resizes them */
-.grid2.op-layout { grid-template-columns: minmax(300px, 1fr) minmax(0, 2fr); }
+.grid2.op-layout { grid-template-columns: minmax(300px, 1fr) minmax(0, 2fr); align-items: stretch; }
+/* the left card takes the code column's height and scrolls inside (its content does not make the row taller) */
+.op-side { position: relative; padding: 0; overflow: hidden; }
+.op-side > .op-side-scroll { position: absolute; inset: 0; overflow-y: auto; padding: 16px 18px; }
+.op-side > .op-side-scroll > h3:first-child { margin-top: 0; }
 .code-view { min-width: 0; }
 /* labels stay on one line (also in 中文); long values (resources, requirements) wrap inside the card */
-.op-layout .card td:first-child { white-space: nowrap; width: 1%; }
+.op-layout .op-side-scroll > table > tbody > tr > td:first-child { white-space: nowrap; width: 1%; vertical-align: top; }
+/* a requirements check: one block per package (name, then status), so it fits a narrow column */
+ul.req-check { list-style: none; margin: 0; padding: 0; }
+ul.req-check li { padding: 6px 0; border-bottom: 1px solid var(--border); }
+ul.req-check li:first-child { padding-top: 0; }
+ul.req-check .mono { overflow-wrap: break-word; }
 .op-layout .card td { overflow-wrap: anywhere; }
-@media (max-width: 1100px) { .grid2.op-layout { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1100px) {
+  .grid2.op-layout { grid-template-columns: minmax(0, 1fr); }
+  .op-side > .op-side-scroll { position: static; } /* one column: the card is as tall as its content */
+}
 .props-head { flex-wrap: nowrap; }
 .props-head input { flex: 1 1 auto; min-width: 0; }
 .props-head .shape { flex: none; }
@@ -915,3 +928,12 @@ label.field .search-select { display: block; }
 @media (max-width: 1200px) { .dash-areas { grid-template-columns: repeat(2, minmax(0, 1fr)); } .dash-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 900px) { .dash-hero-art { opacity: 0.35; width: 100%; } }
 @media (max-width: 600px) { .dash-areas, .dash-tiles { grid-template-columns: minmax(0, 1fr); } }
+
+/* translate mode (TranslateMode.jsx): the bar, and the outline of the text Alt+click would open */
+.tr-bar { position: fixed; left: 16px; bottom: 16px; z-index: 120; display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+  background: var(--panel); color: var(--text); border: 1px solid var(--accent, #6b8cff); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); }
+.tr-bar select { width: auto; }
+.tr-hover { outline: 2px dashed #3fb950 !important; outline-offset: 2px; cursor: help !important; }
+.tr-hover.tr-draft { outline-color: #d29922 !important; }
+.tr-hover.tr-missing { outline-color: #f85149 !important; }
+.tr-english { padding: 6px 8px; border-radius: 6px; background: var(--bg, rgba(127, 127, 127, 0.08)); white-space: pre-wrap; }

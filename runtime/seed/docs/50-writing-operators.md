@@ -356,7 +356,7 @@ class AddSegment(Operator):
 | `write_stream(uri, fileobj)` | copy from an open file object, in chunks |
 | `copy(src, dst)` | copy a file, streamed; returns the SHA-256 |
 
-Write only under `ctx.output_uri(...)` (or the run's work folder). Writing elsewhere bypasses lineage and retries; to publish files, use the `publish_files` or `datasource_upload` operators.
+Write only under `ctx.output_uri(...)` (or `ctx.step_dir`, the step's folder: its output folder when the flow sets one, else `<run_root>/<step id>`). Writing elsewhere bypasses lineage and retries; to publish files, use the `publish_files` or `datasource_upload` operators.
 
 **`ctx.datasource(name)`** opens a registered data source. The step must declare the name in its **uses** (Inputs → *Data sources this step's code opens*), unless it is the step's own `datasource` parameter; otherwise the item fails with *must declare data source … in `uses`*. The connection's methods depend on the kind of system (`partitions` + `read` for rows, `write(spec, rows)`, `list_files`, `read_bytes`, `write_bytes`, …). Open it in `setup` when every item needs it.
 
@@ -403,6 +403,29 @@ class OnlyPaid(Operator):
 - Every format keeps every field of every row. In CSV and Parquet the columns are all the fields seen, in the order they first appear; a row without a field gets an empty value (`null` in Parquet). The rows wait in a local temporary file, and the table is written at `store`.
 - Parquet works out each column's type from all the rows (whole numbers mixed with decimals become decimals). A column whose values mix other types (numbers and text, for example) is stored as text.
 - `store` returns a `Written` with a `rows` field plus the fields you pass.
+
+### Child processes: `spawn_target`
+
+An operator may start its own processes, for example CPU workers that prepare data for a model on the GPU. Start them with multiprocessing **spawn** (safe next to CUDA and Ray's threads) and wrap the function with `spawn_target`:
+
+```python
+import multiprocessing as mp
+from flowsdk import Operator, spawn_target
+from .prepare import prepare_main          # a function in your package
+
+class Model(Operator):
+    def setup(self, ctx):
+        spawn = mp.get_context("spawn")
+        self.jobs = spawn.Queue()
+        self.procs = [spawn.Process(target=spawn_target(prepare_main), args=(self.jobs, k), daemon=True)
+                      for k in range(4)]
+        for p in self.procs:
+            p.start()
+```
+
+- **Why the wrapper:** IDCP loads your package under a private module name, so a new process could not find `prepare_main` by its name. `spawn_target` remembers where the package is and loads it the same way in the new process.
+- The processes live as long as the worker (`setup` runs once per worker). Use `daemon=True`, so they stop with it.
+- Example: the `topic_classify` package (its tokenizer processes).
 
 ## Which methods to write
 

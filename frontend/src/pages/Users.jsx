@@ -79,7 +79,7 @@ export default function Users() {
           ))}</tbody></table>
         </div>
       )}
-      <DataTable id="users" rows={(users.data || []).filter((u) => !u.pending)} rowKey={(u) => u.email} searchPlaceholder={t('users.table.search')} defaultSort={{ key: 'username', dir: 1 }}
+      <DataTable id="users" remember rows={(users.data || []).filter((u) => !u.pending)} rowKey={(u) => u.email} searchPlaceholder={t('users.table.search')} defaultSort={{ key: 'username', dir: 1 }}
         empty={t('users.table.empty')} rowClass={(u) => (u.disabled ? 'dim' : '')}
         columns={[
           { key: 'username', label: t('users.fields.userId'), search: (u) => `${u.username || ''} ${u.email}`,

@@ -119,6 +119,7 @@ const signature = (op, step, params, runParams = null) =>
     join: step.join ?? null, context: step.context ?? null, group_of: step.group_of ?? null,
     ...(step.group_by ? { group_by: step.group_by } : {}), // only when set: existing signatures (and caches) stay valid
     ...(step.parallel ? { part_size: step.part_size } : {}), // slices change with it (and float totals may, slightly)
+    ...(step.output ? { output: step.output } : {}), // another output folder: written again there (only when set)
     // the run parameters the step reads besides ${params.x} (see runParamsUsed): a changed one must not reuse old
     // results; only when it reads any, so other signatures (and caches) stay valid
     ...(runParams ? { run_params: runParams } : {}),
@@ -218,6 +219,8 @@ export async function buildLock(flow, spec, params, { refresh = [] } = {}) {
       batch_size: s.batch_size || (shape === 'merge' || shape === 'aggregate' ? 1 : 8), max_in_flight: s.max_in_flight || 16, max_attempts: s.max_attempts || 3,
       resources: { ...(meta.resources || {}), ...(s.resources || {}) }, uses: s.uses || [],
       datasource: s.datasource || stepParams.datasource || null,
+      // the step's output folder: its files go to <backend>:<path>/<run id>/ instead of the run's work area
+      output: s.output ? substitute({ backend: s.output.backend, path: String(s.output.path ?? '').replace(/^\/+|\/+$/g, '') }, params) : null,
     };
     // an aggregate whose operator has partial() + combine() runs in slices of about part_size members (0: one task)
     entry.parallel = shape === 'aggregate' && Boolean(meta.parallel);
@@ -502,6 +505,44 @@ export async function latestAssetHolders() {
     for (const r of rows) if (r._id && r._id !== av.run_id) add(r._id, av);
   }
   return out;
+}
+
+/**
+ * Delete a folder of a storage backend that is not a run's work area (e.g. an output folder, published results) and
+ * keep the ledger honest: refused while a run may still write there, and when the latest version of an exported
+ * dataset has files there (flows read it). The cache forgets every output inside it (the next run computes it
+ * again) and the items that pointed there are marked files_removed.
+ */
+export async function deleteFolder(backend, rel, user) {
+  const folder = String(rel || '').replace(/^\/+|\/+$/g, '');
+  if (!folder) throw new HttpError(400, 'give the folder: the top of a storage is not deleted');
+  if (folder === 'runs' || folder.startsWith('runs/')) {
+    throw new HttpError(409, 'runs/ holds the runs\' work areas: delete a run\'s files on its run page (Delete files), or let the run cleanup do it');
+  }
+  const prefixUri = `${makeUri(backend, folder)}/`;
+  const under = { $regex: `^${escapeRegex(prefixUri)}` };
+  // a run still running could be writing into this folder (its output folder, or a step publishing there)
+  const active = await Run.find({ status: { $in: ['queued', 'pending', 'running', 'pausing', 'paused'] } }, { _id: 1, lock: 1 }).lean();
+  for (const r of active) {
+    for (const [sid, s] of Object.entries(r.lock?.steps || {})) {
+      const out = s.output ? `${makeUri(s.output.backend, s.output.path)}/` : null;
+      const pub = s.params?.backend && typeof s.params?.path === 'string' ? `${makeUri(s.params.backend, String(s.params.path).replace(/^\/+|\/+$/g, ''))}/` : null;
+      if ([out, pub].some((u) => u && (u.startsWith(prefixUri) || prefixUri.startsWith(u)))) {
+        throw new HttpError(409, `run ${r._id} (step ${sid}) may still write into this folder: wait until it ends, or cancel it`);
+      }
+    }
+  }
+  for (const a of await col('assets').find({ deleted: { $ne: true }, latest_version: { $ne: null } }, { projection: { name: 1, latest_version: 1 } }).toArray()) {
+    const av = await col('asset_versions').findOne({ asset: a.name, version: a.latest_version });
+    if (av && (await col('work_items').findOne({ run_id: av.run_id, step_id: av.step_id, output_uri: under }, { projection: { _id: 1 } }))) {
+      throw new HttpError(409, `the latest version of exported dataset "${a.name}" (v${a.latest_version}) has files in this folder, which flows read: publish a newer version first`);
+    }
+  }
+  const freed = await (await Storage.load()).removeTree(prefixUri);
+  const cache = await col('item_cache').deleteMany({ $or: [{ output_uri: under }, { 'children.uri': under }] }); // never hand out removed files
+  const items = await col('work_items').updateMany({ output_uri: under }, { $set: { files_removed: true } });
+  await audit(user, 'storage.folder_delete', `${backend}:${folder}`, { bytes: freed.bytes, files: freed.files });
+  return { ...freed, cache_entries: cache.deletedCount, items: items.modifiedCount };
 }
 
 /**

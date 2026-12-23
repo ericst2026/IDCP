@@ -1,0 +1,50 @@
+name: example-topic-classify
+description: "Topics for web text with the topic_classify program on Ray: every Parquet file under a folder → tasks of whole row groups (about target_rows rows each; nothing copied) → each task classified on a GPU (topic_classify: the program's tokenizer processes, batching and xformers unpadding, one actor per GPU) → one Parquet file per task in an output folder, as the program writes it (id, row_idx, topic, topic_prob, topic2…; join back by file and row_idx) → documents per topic. Needs GPU Ray workers with the GPU images and the model in cold:/models/topic-classifier-nourl."
+sensor:
+  enabled: false
+  asset: ""
+schedule:
+  enabled: false
+  cron: ""
+param_presets: []
+spec:
+  params:
+    backend: cold
+    prefix: nemotron
+    target_rows: 100000
+    out_backend: cold
+    out_folder: tables/topics
+  steps:
+    tasks:
+      operator: topic_tasks
+      inputs: []
+      params:
+        backend: ${params.backend}
+        prefix: ${params.prefix}
+        target_rows: ${params.target_rows}
+    topics:
+      operator: topic_classify
+      inputs:
+        - tasks
+      strategy: ray_actors
+      replicas: 4
+      batch_size: 4
+      resources:
+        num_gpus: 1
+        num_cpus: 16
+      params:
+        max_len: 512
+        keep_cols: id
+      output:
+        backend: ${params.out_backend}
+        path: ${params.out_folder}
+    per_topic:
+      operator: aggregate_records
+      inputs:
+        - topics
+      params:
+        by:
+          - topic
+        metrics:
+          docs: count
+          avg_prob: avg:topic_prob

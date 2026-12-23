@@ -1,9 +1,9 @@
 # IDFP seed operator: installed once at first start, then edited in IDFP
 name: split_records
-version: 1.0.0
+version: 1.0.1
 description: "Split a table into items: chunks of N rows, or one item per value of a field."
 requirements: []
-changelog: Initial version (seed)
+changelog: "1.0.1: writes into the step's output folder when the flow sets one. Initial version (seed)"
 operators:
   - name: split_records
     entry: split_records.ops:SplitRecords

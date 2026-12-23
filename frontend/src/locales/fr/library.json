@@ -315,6 +315,7 @@
         "state": "État",
         "cpus": "CPU",
         "cpuUse": "Utilisation CPU",
+        "gpus": "GPU",
         "memory": "Mémoire",
         "objectStore": "Stockage objet",
         "processes": "Processus"
@@ -323,6 +324,11 @@
       "startedAt": "démarré le {{time}}",
       "headTip": "Le nœud principal coordonne et héberge les pilotes des exécutions : Ray n'y place ni tâche ni acteur, mais les étapes de stratégie local s'exécutent ici, dans le pilote de leur exécution",
       "memoryTip": "{{used}} sur {{total}}",
+      "gpuMemoryTip": "Mémoire GPU : {{used}} sur {{total}}",
+      "summaryGpus": "GPU : {{gpus}}",
+      "deadHidden_one": "{{count}} ancien nœud masqué",
+      "deadHidden_other": "{{count}} anciens nœuds masqués",
+      "deadHiddenTip": "Nœuds Ray morts qui ont été redémarrés (un nœud vivant tourne à la même adresse) ou dont Ray ne connaît plus l'adresse. Redémarrer la tête Ray les efface.",
       "processesTip": "Processus workers Ray sur ce nœud (tâches d'étape et acteurs)",
       "noWorkers": "Aucun worker actif: les exécutions attendent qu'un worker rejoigne le cluster (docker compose up -d --scale ray-worker=2)."
     },

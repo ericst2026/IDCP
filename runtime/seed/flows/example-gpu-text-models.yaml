@@ -1,0 +1,68 @@
+name: example-gpu-text-models
+description: "GPU recipe: Nemotron web text in cold:/nemotron → a quality score per row (text_classify) → an embedding per row (text_embed) → near-duplicates removed across all files (semantic_dedup) → rows with a score of at least min_score. The model steps run as ray_actors with 1 GPU per actor: needs GPU Ray workers with the GPU images (idcp-ray-*-gpu) and the models in cold:/models (install/ray-cluster.md, GPU operators)."
+sensor:
+  enabled: false
+  asset: ""
+schedule:
+  enabled: false
+  cron: ""
+param_presets: []
+spec:
+  params:
+    min_score: 2
+  steps:
+    web_text:
+      operator: list_files
+      inputs: []
+      params:
+        backend: cold
+        prefix: nemotron
+        include:
+          - "Nemotron-Pretraining-Dataset-sample/Nemotron-CC-*/*.parquet"
+    score:
+      operator: text_classify
+      inputs:
+        - web_text
+      strategy: ray_actors
+      replicas: 4
+      batch_size: 1
+      resources:
+        num_gpus: 1
+      params:
+        field: text
+        model: idfp://cold/models/fineweb-edu-classifier
+        label_field: edu_label
+        score_field: edu_score
+        format: parquet
+    embed:
+      operator: text_embed
+      inputs:
+        - score
+      strategy: ray_actors
+      replicas: 4
+      batch_size: 1
+      resources:
+        num_gpus: 1
+      params:
+        field: text
+        model: idfp://cold/models/all-MiniLM-L6-v2
+        output_field: embedding
+        format: parquet
+    dedup:
+      operator: semantic_dedup
+      inputs:
+        - embed
+      resources:
+        num_gpus: 1
+      params:
+        field: embedding
+        threshold: 0.95
+        drop_vectors: true
+        format: parquet
+    keep:
+      operator: filter_records
+      inputs:
+        - dedup
+      params:
+        where: edu_score >= ${params.min_score}
+        format: parquet

@@ -1,0 +1,16 @@
+# Python libraries of the GPU Ray images (idcp-ray-head-gpu, idcp-ray-worker-gpu; docker/ray.Dockerfile, stage gpu).
+# They come on top of requirements-ray.txt. The GPU images also run on machines without a GPU: PyTorch then uses
+# the CPU, and steps that reserve no GPU run as on the CPU images.
+#
+# PyTorch is installed first, from PyTorch's own package index for CUDA 12.8 (TORCH_INDEX_URL in the Dockerfile):
+# CUDA 12.8 builds run on every NVIDIA GPU from Turing (RTX 20xx, T4) to Blackwell (RTX 50xx, B200) and need an
+# NVIDIA driver 570 or newer on the machine. The CUDA libraries come inside the PyTorch packages; the machine needs only
+# the driver and the NVIDIA Container Toolkit (install/ray-cluster.md, step 3).
+torch>=2.7
+mslk>=1.1.1                    # xformers' attention kernels: also from PyTorch's index (CUDA 12.8 build)
+
+# model libraries, installed from the normal package index after PyTorch
+sentence-transformers>=3.0     # text embeddings (operator text_embed)
+safetensors>=0.4               # model weights
+accelerate>=0.30               # loading large models onto the GPU
+xformers>=0.0.36               # memory-efficient attention without padding (operator topic_classify)

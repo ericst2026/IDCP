@@ -67,7 +67,7 @@ export default function Operators() {
       </p>
       {msg && <div className="banner">{msg}</div>}
       {curator && <CuratorImport onClose={() => setCurator(false)} onDone={() => ops.reload()} />}
-      <DataTable id="operators" rows={ops.data} rowKey={(o) => o.name} searchPlaceholder={t('operators.search')}
+      <DataTable id="operators" remember rows={ops.data} rowKey={(o) => o.name} searchPlaceholder={t('operators.search')}
         empty={t('operators.empty')} onRowClick={(o) => navigate(`/operators/${enc(o.name)}`)}
         columns={[
           { key: 'name', label: t('common:columns.name'), render: (o) => <Link to={`/operators/${enc(o.name)}`}>{o.name}</Link> },

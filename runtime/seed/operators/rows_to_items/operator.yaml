@@ -1,9 +1,9 @@
 # IDFP seed operator: installed once at first start, then edited in IDFP
 name: rows_to_items
-version: 1.0.1
+version: 1.0.2
 description: Make one item per row (as JSON), e.g. one request per customer.
 requirements: []
-changelog: "1.0.1: declares the .json items it writes (it declared .jsonl). 1.0.0: Initial version (seed)"
+changelog: "1.0.2: writes into the step's output folder when the flow sets one. 1.0.1: declares the .json items it writes (it declared .jsonl). 1.0.0: Initial version (seed)"
 operators:
   - name: rows_to_items
     entry: rows_to_items.ops:RowsToItems

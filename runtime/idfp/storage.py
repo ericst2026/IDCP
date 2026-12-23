@@ -9,6 +9,7 @@ workers on Ray nodes alike.
 from __future__ import annotations
 
 import hashlib
+import logging
 import io
 import json
 import os
@@ -196,7 +197,8 @@ class Storage:
         fs, path, _ = self.resolve(uri)
         return fs.exists(path)
 
-    def open(self, uri: str, mode: str = "rb"):
+    def open(self, uri: str, mode: str = "rb", **kw):
+        """Open a file. kw goes to fsspec (e.g. block_size=256 * 1024 to read only a Parquet footer from S3, not 5 MB)."""
         if uri.startswith("ds://"):
             rows = self._ds_rows(uri) if "r" in mode else None
             if rows is not None:
@@ -206,7 +208,7 @@ class Storage:
         fs, path, cfg = self.resolve(uri)
         if "w" in mode and cfg["kind"] != "s3":
             os.makedirs(os.path.dirname(path), exist_ok=True)
-        return fs.open(path, mode)
+        return fs.open(path, mode, **kw)
 
     def info(self, uri: str) -> dict:
         if uri.startswith("ds://"):
@@ -325,9 +327,45 @@ class Storage:
         return h.hexdigest()
 
     def copy(self, src_uri: str, dst_uri: str) -> str:
-        """Copy a file of any size, streamed (constant memory). Returns the sha256 of the data."""
+        """Copy a file of any size. The fastest way that works: on shared folders of one file system a hard link (a
+        second name for the same data: instant, no extra space; files are never changed in place, so this is safe),
+        on one S3 server a server-side copy (no data through this machine), else streamed (constant memory).
+        Returns the sha256 of the data, or for a fast copy an id of the source's content (link:/s3copy:...)."""
+        fast = self._fast_copy(src_uri, dst_uri)
+        if fast:
+            return fast
         with self.open(src_uri, "rb") as src:
             return self.write_stream(dst_uri, src)
+
+    def _fast_copy(self, src_uri: str, dst_uri: str) -> str | None:
+        """A hard link or a server-side copy when source and target allow it; None: copy the bytes."""
+        if src_uri.startswith("ds://") or dst_uri.startswith("ds://"):
+            return None
+        sfs, spath, scfg = self.resolve(src_uri)
+        dfs, dpath, dcfg = self.resolve(dst_uri)
+        try:
+            if scfg["kind"] != "s3" and dcfg["kind"] != "s3":
+                os.makedirs(os.path.dirname(dpath), exist_ok=True)
+                tmp = f"{dpath}.tmp-{os.getpid()}-{threading.get_ident()}"
+                os.link(spath, tmp)  # fails across file systems (or where links are not allowed): then copied
+                os.replace(tmp, dpath)
+                st = os.stat(dpath)
+                return f"link:{st.st_size}-{st.st_mtime_ns}"
+            if scfg["kind"] == "s3" and dcfg["kind"] == "s3":
+                a, b = scfg["s3"], dcfg["s3"]
+                if (a.get("endpoint"), a.get("access_key")) != (b.get("endpoint"), b.get("access_key")):
+                    return None  # another server or account: the bytes must travel
+                info = sfs.info(spath)
+                sfs.copy(spath, dpath)  # CopyObject, or a multipart copy above 5 GB: the server copies
+                return f"s3copy:{info.get('ETag') or info.get('size')}".replace('"', "")
+        except Exception as e:  # noqa: BLE001 - any refusal (permissions, another file system, the server): copy the bytes
+            logging.getLogger("idfp.storage").info("fast copy %s -> %s not possible (%s): copying the bytes", src_uri, dst_uri, e)
+            if scfg["kind"] != "s3" and dcfg["kind"] != "s3":
+                try:
+                    os.remove(f"{dpath}.tmp-{os.getpid()}-{threading.get_ident()}")
+                except OSError:
+                    pass
+        return None
 
     def write_stream(self, uri: str, src, chunk: int = 8 << 20) -> str:
         """Write everything read from a file object, streamed and hashed on the way. Like write_atomic, readers

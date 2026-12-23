@@ -183,7 +183,7 @@ The sidebar groups are **Dashboard**, **Data catalog** (Search, Datasets, Lineag
 
 ### Settings
 
-**Admin → Settings** has eight tabs: **General**, **Runs & storage**, **Notifications**, **Accounts**, **Backups**, **Cleanup**, **Search**, **Branding & sign-in**.
+**Admin → Settings** has nine tabs: **General**, **Runs & storage**, **Notifications**, **Accounts**, **Backups**, **Cleanup**, **Search**, **Branding & sign-in**, **Translation**.
 
 **How saving works.**
 
@@ -197,7 +197,7 @@ The sidebar groups are **Dashboard**, **Data catalog** (Search, Datasets, Lineag
 
 | Tab | Setting | Default | Allowed |
 |---|---|---|---|
-| General | Default language | English | English, 中文, Français |
+| General | Default language | English | English, 中文, Français, 日本語, and the languages added under Translation |
 | General | Time zone | `IDFP_TIMEZONE`, else `UTC` | `UTC-12` … `UTC+14` |
 | General | Date and time format | `2026.12.31.` / `2026.12.31 14:05:09` | 5 formats |
 | General | Table searches | 60 minutes | 0 – 10080 minutes (one week) |
@@ -217,6 +217,9 @@ The sidebar groups are **Dashboard**, **Data catalog** (Search, Datasets, Lineag
 | Backups | Automatic backup | off, `0 2 * * *`, `warm:/backups`, keep 7, no secrets | keep 1 – 365 |
 | Cleanup | Automatic cleanup | off, `0 3 * * *`, older than 30 days, keep newest 5 per flow | 1 – 3650 days; 0 – 1000 runs |
 | Branding & sign-in | Logo, names, sign-in texts | empty (built-in ones) | pictures up to 256 KB |
+| Translation | Languages added | none | up to 20; codes of 2 or 3 letters |
+| Translation | Translation servers / Prompt | none / the built-in prompt | up to 20 servers; prompt up to 8000 characters |
+| Translation | Temperature, Requests at once, Texts per request, Longest wait | 0.2, 4, 40, 300 seconds | 0 – 2, 1 – 32, 1 – 200, 5 – 1800 seconds |
 
 #### General
 
@@ -227,7 +230,7 @@ Three groups: **Language and time**, **Features** and **Security**.
 **Default language**
 
 - **What it does:** the language of IDCP for people who have not chosen their own. Each person can choose under *Account → Preferences → Language* or on the sign-in page (see [Overview](/docs/overview)).
-- **Default:** English. **Choices:** English, 中文, Français.
+- **Default:** English. **Choices:** English, 中文, Français, 日本語, and any language added on the **Translation** tab.
 - **When you change it:** people who never chose a language see the new one the next time they open IDCP. People who chose their own keep it.
 - **Advice:** pick the language most of your team reads. Names and texts you write yourself (flows, docs, branding) are not translated.
 
@@ -259,7 +262,7 @@ Three groups: **Language and time**, **Features** and **Security**.
 
 **Table searches**
 
-- **What it does:** how long the tables (Runs, Flows, Audit log, …) remember a search, its filters and the page you were on, after you last used them. Sorting and rows per page are always remembered.
+- **What it does:** how long the main lists (Runs, Flows, Operators, Datasets, Audit log, …) remember a search, its filters and the page you were on, after you last used them. Other tables, such as the files of a folder in the storage browser, start with an empty search each time. Sorting and rows per page are always remembered.
 - **Default:** 60 minutes. **Allowed:** 0 to 10080 minutes (one week); `0` = tables forget the search at once.
 - **Each person can override it** under *Account → Preferences → Remember table searches for* (not at all, 15 minutes, 1 hour, 4 hours, 1 day, 1 week). Their choice is kept in their browser.
 - **When you change it:** people without their own choice get the new value the next time they open IDCP.
@@ -652,7 +655,7 @@ the first values: once an admin saves this tab, the values here count.
 
 This tab has two panels: **Logo and name** (left) and **Sign-in page texts** (right). Every field may stay empty: the built-in logo, name and texts are used then.
 
-**Language of the texts** (above the panels): each text has a version per language. Choose **English**, **中文** or **Français**, fill in the fields, choose the next language, and so on; **Save settings** saves all of them. Visitors see the texts of their own language. When a field is empty in their language they see the English text you wrote, and when that is empty too, the built-in text in their language. The greyed text in an empty field shows exactly what visitors of that language will see.
+**Language of the texts** (above the panels): each text has a version per language. Choose **English**, **中文**, **Français** or **日本語** (the built-in languages; a language added on the Translation tab shows the English texts here), fill in the fields, choose the next language, and so on; **Save settings** saves all of them. Visitors see the texts of their own language. When a field is empty in their language they see the English text you wrote, and when that is empty too, the built-in text in their language. The greyed text in an empty field shows exactly what visitors of that language will see.
 
 **Logo and name**
 
@@ -680,6 +683,177 @@ The sign-in page shows the sign-in box on the right and, on the left, a short pr
 - **Open the sign-in page** (link at the top of the panel) shows the page in a new browser tab even while you are signed in. Press **Save settings** first: the page shows the saved texts.
 
 Other parts of the sign-in page: **Remember me** (ticked: you stay signed in after closing the browser; not ticked: you are signed out when the browser closes), **Register** (only when *Registration* is on) and **Forgot password?** (explains that an admin sets a new password under **Users**; there is no email reset).
+
+#### Translation
+
+This tab is for translating IDCP's screens: which languages people can choose, a language model that suggests
+translations, and, per language, how much is translated. The translating itself happens on the screens, in
+**translate mode** (below). Only admins see this tab and translate mode.
+
+**How the texts of a language are kept.** The screens' texts are in the web app's *locale files*
+(`frontend/src/locales/` in the source: one folder per language). What you translate here is saved in IDCP's database
+and shown to everyone **at once**, laid over those files: no restart, no new version. Later you can **export** the
+files with your texts merged in and put them into the source, so that the next release has them (see *Putting the
+texts into the source* below). A text nobody translated yet is shown in English.
+
+**Languages**
+
+The panel lists the **built-in** languages (English, 中文, Français, 日本語: their files are in the source) and the
+ones you added. To add one, fill in the three fields and press **Add the language**:
+
+| Field | What to write | Example |
+|---|---|---|
+| **Code** | the language's ISO 639 code: 2 or 3 small letters. Browsers set to that language pick it by themselves. | `es`, `de`, `ko` |
+| **Name in its menu** | the name as people of that language write it: it is what the language menus show | `Español` |
+| **Name in English** | what the translation model is told | `Spanish` |
+
+- The language is in every language menu at once: on the sign-in page, under *Account → Preferences*, and as the
+  *Default language* on the General tab. Its texts are English until you translate them.
+- **Take out** removes it from the menus. Its saved texts stay: adding it again brings them back. People who had
+  chosen it see English. The default language cannot be taken out: choose another default first.
+- Two things stay English in an added language: the **server's messages** (errors such as *"name is taken"*) and the
+  **sign-in page texts** of the Branding tab. They need the language built in (see the end of this section).
+
+**Translation model**
+
+A model can suggest a translation for every text, so that you mostly check and correct. Any chat server with an
+**OpenAI-compatible API** works; the usual one is **vLLM** serving an open model such as Qwen3-8B on a GPU machine.
+IDCP's API server sends the requests; browsers never talk to the model.
+
+*Servers.* **Add a server** for each model server, then fill in:
+
+| Column | What to write |
+|---|---|
+| **On** | ticked: the server takes part. Untick it to leave a server out for a while without deleting it. |
+| **Address** | the API's base address, ending in `/v1`. vLLM: `http://<machine>:8000/v1`, e.g. `http://10.0.0.30:8000/v1`. |
+| **Model** | the model name the server serves. vLLM: its `--served-model-name`, else the model folder it was started with. The server's `/v1/models` page lists it. |
+| **API key** | only if the server asks for one (vLLM's `--api-key`). Kept encrypted; the field then says *set*. **Remove** deletes it. |
+| **Prompt** | this server's own prompt (see *Prompt* below); empty: the shared one. |
+
+Several servers **share the work**: single suggestions take turns between them, and *Translate missing* spreads its
+requests over all of them. A server that does not answer is skipped: its request goes to another server, and after 3
+failures in a row it gets no more requests until the next translation.
+
+*Starting a vLLM server* (on a GPU machine with vLLM installed and the model folder copied to it):
+
+```bash
+vllm serve /models/Qwen3-8B --served-model-name Qwen3-8B --host 0.0.0.0 --port 8000 \
+  --gpu-memory-utilization 0.85 --max-model-len 16384
+```
+
+A model of this size takes most of a 24 GB GPU. If that machine is also a Ray worker, flows that need its GPU cannot
+run there while vLLM runs: stop vLLM before such runs, or use a GPU that Ray does not use.
+
+*Settings for all servers.*
+
+| Setting | What it does | Default |
+|---|---|---|
+| **Temperature** | how freely the model words its answers: low keeps it close and consistent | 0.2 |
+| **Requests at once** | per server, when translating all missing texts | 4 |
+| **Texts per request** | texts sent together in one request: more is faster, but a long answer is more likely to break | 40 |
+| **Longest wait** | how long one request may take before it counts as failed | 300 seconds |
+| **Prompt** | what the model is told (below) | the built-in prompt |
+| **Extra request fields** | a JSON object added to every request. For a Qwen3 model on vLLM, `{"chat_template_kwargs": {"enable_thinking": false}}` turns its "thinking" off: much faster, the same translations. | empty |
+
+*Prompt.* The box shows the prompt in use as real text; change it there. *Edited* under the box means it is your own;
+**Use the default again** goes back to the built-in one. Each request has two parts:
+
+1. the **prompt**, where `{language}` becomes the language's English name (*Japanese*);
+2. the **texts**, as JSON: `{"glossary": {"Run": "実行", …}, "texts": [{"id": "0", "text": "Run the flow", "key": "common: actions.run", "screen": "/flows", "element": "button", "nearby": […]}]}`.
+   *key* is where the text lives in the files, *screen*, *element* and *nearby* (texts around it) say where it is
+   shown when it was picked on a screen, and the *glossary* holds short words already translated, so that the same
+   word is translated the same way everywhere.
+
+The built-in prompt tells the model what IDCP is, to keep placeholders (`{{name}}`, `{0}`), tags (`<b>…</b>`) and
+product names unchanged, to use the glossary, and to answer with **one JSON object: each text's id as the key, its
+translation as the value**. Whatever you change, keep that last request: IDCP reads the answer that way. Good things
+to add: the tone (formal or not), words to keep in English, your team's own terms. A server's own prompt (the
+**Prompt** button in its row) is for a model that needs other wording; it starts from the shared prompt.
+
+**Test** asks every server (also those that are off) to translate two short texts into Japanese and shows each answer
+and how long it took. It uses the **saved** settings: press **Save settings** first.
+
+**One panel per language**
+
+Each language other than English has a panel:
+
+- the counts: how many texts there are, and how many come **from the files**, are **reviewed** here, are **drafts**
+  (made by the model, not checked yet) and are **missing** (shown in English); then the same per area (`common.json`,
+  `data.json`, …, and the *dictionary*: short texts shared by many screens);
+- **Translate N missing texts with the model**: sends every missing text to the model and saves each answer as a
+  **draft**. With several servers, the list next to the button chooses which one translates: **Every server that is
+  on** (they share the work), or one model. It runs on the server: you may leave the page; the line under the buttons
+  shows how far it is, per server when there are several. **Stop** ends it after the requests on their way. A text you **reviewed** is never
+  replaced, so you can run it again at any time: it only fills what is still missing.
+  - A text fails when the model's answer has other placeholders or tags than the English (*the model changed the
+    values or tags*) or when no server answered. Failed texts stay missing: translate them in translate mode.
+  - Drafts are shown to everyone like reviewed texts. Check them in translate mode (orange outline).
+- **Translate on the screens**: starts translate mode for this language;
+- **Export files** and **Write into the source**: see *Putting the texts into the source*.
+
+**Translate mode**
+
+Translate mode translates texts where they are shown, so you see each one in its place. Start it with
+**Translate on the screens** in a language's panel, or from the account menu (top right) → **Translate mode**.
+
+- The **screens stay in English**, so you always see the original. A bar at the top shows the language you translate
+  into: change it there. **Exit** ends the mode (or the account menu → **Leave translate mode**); the screens come back
+  in your own language.
+- **Hold Alt** and move the mouse: the text under the pointer gets an outline. **Green**: translated; **orange**: a
+  draft; **red**: missing.
+- **Alt+click** opens the editor for that text. Normal clicks keep working, so open dialogs, menus and tabs as usual to
+  reach their texts.
+
+The editor shows:
+
+- the text's **key** and file (`data.json › runs.title`) and what kind of element it is (button, heading, tooltip …).
+  A **shared text** (a dictionary text) has one translation for every screen that shows this English text;
+- the **English**, and for each language its state (*reviewed*, *draft*, *from the file*, *missing*) and what the other
+  languages have;
+- a box for the translation, filled with the current one;
+- the model's suggestion, asked for at once when the editor opens (with the screen and the texts around it, so the
+  model knows the context). With several servers, **every server that is on answers**, each line named by its model,
+  so you can compare them. **Use** puts a suggestion into the box, **Ask the model again** asks once more;
+- texts with a number in them (*3 runs*) have one box per **plural form** the language needs (Japanese and Chinese:
+  one box; French: one per form French uses);
+- when the click hit several texts (a sentence with a link, for instance), a tab for each.
+
+**Save** saves the text for everyone at once, **reviewed** unless you untick *Reviewed* (it stays a draft then).
+**Remove saved text** goes back to the file's text, or to English. Every save is in the Audit log as
+`translation.save`.
+
+**Putting the texts into the source**
+
+The texts saved here live in the database. To ship them with the next release, someone puts them into the locale files
+of the source:
+
+- **Export files** downloads `locales-<code>.zip`: `<code>/common.json` … `<code>/admin.json` and `<code>.json` (the
+  dictionary), the files of the source with every saved text merged in. Unzip it over `frontend/src/locales/` and
+  commit it with the code.
+- **Write into the source** writes the same files there directly. It works only where the API server can see the
+  source folder: a development machine started with IDCP's `docker-compose.yml` (it passes `frontend/src/locales` in
+  and sets `IDFP_LOCALES_DIR`). Elsewhere it says *"writing into the source needs IDFP_LOCALES_DIR"*: use **Export
+  files** instead.
+
+Once the files are in the source, the saved texts and the files say the same, and nothing changes on the screens.
+
+*Making an added language built in* (a developer's task, once its texts are exported): in `frontend/src/i18n.js` add
+`import es from './locales/es.json'`, `['es', 'Español']` to `LANGUAGES` and `es` to `DICTS`; in
+`server/src/utils/languages.js` add `'es'` to `UI_LANGUAGES` and `es: 'Spanish'` to `BUILT_IN_NAMES`. For the
+server's messages in that language, also add `'es'` to `LANGS` in `server/src/utils/i18n.js` and to the list in
+`server/src/scripts/messages-check.mjs`, and a column to `server/src/locales/messages.json`. Then take it out on this
+tab (it is built in now).
+
+**If something is wrong**
+
+| What you see | Why | What to do |
+|---|---|---|
+| *no translation model yet* | no server is set, or none is on | add a server, tick **On**, **Save settings** |
+| **Test**: *did not answer* | the address is wrong, the server is not running, or a firewall is between it and the IDCP server | open `<address>/models` from the IDCP server's machine; start the model server |
+| **Test**: *answered 404* | the model name is not the one the server serves | copy the `id` from `<address>/models` |
+| very slow answers from a Qwen3 model | the model "thinks" before answering | Extra request fields: `{"chat_template_kwargs": {"enable_thinking": false}}` |
+| many texts fail with *changed the values or tags* | the model drops tags in long texts | fewer **Texts per request**, a larger model, or translate those few in translate mode |
+| a saved text does not appear | that browser has an old copy of the page | reload the page |
 
 ---
 

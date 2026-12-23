@@ -27,7 +27,7 @@ import threading
 from dataclasses import dataclass, field
 from typing import Any, ClassVar, Iterator
 
-__all__ = ["Operator", "SourceOperator", "NewItem", "Item", "Group", "Lookup", "Output", "param"]
+__all__ = ["Operator", "SourceOperator", "NewItem", "Item", "Group", "Lookup", "Output", "param", "spawn_target"]
 
 SDK_VERSION = "0.1.0"
 
@@ -363,6 +363,47 @@ class Lookup:
                         idx.setdefault(str(v), []).append(r)
                 self._index[field] = idx
             return self._index[field]
+
+
+def spawn_target(fn):
+    """The target for a child process an operator starts with multiprocessing "spawn":
+    ``mp.get_context("spawn").Process(target=spawn_target(work), args=(...))``.
+
+    The platform loads an operator package under a private module name, so a spawned child could not import the
+    function by its name. The wrapper remembers where the package is and loads it the same way in the child."""
+    import sys
+
+    module = fn.__module__
+    top = module.split(".")[0]
+    pkg = sys.modules.get(top)
+    return _SpawnTarget(module, fn.__qualname__, top, list(getattr(pkg, "__path__", None) or []),
+                        getattr(pkg, "__file__", None))
+
+
+class _SpawnTarget:
+    def __init__(self, module: str, qualname: str, top: str, path: list, init: str | None):
+        self.module, self.qualname, self.top, self.path, self.init = module, qualname, top, path, init
+
+    def __call__(self, *args, **kwargs):
+        import importlib
+        import importlib.util
+        import sys
+        import types
+
+        if self.top not in sys.modules and self.path:
+            if self.init:
+                spec = importlib.util.spec_from_file_location(self.top, self.init, submodule_search_locations=self.path)
+                pkg = importlib.util.module_from_spec(spec)
+                sys.modules[self.top] = pkg
+                spec.loader.exec_module(pkg)
+            else:  # a folder without __init__.py
+                pkg = types.ModuleType(self.top)
+                pkg.__path__ = self.path
+                sys.modules[self.top] = pkg
+        fn = importlib.import_module(self.module)
+        for part in self.qualname.split("."):
+            fn = getattr(fn, part)
+        return fn(*args, **kwargs)
 
 
 class _StorageCtx:

@@ -149,7 +149,8 @@
       "backup": "Backups",
       "cleanup": "Cleanup",
       "search": "Search",
-      "signin": "Branding & sign-in"
+      "signin": "Branding & sign-in",
+      "translation": "Translation"
     },
     "save": "Save settings",
     "saved": "Saved {{time}}.",
@@ -575,6 +576,80 @@
           "failed": "failed"
         },
         "searchDatasets": "Search datasets…"
+      }
+    },
+    "translation": {
+      "model": {
+        "title": "Translation model",
+        "help": "A chat model that suggests translations of the screens' texts, in translate mode and for all missing texts at once: any OpenAI-compatible server, such as vLLM serving Qwen. The API server calls it; browsers never do.",
+        "url": "Address",
+        "name": "Model",
+        "key": "API key",
+        "keySet": "set (enter a new one to change it)",
+        "clearKey": "Remove",
+        "temperature": "Temperature",
+        "concurrency": "Requests at once",
+        "concurrencyHelp": "per server, when translating all missing texts",
+        "batch": "Texts per request",
+        "batchHelp": "texts sent together in one request",
+        "timeout": "Longest wait",
+        "seconds": "seconds",
+        "extra": "Extra request fields",
+        "extraHelp": "A JSON object added to every request, e.g. {\"chat_template_kwargs\": {\"enable_thinking\": false}} for a Qwen3 model on vLLM.",
+        "test": "Test",
+        "testing": "Testing…",
+        "testHelp": "Asks every server, also those that are off. Uses the saved settings: save first.",
+        "testOk": "Answered in {{ms}} ms:",
+        "servers": "Servers",
+        "on": "On",
+        "add": "Add a server",
+        "remove": "Remove",
+        "serversHelp": "Each: an OpenAI-compatible API ending in /v1 (vLLM: http://<host>:8000/v1) and the model name it serves (vLLM: --served-model-name). The servers that are on share the work: single texts take turns, and all missing texts are spread over them; one that stops answering is left out. The API key only if the server asks for one (kept encrypted).",
+        "prompt": "Prompt",
+        "promptHelp": "What the model is told before the texts; {language} becomes the language's English name. IDCP then sends the texts as JSON ({\"glossary\": {…}, \"texts\": [{\"id\", \"text\", \"key\", \"screen\", \"element\", \"nearby\"}]}); the prompt must ask for one JSON object only, each text's id as the key and its translation as the value.",
+        "serverPromptHelp": "This server's own prompt, for a model that needs other words; empty: the shared prompt above.",
+        "promptButton": "Prompt",
+        "ownPrompt": "Own prompt",
+        "defaultPrompt": "Use the default again",
+        "promptOwn": "edited: saved as written",
+        "promptFallback": "the default: edit the text to change it"
+      },
+      "lang": {
+        "screens": "Translate on the screens",
+        "bulk": "Translate {{count}} missing texts with the model",
+        "stop": "Stop",
+        "export": "Export files",
+        "write": "Write into the source",
+        "writeHelp": "Write the files into frontend/src/locales on the API server (needs IDFP_LOCALES_DIR; a development machine).",
+        "written": "{{count}} files written into {{folder}}.",
+        "summary": "{{total}} texts: {{file}}% from the files, {{reviewed}}% reviewed here, {{draft}}% drafts, {{missing}}% missing (shown in English).",
+        "cols": "texts · files / reviewed / drafts / missing",
+        "row": "{{file}} / {{reviewed}} / {{draft}} / {{missing}}",
+        "dict": "dictionary (shared texts)",
+        "job": {
+          "running": "The model is translating: {{done}} of {{total}} texts, {{failed}} failed.",
+          "done": "Translated {{done}} of {{total}} texts as drafts; {{failed}} failed.",
+          "stopped": "Stopped after {{done}} of {{total}} texts; {{failed}} failed.",
+          "failed": "The translation stopped with an error after {{done}} of {{total}} texts."
+        },
+        "serverDone": "{{done}} texts",
+        "serverStopped": "stopped after {{done}} texts (no answer)",
+        "useAll": "Every server that is on",
+        "useHelp": "The model that translates the missing texts",
+        "off": "off"
+      },
+      "languages": {
+        "title": "Languages",
+        "help": "The languages people can choose for the screens. A language added here is in the language menus at once; its texts are the ones saved here (translate mode, or the model below), English where none is yet. Export gives its files, to put into the source later. The server's messages stay English in an added language.",
+        "builtIn": "Built in (files in the source):",
+        "code": "Code",
+        "label": "Name in its menu",
+        "name": "Name in English",
+        "addedBy": "Added by",
+        "add": "Add the language",
+        "remove": "Take out",
+        "removeConfirm": "Take {{label}} out of the language menus? Its saved texts stay: adding it again brings them back. People who chose it see English.",
+        "formHelp": "Code: the language's ISO 639 code, 2 or 3 small letters (es, de, ko …): browsers in that language get it by themselves. Name in its menu: as people of that language write it (Español). Name in English: what the model is told (Spanish)."
       }
     }
   },

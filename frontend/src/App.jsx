@@ -33,6 +33,9 @@ import QualityChecks from './pages/QualityChecks.jsx';
 import CheckRules, { CheckRuleDetail, NewCheckRule } from './pages/CheckRules.jsx';
 import Lineage from './pages/Lineage.jsx';
 import Impact from './pages/Impact.jsx';
+import TranslateHost from './TranslateMode.jsx';
+import { loadSaved } from './translations.js';
+import { currentLanguage } from './i18n.js';
 
 // sidebar: Dashboard on top, then the groups in this order, Admin (admins), Docs at the bottom.
 // [path, label key (common:nav.*), icon, exact match]
@@ -75,6 +78,14 @@ export default function App() {
   const [navMin, setNavMin] = useState(() => localStorage.getItem('idfp.nav.min') === '1');
   const toggleMin = () => setNavMin((m) => { localStorage.setItem('idfp.nav.min', m ? '0' : '1'); return !m; });
   useEffect(() => setNavOpen(false), [location.pathname]);
+  // texts saved in the app (translate mode) over the built locale files: for the UI's language, at sign-in and when it changes
+  useEffect(() => {
+    if (!user) return undefined;
+    const load = () => loadSaved(currentLanguage());
+    load();
+    window.addEventListener('idfp:language', load);
+    return () => window.removeEventListener('idfp:language', load);
+  }, [user]);
   if (!ready) return <div className="center muted">{t('loading')}</div>;
   if (!user) return location.pathname === '/login' ? <Login /> : <Navigate to="/login" replace state={{ from: location.pathname }} />;
   if (location.pathname === '/login' && location.search.includes('preview')) return <Login />; // Admin → Settings → Sign-in page: see it while signed in
@@ -120,6 +131,7 @@ export default function App() {
           <NotificationBell />
           <AccountMenu user={user} onLogout={logout} />
         </header>
+        {can('admin') && <TranslateHost />}
         <main className={fullBleed ? 'content full' : 'content'} key={getDateFormat()}>{/* redrawn when the date format changes */}
           <Routes>
             <Route path="/" element={<Dashboard />} />

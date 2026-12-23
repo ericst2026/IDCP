@@ -3,12 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import { Trans, useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { pickLang, useAuth } from '../auth.jsx';
-import { currentLanguage, LANGUAGES, setLanguage } from '../i18n.js';
+import { currentLanguage, setLanguage, useLanguages } from '../i18n.js';
 import hero from '../assets/login-hero.jpg';
 import { BrandLogo, FEATURES, LineIcon as Icon, useBrandNames } from '../Brand.jsx';
 
 /** Sign in; or ask for an account (an admin approves it and chooses its role). Texts on the left: Admin → Settings → Sign-in page. */
 export default function Login() {
+  const languages = useLanguages();
   const { t, i18n } = useTranslation(['admin', 'common']);
   const { login, options } = useAuth();
   const brand = useBrandNames();
@@ -78,7 +79,7 @@ export default function Login() {
         <label className="lp-lang" title={t('login.language')}>
           <Icon name="globe" />
           <select className="no-i18n" value={lang} onChange={(e) => { setLang(e.target.value); setLanguage(e.target.value); }} aria-label={t('login.language')}>
-            {LANGUAGES.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+            {languages.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
           </select>
         </label>
       </header>

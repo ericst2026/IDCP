@@ -151,7 +151,9 @@
       "cacheKey": "clé de cache",
       "finished": "terminé",
       "lineage": "Lignée (provenance)",
-      "sourceItem": "élément source"
+      "sourceItem": "élément source",
+      "showFolder": "Afficher le dossier",
+      "showFolderTip": "Ouvrir le dossier de ce fichier dans l'explorateur de la page Stockage : les autres fichiers de l'étape y sont"
     },
     "tolerated": "Réussie avec {{failed}} élément(s) en échec : au plus {{pct}} % des éléments d'une étape (étape {{step}}), dans la limite tolérée par le flux ({{allowed}} %). Les éléments en échec sont listés dans Éléments (filtre : échec)."
   },
@@ -317,20 +319,29 @@
         "platform": "Plateforme",
         "defaultWork": "La zone de travail des exécutions de la plateforme (par défaut): les exécutions y écrivent les sorties de leurs étapes, sauf si un flux choisit un autre stockage de travail",
         "flowWork": "Stockage de travail du flux",
-        "steps": "Étapes: {{steps}}"
+        "steps": "Étapes: {{steps}}",
+        "stepGroup_one": "{{count}} étape de {{operator}}",
+        "stepGroup_other": "{{count}} étapes de {{operator}}",
+        "outputFolder": "dossier de sortie",
+        "viaParams": "par le paramètre d’exécution {{params}}",
+        "more_one": "et {{count}} autre",
+        "more_other": "et {{count}} autres"
       },
       "flows": {
         "flow": "Flux",
         "runs": "Exécutions",
         "size": "Taille",
-        "largest": "Plus grande exécution"
+        "largest": "Plus grande exécution",
+        "title": "Flux sur ce stockage",
+        "help": "Ce que les réglages de chaque flux utilisent ici, et les fichiers d'exécution qu'il y a laissés. Un flux qui a d'anciennes exécutions ici mais d'autres réglages maintenant affiche « anciennes exécutions seulement ».",
+        "oldRunsOnly": "anciennes exécutions seulement (ses réglages n'utilisent plus ce stockage)"
       },
       "space": {
         "title": "Espace",
         "disk": "Disque: {{used}} utilisés sur {{total}} · <b>{{free}} libres</b>",
         "diskError": "Espace disque: {{error}}.",
         "objectStorage": "Le stockage objet n'a pas de capacité fixe: voir l'espace utilisé ci-dessous.",
-        "runFiles": "Fichiers d'exécution ici: <b>{{size}}</b> dans {{files}}, {{runs}}",
+        "runFiles": "<b>{{size}}</b> dans {{files}}, {{runs}}",
         "fileCount_one": "{{count}} fichier",
         "fileCount_other": "{{count}} fichiers",
         "runCount_one": "{{count}} exécution",
@@ -338,7 +349,10 @@
         "runsDeleted_one": " · {{count}} exécution aux fichiers supprimés",
         "runsDeleted_other": " · {{count}} exécutions aux fichiers supprimés",
         "runsNotMeasured_one": " · {{count}} pas encore mesurée",
-        "runsNotMeasured_other": " · {{count}} pas encore mesurées"
+        "runsNotMeasured_other": " · {{count}} pas encore mesurées",
+        "capacity": "Capacité",
+        "runFilesLabel": "Fichiers d'exécution",
+        "notMeasured": "Pas encore mesuré : Mesurer maintenant."
       },
       "all": {
         "title": "Tout ce qui est stocké ici",
@@ -354,10 +368,11 @@
         "folder": "Dossier de premier niveau",
         "topFiles": "(fichiers à la racine)",
         "size": "Taille",
-        "share": "Part"
+        "share": "Part",
+        "openTip": "Ouvrir ce dossier dans le navigateur de fichiers"
       },
       "tables": {
-        "title": "Dossiers trouvés"
+        "title": "Dossiers"
       }
     },
     "upload": {
@@ -378,7 +393,12 @@
       "delete": "Supprimer",
       "deleteTip": "Supprimer ce fichier (admins)",
       "deleteTitle": "Supprimer le fichier",
-      "deleteConfirm": "Supprimer {{name}} ? Les flux qui le lisent ne le trouveront plus ; c'est irréversible."
+      "deleteConfirm": "Supprimer {{name}} ? Les flux qui le lisent ne le trouveront plus ; c'est irréversible.",
+      "deleteFolder": "Supprimer le dossier",
+      "deleteFolderTip": "Supprimer ce dossier et tout son contenu (administrateurs). Pas pour runs/ : supprimez les fichiers d'une exécution sur sa page",
+      "deleteFolderTitle": "Supprimer le dossier",
+      "deleteFolderConfirm": "Supprimer {{name}} et tous ses fichiers ? Les flux qui le lisent ne le trouveront plus, et les exécutions qui ont produit ces fichiers les recalculeront la prochaine fois ; impossible d'annuler.",
+      "folderDeleted": "{{name}} supprimé : {{files}} fichiers, {{size}}."
     }
   },
   "dataSources": {
@@ -1181,8 +1201,14 @@
       "partition": "colonne de partition",
       "vector": "vecteur",
       "indexed": "indexé",
-      "static": "statique"
-    }
+      "static": "statique",
+      "showFiles": "Voir les fichiers",
+      "showFilesTip": "Ouvrir ce dossier dans le navigateur de fichiers : ses fichiers et sous-dossiers"
+    },
+    "introMerged": "Chaque dossier de premier niveau avec sa taille (dernière mesure, voir Espace), et les dossiers lus par la dernière analyse : leurs fichiers et les colonnes de leurs fichiers CSV, JSON Lines ou Parquet. Cliquez sur un dossier pour voir ce que l'analyse a lu, ou ses fichiers s'il n'a pas été analysé. Un dossier n'est pas encore un jeu de données : ajoutez-le pour le décrire, en être responsable ou contrôler sa qualité.",
+    "runsFolder": "zones de travail des exécutions (non analysées)",
+    "notScannedFolder": "non analysé",
+    "notScannedFolderTip": "L'analyse exclut ce dossier (réglages de l'analyse, ou zones de travail des exécutions) : cliquez sur le dossier pour voir ses fichiers."
   },
   "content": {
     "title": "Contenu cherchable",

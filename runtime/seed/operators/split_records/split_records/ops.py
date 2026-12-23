@@ -38,7 +38,7 @@ class SplitRecords(_Table):
     output_ext = '.jsonl'
 
     name = "split_records"
-    version = "1.0.0"
+    version = "1.0.1"
     category = "records"
     description = "Split a table into items: chunks of N rows, or one item per value of a field."
     shape = "split"
@@ -64,7 +64,7 @@ class SplitRecords(_Table):
 
         def close():
             key = f"{item.key}/{name}"
-            done = w.store(ctx, join(ctx.run_root, ctx.step_id, f"{key}{EXT[fmt]}"))
+            done = w.store(ctx, join(ctx.step_dir, f"{key}{EXT[fmt]}"))
             return NewItem(key=key, uri=done.uri, fingerprint=done.sha, meta={"rows": w.rows, "ext": EXT[fmt], "parent_key": item.key,
                                                                              **({by: name} if by else {})})
 

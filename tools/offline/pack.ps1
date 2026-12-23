@@ -16,8 +16,12 @@
 #>
 param(
   [string]$Out = '',
-  # Npm, Python, Windows, Linux, K8s, Tools (empty: all)
+  # Npm, Python, Windows, Linux, K8s, Tools, Models, Ubuntu (empty: all)
   [string[]]$Only = @(),
+  # models for the GPU operators (text_models), from Hugging Face: <repository>=<folder name under models\>
+  # Ubuntu release name of the Ray machines (install/ray-cluster.md): noble = 24.04, jammy = 22.04
+  [string]$UbuntuName = 'noble',
+  [string[]]$Models = @('sentence-transformers/all-MiniLM-L6-v2=all-MiniLM-L6-v2', 'HuggingFaceFW/fineweb-edu-classifier=fineweb-edu-classifier'),
   # also save the images of the connector test systems (PostgreSQL, Kafka, ...) into images\: about 15 GB more
   [switch]$WithTestSystems,
   # the Linux the RPM packages are made for: a container image of a CentOS 8 compatible Linux (CentOS 8's own
@@ -38,7 +42,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $Only = @($Only | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })   # -File passes "A,B" as one text
-$known = 'Npm', 'Python', 'Windows', 'Linux', 'K8s', 'Tools'
+$known = 'Npm', 'Python', 'Windows', 'Linux', 'K8s', 'Tools', 'Models', 'Ubuntu'
 foreach ($o in $Only) { if ($known -notcontains $o) { throw "unknown part '$o': use $($known -join ', ')" } }
 $ProgressPreference = 'SilentlyContinue'
 $Root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -280,6 +284,53 @@ if (Want 'Tools') {
   }
   Get-Latest 'https://update.code.visualstudio.com/latest/win32-x64/stable' $tools 'VSCodeSetup-x64-*.exe'
   Get-Latest 'https://update.code.visualstudio.com/latest/linux-rpm-x64/stable' $tools 'code-*.x86_64.rpm'
+}
+
+# ---------------------------------------------------------------- models for the GPU operators
+# Each into models\<folder>: the weights (safetensors), configuration and tokenizer files, nothing else (no ONNX,
+# OpenVINO or old .bin copies). After the install they are uploaded to IDCP storage (cold:/models/<folder>).
+# HF_HUB_DISABLE_XET: the plain download; the newer Xet transfer stalled at 0 bytes on a slow connection.
+if (Want 'Models') {
+  Say 'Models for the GPU operators into models\'
+  Need-Docker
+  $models = New-Dir (Join-Path $Out 'models')
+  $Models = @($Models | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+  foreach ($m in $Models) {
+    $repo, $name = $m -split '=', 2
+    if (-not $name) { $name = ($repo -split '/')[-1] }
+    if (Test-Path (Join-Path $models "$name\config.json")) { Write-Host "  $name is there"; continue }
+    $py = "from huggingface_hub import snapshot_download; snapshot_download('$repo', local_dir='/models/$name', allow_patterns=['*.json', '*.txt', '*.safetensors', '*.model', '1_Pooling/*'], ignore_patterns=['onnx/*', 'openvino/*'])"
+    Run "downloading the model $repo" { docker run --rm -e HF_HUB_DISABLE_XET=1 -v "${models}:/models" python:3.12-slim sh -c "pip install -q huggingface_hub && python -c `"$py`"" } -Soft
+    Remove-Item -Recurse -Force (Join-Path $models "$name\.cache") -ErrorAction SilentlyContinue
+  }
+}
+
+# ---------------------------------------------------------------- Docker and the NVIDIA Container Toolkit for Ubuntu
+# For Ray machines without internet (install/ray-cluster.md, steps 2 and 3): the newest .deb of each package.
+if (Want 'Ubuntu') {
+  Say "Docker and the NVIDIA Container Toolkit for Ubuntu ($UbuntuName) into ubuntu\"
+  # the newest file of a package from a list of names: sorted by the version after the first "_"
+  function Newest($names, $pkg) {
+    $names | Where-Object { $_ -like "$($pkg)_*" } |
+      Sort-Object { try { [version](($_ -replace '^[^_]+_', '') -replace '[^0-9.].*$', '') } catch { [version]'0.0' } } |
+      Select-Object -Last 1
+  }
+  $deb = New-Dir (Join-Path $Out 'ubuntu\docker')
+  $base = "https://download.docker.com/linux/ubuntu/dists/$UbuntuName/pool/stable/amd64"
+  $list = [regex]::Matches((Invoke-WebRequest -UseBasicParsing "$base/").Content, 'href="([^"]+\.deb)"') | ForEach-Object { $_.Groups[1].Value }
+  foreach ($p in 'containerd.io', 'docker-ce', 'docker-ce-cli', 'docker-buildx-plugin', 'docker-compose-plugin') {
+    $f = Newest $list $p
+    if ($f) { if (-not (Test-Path (Join-Path $deb $f))) { Get-File "$base/$f" (Join-Path $deb $f) -Soft } } else { Problem "no $p package for $UbuntuName" }
+  }
+  $nv = New-Dir (Join-Path $Out 'ubuntu\nvidia')
+  $nbase = 'https://nvidia.github.io/libnvidia-container/stable/deb/amd64'
+  $raw = (Invoke-WebRequest -UseBasicParsing "$nbase/Packages").Content
+  if ($raw -is [byte[]]) { $raw = [Text.Encoding]::UTF8.GetString($raw) }   # served as a binary type: bytes, not text
+  $nlist = [regex]::Matches($raw, '(?m)^Filename: \./(\S+?)\s*$') | ForEach-Object { $_.Groups[1].Value }
+  foreach ($p in 'libnvidia-container1', 'libnvidia-container-tools', 'nvidia-container-toolkit-base', 'nvidia-container-toolkit') {
+    $f = Newest $nlist $p
+    if ($f) { if (-not (Test-Path (Join-Path $nv $f))) { Get-File "$nbase/$f" (Join-Path $nv $f) -Soft } } else { Problem "no $p package" }
+  }
 }
 
 # ---------------------------------------------------------------- the list of what is in the folder

@@ -151,7 +151,9 @@
       "cacheKey": "cache key",
       "finished": "finished",
       "lineage": "Lineage (where it came from)",
-      "sourceItem": "source item"
+      "sourceItem": "source item",
+      "showFolder": "Show folder",
+      "showFolderTip": "Open the folder of this file in the Storage page's file browser: see the other files of the step there"
     },
     "tolerated": "Succeeded with {{failed}} failed item(s): at most {{pct}} % of a step's items (step {{step}}), within the flow's tolerated {{allowed}} %. The failed items are listed in Items (filter: failed)."
   },
@@ -317,20 +319,29 @@
         "platform": "Platform",
         "defaultWork": "The platform's run work area (default): runs write their step outputs here unless a flow chooses another work storage",
         "flowWork": "Work storage of the flow",
-        "steps": "Steps: {{steps}}"
+        "steps": "Steps: {{steps}}",
+        "stepGroup_one": "{{count}} step of {{operator}}",
+        "stepGroup_other": "{{count}} steps of {{operator}}",
+        "outputFolder": "output folder",
+        "viaParams": "through run parameter {{params}}",
+        "more_one": "and {{count}} more",
+        "more_other": "and {{count}} more"
       },
       "flows": {
         "flow": "Flow",
         "runs": "Runs",
         "size": "Size",
-        "largest": "Largest run"
+        "largest": "Largest run",
+        "title": "Flows on this storage",
+        "help": "What each flow's settings use this storage for, and the run files it has left here. A flow with old runs here but other settings now shows \"old runs only\".",
+        "oldRunsOnly": "old runs only (its settings no longer use this storage)"
       },
       "space": {
         "title": "Space",
         "disk": "Disk: {{used}} used of {{total}} · <b>{{free}} free</b>",
         "diskError": "Disk space: {{error}}.",
         "objectStorage": "Object storage has no fixed capacity: see the space used below.",
-        "runFiles": "Run files here: <b>{{size}}</b> in {{files}}, {{runs}}",
+        "runFiles": "<b>{{size}}</b> in {{files}}, {{runs}}",
         "fileCount_one": "{{count}} file",
         "fileCount_other": "{{count}} files",
         "runCount_one": "{{count}} run",
@@ -338,7 +349,10 @@
         "runsDeleted_one": " · {{count}} run with files deleted",
         "runsDeleted_other": " · {{count}} runs with files deleted",
         "runsNotMeasured_one": " · {{count}} not measured yet",
-        "runsNotMeasured_other": " · {{count}} not measured yet"
+        "runsNotMeasured_other": " · {{count}} not measured yet",
+        "capacity": "Capacity",
+        "runFilesLabel": "Run files",
+        "notMeasured": "Not measured yet: Measure now."
       },
       "all": {
         "title": "Everything stored here",
@@ -354,10 +368,11 @@
         "folder": "Top-level folder",
         "topFiles": "(files at the top)",
         "size": "Size",
-        "share": "Share"
+        "share": "Share",
+        "openTip": "Open this folder in the file browser"
       },
       "tables": {
-        "title": "Found folders"
+        "title": "Folders"
       }
     },
     "upload": {
@@ -378,7 +393,12 @@
       "delete": "Delete",
       "deleteTip": "Delete this file (admins)",
       "deleteTitle": "Delete file",
-      "deleteConfirm": "Delete {{name}}? Flows reading it will no longer find it; this cannot be undone."
+      "deleteConfirm": "Delete {{name}}? Flows reading it will no longer find it; this cannot be undone.",
+      "deleteFolder": "Delete folder",
+      "deleteFolderTip": "Delete this folder and everything in it (admins). Not for runs/: delete a run's files on its run page",
+      "deleteFolderTitle": "Delete folder",
+      "deleteFolderConfirm": "Delete {{name}} and every file in it? Flows reading it will no longer find it, and runs that made these files compute them again next time; this cannot be undone.",
+      "folderDeleted": "Deleted {{name}}: {{files}} files, {{size}}."
     }
   },
   "dataSources": {
@@ -1181,8 +1201,14 @@
       "partition": "partition column",
       "vector": "vector",
       "indexed": "indexed",
-      "static": "static"
-    }
+      "static": "static",
+      "showFiles": "Show files",
+      "showFilesTip": "Open this folder in the file browser: its files and sub-folders"
+    },
+    "introMerged": "Every top-level folder with its size (from the last measurement, see Space), and the folders the last scan read: their files and the columns of their CSV, JSON Lines or Parquet files. Click a folder to see what the scan read, or its files if it was not scanned. A folder is not a dataset yet: add it when you want to describe it, own it or check its quality.",
+    "runsFolder": "run work areas (not scanned)",
+    "notScannedFolder": "not scanned",
+    "notScannedFolderTip": "The scan leaves this folder out (scan settings, or run work areas): click the folder to see its files."
   },
   "content": {
     "title": "Searchable content",

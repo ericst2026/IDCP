@@ -50,12 +50,26 @@ IMAGE_FILE=$OUT/images/idcp-images-$VERSION.tar.gz
 if [ -f "$IMAGE_FILE" ] && [ $RESAVE = 0 ]; then note "$IMAGE_FILE is there already and is used as it is (--images saves the images again)"
 else bash "$HERE/package-images.sh" onprem "$OUT/images"
 fi
+# the GPU Ray images, when they were built (build-images.sh --gpu): a file of their own, for GPU clusters
+GPU=0
+if docker image inspect idcp-ray-worker-gpu:dev >/dev/null 2>&1 && docker image inspect idcp-ray-head-gpu:dev >/dev/null 2>&1; then
+  GPU=1
+  docker tag idcp-ray-worker-gpu:dev "idcp-ray-worker-gpu:$VERSION" && docker tag idcp-ray-head-gpu:dev "idcp-ray-head-gpu:$VERSION"
+  GPU_FILE=$OUT/images/idcp-ray-gpu-images-$VERSION.tar.gz
+  if [ -f "$GPU_FILE" ] && [ $RESAVE = 0 ]; then note "$GPU_FILE is there already and is used as it is (--images saves the images again)"
+  else bash "$HERE/package-images.sh" gpu "$OUT/images"
+  fi
+else note "no GPU Ray images on this machine (tools/release/build-images.sh --gpu builds them): the kit has none"
+fi
 
 say "2/6 The kit folder $KIT"
 rm -rf "$KIT"
 mkdir -p "$KIT"
 printf '%s\n' "$VERSION" > "$KIT/VERSION"
 for f in idcp-images-$VERSION.tar.gz idcp-images-$VERSION.tar.gz.sha256 idcp-images-$VERSION.txt; do put_copy "$OUT/images/$f" "$KIT/images"; done
+if [ $GPU = 1 ]; then
+  for f in idcp-ray-gpu-images-$VERSION.tar.gz idcp-ray-gpu-images-$VERSION.tar.gz.sha256 idcp-ray-gpu-images-$VERSION.txt; do put_copy "$OUT/images/$f" "$KIT/images"; done
+fi
 
 say "3/6 The project, the deployment files, the scripts, the guides"
 copy_source "$KIT/app"
@@ -82,6 +96,16 @@ take "Node.js for Linux"                     installers/linux 'linux/node-v*-lin
 take "Python 3.12 for Linux (one folder)"    installers/linux 'linux/cpython-3.12.*-install_only.tar.gz'
 take "k3s (a small Kubernetes)"              installers/k3s 'k8s/k3s' 'k8s/k3s-airgap-images-amd64.tar.zst' 'k8s/install.sh' 'k8s/k3s-selinux-*.rpm'
 take_packages
+# Docker and the NVIDIA Container Toolkit for Ray machines with Ubuntu and no internet (install/ray-cluster.md)
+take "Docker for Ubuntu (Ray machines)"      installers/ubuntu/docker 'ubuntu/docker/containerd.io_*.deb' 'ubuntu/docker/docker-ce_*.deb' 'ubuntu/docker/docker-ce-cli_*.deb' 'ubuntu/docker/docker-buildx-plugin_*.deb' 'ubuntu/docker/docker-compose-plugin_*.deb'
+take "NVIDIA Container Toolkit for Ubuntu"   installers/ubuntu/nvidia 'ubuntu/nvidia/libnvidia-container1_*.deb' 'ubuntu/nvidia/libnvidia-container-tools_*.deb' 'ubuntu/nvidia/nvidia-container-toolkit-base_*.deb' 'ubuntu/nvidia/nvidia-container-toolkit_*.deb'
+# models for the GPU operators (text_models): <cache>/models/<name>/ as downloaded; upload them to IDCP storage
+# (cold:/models/<name>) after the install (install/ray-cluster.md, "Models for the GPU operators")
+if [ -d "$CACHE/models" ] && [ -n "$(ls -A "$CACHE/models" 2>/dev/null)" ]; then
+  mkdir -p "$KIT/models" && cp -r "$CACHE/models/." "$KIT/models/"
+  ok "models/: $(ls "$KIT/models" | tr '\n' ' ')"
+else MISSING+=("Models for the GPU operators (tools/offline/pack.ps1 -Only Models)|models/")
+fi
 [ -d "$KIT/installers" ] && write_versions "$KIT/installers/VERSIONS.txt"
 if [ ${#MISSING[@]} -gt 0 ]; then
   note "${#MISSING[@]} files are not in the download folder and are left out:"

@@ -144,7 +144,9 @@
       "cacheKey": "缓存键",
       "finished": "完成时间",
       "lineage": "血缘（来源）",
-      "sourceItem": "源条目"
+      "sourceItem": "源条目",
+      "showFolder": "显示文件夹",
+      "showFolderTip": "在存储页面的文件浏览器中打开此文件所在的文件夹，可以看到该步骤的其他文件"
     },
     "tolerated": "已成功，但有 {{failed}} 个条目失败：最多占一个步骤条目的 {{pct}} %（步骤 {{step}}），在流程允许的 {{allowed}} % 范围内。失败的条目列在“条目”中（筛选：失败）。"
   },
@@ -304,24 +306,36 @@
         "platform": "平台",
         "defaultWork": "平台的运行工作区（默认）：除非流程选择了其他工作存储，否则运行会将步骤输出写入此处",
         "flowWork": "流程的工作存储",
-        "steps": "步骤：{{steps}}"
+        "steps": "步骤：{{steps}}",
+        "stepGroup_one": "{{operator}} 的 {{count}} 个步骤",
+        "stepGroup_other": "{{operator}} 的 {{count}} 个步骤",
+        "outputFolder": "输出文件夹",
+        "viaParams": "通过运行参数 {{params}}",
+        "more_one": "另有 {{count}} 个",
+        "more_other": "另有 {{count}} 个"
       },
       "flows": {
         "flow": "流程",
         "runs": "运行",
         "size": "大小",
-        "largest": "最大的运行"
+        "largest": "最大的运行",
+        "title": "使用此存储的流程",
+        "help": "每个流程的设置在此存储上的用途，以及它在这里留下的运行文件。设置已改为其他存储但仍有旧运行文件的流程显示“仅旧运行”。",
+        "oldRunsOnly": "仅旧运行（其设置已不再使用此存储）"
       },
       "space": {
         "title": "空间",
         "disk": "磁盘：已用 {{used}}，共 {{total}} · <b>可用 {{free}}</b>",
         "diskError": "磁盘空间：{{error}}。",
         "objectStorage": "对象存储没有固定容量：请查看下方的已用空间。",
-        "runFiles": "此处的运行文件：<b>{{size}}</b>，{{files}}，{{runs}}",
+        "runFiles": "<b>{{size}}</b>，{{files}}，{{runs}}",
         "fileCount_other": "{{count}} 个文件",
         "runCount_other": "{{count}} 个运行",
         "runsDeleted_other": " · {{count}} 个运行的文件已删除",
-        "runsNotMeasured_other": " · {{count}} 个尚未测量"
+        "runsNotMeasured_other": " · {{count}} 个尚未测量",
+        "capacity": "容量",
+        "runFilesLabel": "运行文件",
+        "notMeasured": "尚未测量：请点击立即测量。"
       },
       "all": {
         "title": "此处存储的全部内容",
@@ -335,10 +349,11 @@
         "folder": "顶层文件夹",
         "topFiles": "（顶层的文件）",
         "size": "大小",
-        "share": "占比"
+        "share": "占比",
+        "openTip": "在文件浏览器中打开此文件夹"
       },
       "tables": {
-        "title": "发现的文件夹"
+        "title": "文件夹"
       }
     },
     "upload": {
@@ -359,7 +374,12 @@
       "delete": "删除",
       "deleteTip": "删除此文件（管理员）",
       "deleteTitle": "删除文件",
-      "deleteConfirm": "删除 {{name}}？读取它的流程将找不到它；此操作无法撤销。"
+      "deleteConfirm": "删除 {{name}}？读取它的流程将找不到它；此操作无法撤销。",
+      "deleteFolder": "删除文件夹",
+      "deleteFolderTip": "删除此文件夹及其中的全部内容（管理员）。不适用于 runs/：请在运行页面删除运行的文件",
+      "deleteFolderTitle": "删除文件夹",
+      "deleteFolderConfirm": "删除 {{name}} 及其中的所有文件？读取它的流程将找不到它，生成这些文件的运行下次会重新计算；此操作无法撤销。",
+      "folderDeleted": "已删除 {{name}}：{{files}} 个文件，{{size}}。"
     }
   },
   "dataSources": {
@@ -1125,8 +1145,14 @@
       "partition": "分区列",
       "vector": "向量",
       "indexed": "已索引",
-      "static": "静态"
-    }
+      "static": "静态",
+      "showFiles": "查看文件",
+      "showFilesTip": "在文件浏览器中打开此文件夹：其中的文件和子文件夹"
+    },
+    "introMerged": "每个顶层文件夹及其大小（来自最近一次测量，见“空间”），以及最近一次扫描读取的文件夹：其中的文件，以及 CSV、JSON Lines 或 Parquet 文件的列。点击文件夹可查看扫描读取的内容；未扫描的文件夹则显示其文件。文件夹还不是数据集：需要描述、负责或检查其质量时再添加。",
+    "runsFolder": "运行工作区（不扫描）",
+    "notScannedFolder": "未扫描",
+    "notScannedFolderTip": "扫描不包括此文件夹（扫描设置或运行工作区）：点击文件夹查看其文件。"
   },
   "content": {
     "title": "可搜索内容",

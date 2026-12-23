@@ -1,0 +1,34 @@
+name: example-split-parquet
+description: "Resize a table: every Parquet file under a folder → pieces of about target_mb, numbered as one table (part-000000.parquet, part-000001.parquet, ...) in an output folder, kept for later flows. parquet_plan reads only the files' footers and gives each file its numbers, so all files are split at once on the cluster and each piece is written once, under its final name."
+sensor:
+  enabled: false
+  asset: ""
+schedule:
+  enabled: false
+  cron: ""
+param_presets: []
+spec:
+  params:
+    backend: cold
+    prefix: nemotron
+    target_mb: 256
+    out_backend: cold
+    out_folder: tables/resized
+  steps:
+    plan:
+      operator: parquet_plan
+      inputs: []
+      params:
+        backend: ${params.backend}
+        prefix: ${params.prefix}
+        target_mb: ${params.target_mb}
+    split:
+      operator: split_parquet
+      inputs:
+        - plan
+      batch_size: 1
+      params:
+        compression: same
+      output:
+        backend: ${params.out_backend}
+        path: ${params.out_folder}

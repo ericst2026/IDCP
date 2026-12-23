@@ -47,7 +47,7 @@ export default function AuditLog() {
       <h1>{t('audit.title')}</h1>
       <p className="muted">{t('audit.intro')}</p>
       {error && <p className="error">{error}</p>}
-      <DataTable id="audit" rows={data.rows} total={data.total} onQuery={setQuery} rowKey={(x) => x.id} defaultSort={{ key: 'ts', dir: -1 }}
+      <DataTable id="audit" remember rows={data.rows} total={data.total} onQuery={setQuery} rowKey={(x) => x.id} defaultSort={{ key: 'ts', dir: -1 }}
         searchPlaceholder={t('audit.search')}
         filters={[
           { key: 'user', label: t('audit.fields.person'), searchable: true, options: data.facets.user.map((v) => ({ value: v, label: nameOf(v) || v })) },

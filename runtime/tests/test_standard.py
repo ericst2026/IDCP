@@ -284,3 +284,109 @@ def test_split_parquet(backends, tmp_path):
     # by size: a tiny target gives several pieces
     res = _one(backends, st, "split_parquet", {"target_mb": 1, "rows_per_piece": 0}, src, shape="split")
     assert sum(c["meta"]["rows"] for c in res["children"]) == 10_000
+    # by size, when the pieces compress better than the source: the first piece is measured and the rest come out near the target
+    import random
+    rnd = random.Random(7)
+    loose = pa.table({"id": list(range(200_000)), "text": ["%032x" % rnd.getrandbits(128) for _ in range(200_000)]})
+    local2 = tmp_path / "loose.parquet"
+    pq.write_table(loose, local2, compression="none")
+    src2 = make_uri("cold", "in/loose.parquet")
+    st.write_file_atomic(src2, str(local2))
+    res = _one(backends, st, "split_parquet", {"target_mb": 1, "compression": "zstd"}, src2, shape="split")
+    kids = res["children"]
+    assert sum(c["meta"]["rows"] for c in kids) == 200_000
+    sizes = [len(st.read_bytes(c["uri"])) / (1024 * 1024) for c in kids[1:-1]]
+    assert sizes and all(0.8 < s < 1.2 for s in sizes), sizes
+
+
+def _parquet_folder(st, tmp_path, files):
+    """Parquet files under cold:in/tbl/ (rows per file, rows per row group); returns all rows' ids in order."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    ids, start = [], 0
+    for n, (rows, rg) in enumerate(files):
+        t = pa.table({"id": list(range(start, start + rows)), "text": [f"row {i} " * 8 for i in range(start, start + rows)]})
+        local = tmp_path / f"f{n}.parquet"
+        pq.write_table(t, local, row_group_size=rg, compression="snappy")
+        st.write_file_atomic(make_uri("cold", f"in/tbl/f{n:02d}.parquet"), str(local))
+        ids += list(range(start, start + rows))
+        start += rows
+    return ids
+
+
+def _source(backends, op, params, pkg="split_parquet"):
+    from idfp.runtime.host import list_partition, list_partitions
+
+    spec = {"run_id": "r1", "step_id": "list", "run_root": make_uri("warm", "runs/r1"), "storage": backends, "datasources": {},
+            "run_params": {}, "step": {"operator": std_op(pkg, op), "params": params, "signature": f"list-{op}", "shape": "source"}}
+    return [it for p in list_partitions(spec) for it in list_partition(spec, p)]
+
+
+def test_parquet_plan_numbered_split_into_output_folder(backends, tmp_path):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    st = Storage(backends)
+    ids = _parquet_folder(st, tmp_path, [(25_000, 5_000), (4_000, 4_000), (31_000, 10_000)])
+    files = _source(backends, "parquet_plan", {"backend": "cold", "prefix": "in/tbl", "rows_per_piece": 10_000})
+    assert [f["key"] for f in files] == ["f00", "f01", "f02"]
+    assert [(f["meta"]["plan"]["first"], f["meta"]["plan"]["parts"]) for f in files] == [(0, 3), (3, 1), (4, 4)]
+    out = {"backend": "warm", "path": "tables/tbl"}
+    kids = []
+    for f in files:  # each file on its own (in a run: in parallel), the numbers come from the plan
+        res = run_batch(_spec(backends, "split", "split_parquet", {}, shape="split", output=out),
+                        [{"key": f["key"], "uri": f["uri"], "meta": f["meta"]}], storage=st)[0]
+        assert res["status"] == "done", res.get("error")
+        kids += res["children"]
+    assert [c["key"] for c in kids] == [f"part-{n:06d}" for n in range(8)]
+    assert all(c["uri"] == make_uri("warm", f"tables/tbl/r1/{c['key']}.parquet") for c in kids)  # the output folder, not runs/
+    back = pa.concat_tables(pq.read_table(io.BytesIO(st.read_bytes(c["uri"]))) for c in kids)
+    assert back.column("id").to_pylist() == ids
+    assert pq.ParquetFile(io.BytesIO(st.read_bytes(kids[0]["uri"]))).metadata.row_group(0).column(0).compression == "SNAPPY"  # "same"
+    # by size: the plan works the rows per piece out from each file's compressed size
+    files = _source(backends, "parquet_plan", {"backend": "cold", "prefix": "in/tbl", "target_mb": 0.05})
+    assert sum(f["meta"]["plan"]["parts"] for f in files) == files[-1]["meta"]["plan"]["first"] + files[-1]["meta"]["plan"]["parts"]
+
+
+def test_parquet_slices_virtual_split(backends, tmp_path):
+    import pyarrow.parquet as pq
+
+    st = Storage(backends)
+    ids = _parquet_folder(st, tmp_path, [(25_000, 5_000), (4_000, 4_000), (31_000, 10_000)])
+    rg = pq.ParquetFile(io.BytesIO(st.read_bytes(make_uri("cold", "in/tbl/f00.parquet")))).metadata.row_group(0)
+    one = sum(rg.column(c).total_compressed_size for c in range(rg.num_columns)) / (1024 * 1024)
+    slices = _source(backends, "parquet_slices", {"backend": "cold", "prefix": "in/tbl", "target_mb": one * 2.5})
+    assert [s["key"] for s in slices] == [f"part-{n:06d}" for n in range(len(slices))]
+    assert [s["meta"]["slice"]["row_groups"] for s in slices if s["meta"]["source_key"] == "f00"] == [[0, 2], [2, 4], [4, 5]]
+    assert all(s["uri"].startswith(make_uri("cold", "in/tbl/")) for s in slices)  # nothing copied
+    # a table operator reads only its slice's row groups: the slices together are the table, once
+    got = []
+    for s in slices:
+        res = run_batch(_spec(backends, "keep", "filter_records", {"where": "id >= 0"}),
+                        [{"key": s["key"], "uri": s["uri"], "meta": s["meta"]}], storage=st)[0]
+        assert res["status"] == "done", res.get("error")
+        rows = read_rows(st.read_bytes(res["output_uri"]), "jsonl")
+        assert len(rows) == s["meta"]["rows"]
+        got += [r["id"] for r in rows]
+    assert got == ids
+
+
+def test_storage_fast_copy_hard_link(backends):
+    st = Storage(backends)
+    src, dst = make_uri("cold", "a/x.bin"), make_uri("cold", "b/y.bin")
+    st.write_atomic(src, b"data")
+    assert st.copy(src, dst).startswith("link:") and st.read_bytes(dst) == b"data"
+
+
+def test_publish_files_layout(backends):
+    st = Storage(backends)
+    src = make_uri("warm", "runs/r1/split/part-00000/00003.parquet")
+    st.write_atomic(src, b"piece")
+    # tree (default): the folders of the key, under <path>/<run id>/
+    res = _one(backends, st, "publish_files", {"backend": "cold", "path": "pub"}, src, key="part-00000/00003")
+    assert res["output_uri"] == make_uri("cold", "pub/r1/part-00000/00003.parquet")
+    # flat: one folder, the key's "/" written as "-"
+    res = _one(backends, st, "publish_files", {"backend": "cold", "path": "pub-flat", "layout": "flat"}, src, key="part-00000/00003")
+    assert res["output_uri"] == make_uri("cold", "pub-flat/r1/part-00000-00003.parquet")
+    assert st.read_bytes(res["output_uri"]) == b"piece"

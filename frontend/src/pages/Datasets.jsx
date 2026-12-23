@@ -74,7 +74,7 @@ export default function Datasets() {
         {can('engineer') && <button className="primary" onClick={() => setAdding(true)}>{t('datasets.add.button')}</button>}
       </div>
       <p className="muted">{t('datasets.intro')}</p>
-      <DataTable id="datasets" rows={list.data} rowKey={(d) => d.urn} searchPlaceholder={t('datasets.search')}
+      <DataTable id="datasets" remember rows={list.data} rowKey={(d) => d.urn} searchPlaceholder={t('datasets.search')}
         empty={t('datasets.empty')} onRowClick={(d) => navigate(datasetLink(d.urn))} filterValues={filters} onFiltersChange={changeFilters}
         columns={[
           { key: 'name', label: t('common:columns.name'), search: (d) => `${d.name} ${d.description || ''} ${(d.tags || []).join(' ')}`,

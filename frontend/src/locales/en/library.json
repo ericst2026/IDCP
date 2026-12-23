@@ -315,6 +315,7 @@
         "state": "State",
         "cpus": "CPUs",
         "cpuUse": "CPU use",
+        "gpus": "GPUs",
         "memory": "Memory",
         "objectStore": "Object store",
         "processes": "Processes"
@@ -323,6 +324,11 @@
       "startedAt": "started {{time}}",
       "headTip": "The head coordinates and runs the run drivers: Ray places no tasks or actors on it, but steps with strategy local run inside their run's driver here",
       "memoryTip": "{{used}} of {{total}}",
+      "gpuMemoryTip": "GPU memory {{used}} of {{total}}",
+      "summaryGpus": "GPUs: {{gpus}}",
+      "deadHidden_one": "{{count}} old node hidden",
+      "deadHidden_other": "{{count}} old nodes hidden",
+      "deadHiddenTip": "Dead Ray nodes that were started again (a live node runs at the same address) or whose address Ray no longer knows. Restarting the Ray head clears them.",
       "processesTip": "Ray worker processes on this node (step tasks and actors)",
       "noWorkers": "No live workers: runs wait until one joins (docker compose up -d --scale ray-worker=2)."
     },

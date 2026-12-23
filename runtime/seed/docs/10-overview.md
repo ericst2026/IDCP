@@ -101,7 +101,7 @@ Every preference applies at once, no Save button. Some are saved with your accou
 
 | Preference | Choices | Default | Saved |
 |---|---|---|---|
-| **Language** | English, 中文 (Chinese), Français (French) | the admin's default language | with your account |
+| **Language** | English, 中文 (Chinese), Français (French), 日本語 (Japanese), and any language your admin added | the admin's default language | with your account |
 | **Theme** | **Match my browser**, **Light**, **Indigo**, **Dark** | Match my browser | with your account |
 | **Date and time format** | *Platform default*, `2026.12.31.`, `2026-12-31`, `2026/12/31`, `31/12/2026`, `12/31/2026` | Platform default | with your account |
 | **Remember table searches for** | Not at all, 15 minutes, 1 hour, 4 hours, 1 day, 1 week | the admin's choice (1 hour unless changed) | in this browser |
@@ -109,17 +109,17 @@ Every preference applies at once, no Save button. Some are saved with your accou
 
 - **Theme**: **Light**; **Indigo** (an indigo top bar and sidebar around a light work area); **Dark**; **Match my browser** (Light or Dark as the browser's appearance setting says, which by default follows the computer).
 - **Date and time format**: how dates are written everywhere in IDCP. Times always use the 24-hour clock in your computer's own time, e.g. `2026.12.31 14:05:09`. *Platform default* uses what the admin chose in Admin → Settings → General (the list shows an example of it).
-- **Remember table searches for**: how long a table keeps its search, filters and page after you last used it (so you can open a run and come back to the same filtered list). Sorting and rows per page are always kept.
+- **Remember table searches for**: how long the main lists (flows, runs, operators, datasets, data sources, checks, users, audit, notifications, and the *My …* lists) keep their search, filters and page after you last used them, so you can open a run and come back to the same filtered list. Other tables, such as a folder's files in the storage browser, start with an empty search each time. Sorting and rows per page are always kept.
 - **Alarm sound**: played when a new notification arrives, if an admin uploaded a sound. Browsers play sound only after you have clicked somewhere on the page.
 
 ### Language
 
-IDCP speaks **English**, **中文** (Chinese) and **Français** (French). Each person chooses their own:
+IDCP speaks **English**, **中文** (Chinese), **Français** (French) and **日本語** (Japanese); admins can add more languages and translate the screens themselves (Administration → Settings → Translation). Each person chooses their own:
 
 - **Account → Preferences → Language**: the whole app switches at once. Your choice is saved with your account, so it follows you to any computer or browser.
 - **On the sign-in page**: the language list at the top right of the page, before you sign in.
 
-Until you choose, IDCP uses the language your admin set as the default (or your browser's language, if it is one of the three). The way dates are written does not depend on the language: it follows your **Date and time format**.
+Until you choose, IDCP uses the language your admin set as the default (or your browser's language, if IDCP has it). The way dates are written does not depend on the language: it follows your **Date and time format**.
 
 Messages from the server follow your language as well: error messages ("flow not found", "the file is larger than the upload limit"), notifications under the bell and why a run failed. A message the server has no translation for yet appears in English. Messages sent to Mattermost and PMIS use each person's language, or the default language if they have not chosen one. Notifications sent to outside webhooks stay in English.
 

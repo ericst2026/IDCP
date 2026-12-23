@@ -65,7 +65,7 @@ for (const [t, f] of found) {
 }
 for (const [k, v] of Object.entries(messages)) {
   const want = ph(k.replace(/\|w/g, ''));
-  v.forEach((x, i) => { if (ph(x.replace(/\|w/g, '')) !== want) problems.push(`placeholders differ (${['zh', 'fr'][i]}): ${JSON.stringify(k)}`); });
+  v.forEach((x, i) => { if (x && ph(x.replace(/\|w/g, '')) !== want) problems.push(`placeholders differ (${['zh', 'fr', 'ja'][i]}): ${JSON.stringify(k)}`); });
 }
 console.log(problems.length ? problems.join('\n') : `server messages translated (${found.size} found)`);
 process.exit(problems.length ? 1 : 0);

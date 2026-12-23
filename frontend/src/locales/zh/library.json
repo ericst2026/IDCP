@@ -314,6 +314,7 @@
         "state": "状态",
         "cpus": "CPU 数",
         "cpuUse": "CPU 使用率",
+        "gpus": "GPU",
         "memory": "内存",
         "objectStore": "对象存储",
         "processes": "进程"
@@ -322,6 +323,10 @@
       "startedAt": "启动于 {{time}}",
       "headTip": "head 节点负责协调并运行各次运行的驱动程序：Ray 不会在其上放置任务或 actor，但策略为 local 的步骤会在这里的运行驱动程序中执行",
       "memoryTip": "{{used}} / {{total}}",
+      "gpuMemoryTip": "GPU 显存：{{used}} / {{total}}",
+      "summaryGpus": "GPU：{{gpus}}",
+      "deadHidden_other": "已隐藏 {{count}} 个旧节点",
+      "deadHiddenTip": "已重新启动的失效 Ray 节点（同一地址上有运行中的节点），或 Ray 已不再知道其地址的节点。重启 Ray 头节点即可清除。",
       "processesTip": "此节点上的 Ray worker 进程（步骤任务和 actor）",
       "noWorkers": "没有在线的 worker：运行将等待，直到有 worker 加入（docker compose up -d --scale ray-worker=2）。"
     },

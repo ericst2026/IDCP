@@ -221,7 +221,14 @@
       "export": "导出为数据集（其他流程可以读取）",
       "exportPlaceholder": "例如 ocr-md",
       "exportHelp": "已发布版本的每次成功运行都会为此数据集添加一个版本。其他流程用 asset_items 读取它，或在它有新版本时启动。",
-      "openDataset": "打开数据集页面"
+      "openDataset": "打开数据集页面",
+      "folder": "写入输出文件夹",
+      "folderHelp": "文件写入您选择的文件夹（清理运行时保留），而不是运行工作区。每次运行写入以运行编号命名的子文件夹。",
+      "backend": "存储",
+      "path": "文件夹",
+      "pathPlaceholder": "例如 tables/my-table",
+      "browse": "浏览…",
+      "whereFolder": "输出写入输出文件夹：<code>{{path}}</code>。"
     }
   },
   "palette": {

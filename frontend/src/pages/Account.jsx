@@ -7,7 +7,7 @@ import { applyTheme, storedTheme, THEMES } from '../theme.js';
 import { useAuth } from '../auth.jsx';
 import { Badge, useAsync } from '../components.jsx';
 import { DataTable, SEARCH_MEMORY_KEY, searchMemoryMinutes } from '../DataTable.jsx';
-import { currentLanguage, LANGUAGES, setLanguage } from '../i18n.js';
+import { currentLanguage, setLanguage, useLanguages } from '../i18n.js';
 import { summaryOf } from '../markdown.js';
 
 /** Your account: name, password, and what you own. */
@@ -102,7 +102,7 @@ export default function Account() {
           ))}
         </div>
         {tab === 'flows' && (
-          <DataTable id="my-flows" rows={mine.data?.flows} rowKey={(f) => f._id} searchPlaceholder={t('account.mine.flows.search')} empty={t('account.mine.flows.empty')}
+          <DataTable id="my-flows" remember rows={mine.data?.flows} rowKey={(f) => f._id} searchPlaceholder={t('account.mine.flows.search')} empty={t('account.mine.flows.empty')}
             onRowClick={(f) => navigate(`/flows/${f._id}`)} defaultSort={{ key: 'name', dir: 1 }}
             columns={[
               { key: 'name', label: t('common:columns.name'), render: (f) => <Link to={`/flows/${f._id}`}>{f.name}</Link> },
@@ -113,7 +113,7 @@ export default function Account() {
             ]} />
         )}
         {tab === 'operators' && (
-          <DataTable id="my-operators" rows={mine.data?.operators} rowKey={(o) => o.name} searchPlaceholder={t('account.mine.operators.search')} empty={t('account.mine.operators.empty')}
+          <DataTable id="my-operators" remember rows={mine.data?.operators} rowKey={(o) => o.name} searchPlaceholder={t('account.mine.operators.search')} empty={t('account.mine.operators.empty')}
             onRowClick={(o) => navigate(`/operators/${enc(o.name)}`)} defaultSort={{ key: 'name', dir: 1 }}
             columns={[
               { key: 'name', label: t('common:columns.name'), render: (o) => <Link to={`/operators/${enc(o.name)}`}>{o.name}</Link> },
@@ -126,7 +126,7 @@ export default function Account() {
             ]} />
         )}
         {tab === 'runs' && (
-          <DataTable id="my-runs" rows={mine.data?.runs} rowKey={(r) => r._id} searchPlaceholder={t('account.mine.runs.search')} empty={t('account.mine.runs.empty')}
+          <DataTable id="my-runs" remember rows={mine.data?.runs} rowKey={(r) => r._id} searchPlaceholder={t('account.mine.runs.search')} empty={t('account.mine.runs.empty')}
             onRowClick={(r) => navigate(`/runs/${r._id}`)} defaultSort={{ key: 'created', dir: -1 }}
             columns={[
               { key: '_id', label: t('account.fields.run'), render: (r) => <Link className="mono" to={`/runs/${r._id}`}>{r._id}</Link> },
@@ -145,6 +145,7 @@ const MEMORY_CHOICES = [[0, 'never'], [15, 'm15'], [60, 'h1'], [240, 'h4'], [144
 
 /** Preferences kept in this browser: how long tables remember their search, filters and page. */
 function Preferences() {
+  const languages = useLanguages();
   const { t } = useTranslation('admin');
   const [minutes, setMinutes] = useState(searchMemoryMinutes());
   const pick = (v) => { setMinutes(v); localStorage.setItem(SEARCH_MEMORY_KEY, String(v)); };
@@ -169,7 +170,7 @@ function Preferences() {
     <table className="kv"><tbody>
       <tr><td>{t('account.prefs.language')}</td><td>
         <select value={lang} onChange={(e) => pickLanguage(e.target.value)} className="no-i18n">
-          {LANGUAGES.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+          {languages.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
         </select>
       </td></tr>
       <tr><td>{t('account.prefs.theme.label')}</td><td>

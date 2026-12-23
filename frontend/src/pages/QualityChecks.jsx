@@ -78,7 +78,7 @@ export default function QualityChecks() {
           {['fail', 'warn', 'late', 'error', 'none'].filter((k) => counts[k]).map((k) => <span key={k}> · <Badge s={BADGE[k]}>{t(`quality.state.${k}`)}</Badge> {counts[k]}</span>)}
         </p>
       )}
-      <DataTable id="quality-checks" rows={list.data} rowKey={(x) => x.id} searchPlaceholder={t('quality.search')} empty={t('quality.empty')}
+      <DataTable id="quality-checks" remember rows={list.data} rowKey={(x) => x.id} searchPlaceholder={t('quality.search')} empty={t('quality.empty')}
         defaultSort={{ key: 'result', dir: 1 }}
         columns={[
           { key: 'target', label: t('quality.columns.target'), sort: target, search: (x) => `${target(x)} ${x.urn || ''}`,

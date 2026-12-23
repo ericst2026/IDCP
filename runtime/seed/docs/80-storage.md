@@ -135,6 +135,10 @@ docker exec idcp-ray-head ls /mnt/shared
 docker exec idcp-ray-worker-1 ls /mnt/shared
 ```
 
+This file reaches only the containers that `docker compose` starts on this machine. Ray machines started with
+`docker run` (the Ray cluster install guide) need the folder too: add `-v /mnt/3fs:/mnt/shared` to their `docker run`,
+the same two paths as above, then check with `docker exec ray-head ls /mnt/shared` on each of them.
+
 Keep the `-f docker-compose.shared-fs.yml` in every later start command (or add it to `COMPOSE_FILE` in `.env`;
 see the Docker install guide), or the containers start without the folder.
 

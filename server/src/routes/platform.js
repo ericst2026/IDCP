@@ -17,9 +17,11 @@ import { clusterStatus } from '../services/launcher.js';
 import { summary } from '../services/ledger.js';
 import { datasourceDownload, datasourceUpload } from '../services/python.js';
 import { makeUri, redact, Storage } from '../services/storage.js';
+import { paramRefs, substitute } from '../services/spec.js';
 import { checkBackend, latencyHistory, measureBackend } from '../services/storageMonitor.js';
 import { inUse, usageOf } from './flows.js';
 import { forgetSource, scanAfterSave } from '../services/scan.js';
+import { deleteFolder } from '../services/runs.js';
 
 const r = Router();
 
@@ -36,7 +38,12 @@ r.get('/dashboard', async (req, res) => {
     datasets: await col('datasets').countDocuments({}),
     runs_by_status: byStatus,
     recent_runs: recent,
-    storage: (await StorageBackend.find({}).lean()).map((b) => ({ name: b.name, tier: b.tier, health: b.health })),
+    // what the Storage page shows per backend, without keys: where it is, health, space used
+    storage: (await StorageBackend.find({}).sort({ name: 1 }).lean()).map((b) => ({
+      name: b.name, tier: b.tier, kind: b.kind, label: b.label, health: b.health,
+      location: b.kind === 's3' ? `${b.s3?.endpoint || ''} / ${b.s3?.bucket || ''}` : b.posix?.path,
+      usage: b.usage && { bytes: b.usage.bytes, files: b.usage.files, approximate: b.usage.approximate, measured_at: b.usage.measured_at, disk: b.usage.disk },
+    })),
     scheduler: await leaseInfo(),
   });
 });
@@ -96,16 +103,48 @@ r.get('/storage/:name/reveal', requireRole('admin'), async (req, res) => {
 const defaultWorkStorage = async () => (await platformSettings()).default_work_storage || config.runRootBackend;
 
 /** Flows that use this backend in their latest version or working copy: as work storage (execution.storage) or in a
- * step parameter (list_files, publish_files, ...). The details panel lists them; deleting the backend is refused. */
+ * step parameter (a `backend` parameter as list_files and publish_files have, or an idfp://<backend>/... address such
+ * as a model folder). A value may be a run parameter (${params.x}): it counts when the parameter's default or one of
+ * the flow's saved parameter sets names this backend, and the step is shown with that parameter.
+ * The details panel lists them; deleting the backend is refused. */
 async function backendFlows(name) {
   const workFlows = [];
   const stepFlows = [];
-  for (const f of await Flow.find({ deleted: { $ne: true }, system: { $ne: true } }, { name: 1, latest_version: 1, 'draft.spec': 1 }).sort({ name: 1 }).lean()) {
+  const prefix = `idfp://${name}/`;
+  const isAddress = (v) => typeof v === 'string' && (v === `idfp://${name}` || v.startsWith(prefix));
+  // a backend name counts only where a backend is meant (execution.storage, a step's `backend`); elsewhere an address
+  const hits = (v, byName) => (Array.isArray(v) ? v.some((x) => hits(x, false))
+    : v && typeof v === 'object' ? Object.values(v).some((x) => hits(x, false)) : (byName && v === name) || isAddress(v));
+  // does a value (its run parameters filled in from each parameter set) name this backend? null: no; else the run
+  // parameters it went through (empty: written directly)
+  const via = (value, paramSets, byName = false) => {
+    if (value === undefined || value === null) return null;
+    const refs = [...paramRefs(value)];
+    if (!refs.length) return hits(value, byName) ? [] : null;
+    return paramSets.some((ps) => hits(substitute(value, ps), byName)) ? refs : null;
+  };
+  for (const f of await Flow.find({ deleted: { $ne: true }, system: { $ne: true } }, { name: 1, latest_version: 1, 'draft.spec': 1, param_presets: 1 }).sort({ name: 1 }).lean()) {
     const latest = f.latest_version ? await FlowVersion.findOne({ flow_id: f._id, version: f.latest_version }).select('spec').lean() : null;
     const specs = [latest?.spec, f.draft?.spec].filter(Boolean);
-    if (specs.some((sp) => sp.execution?.storage === name)) workFlows.push({ flow_id: f._id, flow_name: f.name });
-    const steps = [...new Set(specs.flatMap((sp) => Object.entries(sp.steps || {}).filter(([, st]) => st.params?.backend === name).map(([sid, st]) => `${sid} (${st.operator || 'inline'})`)))];
-    if (steps.length) stepFlows.push({ flow_id: f._id, flow_name: f.name, steps });
+    let work = false;
+    const steps = new Set();
+    const uses = new Map(); // step id -> {step, operator, output, params}: the details panel groups them
+    for (const sp of specs) {
+      const defaults = sp.params || {};
+      const paramSets = [defaults, ...(f.param_presets || []).map((p) => ({ ...defaults, ...(p.params || {}) }))];
+      if (via(sp.execution?.storage, paramSets, true)) work = true;
+      for (const [sid, st] of Object.entries(sp.steps || {})) {
+        const found = Object.entries(st.params || {}).map(([k, v]) => via(v, paramSets, k === 'backend')).filter(Boolean);
+        const out = st.output && typeof st.output === 'object' ? via(st.output.backend, paramSets, true) : null; // its output folder
+        if (out) found.push(out);
+        if (!found.length) continue;
+        const refs = [...new Set(found.flat())];
+        steps.add(`${sid} (${st.operator || 'inline'}${out ? ', output folder' : ''}${refs.length ? `, run parameter ${refs.join(', ')}` : ''})`);
+        uses.set(sid, { step: sid, operator: st.operator || 'inline', output: Boolean(out), params: refs });
+      }
+    }
+    if (work) workFlows.push({ flow_id: f._id, flow_name: f.name });
+    if (steps.size) stepFlows.push({ flow_id: f._id, flow_name: f.name, steps: [...steps], uses: [...uses.values()] });
   }
   return { workFlows, stepFlows };
 }
@@ -228,6 +267,13 @@ r.delete('/storage/:name/files', requireRole('admin'), async (req, res) => {
   await st.remove(uri);
   await audit(req.user.email, 'storage.file_delete', `${req.params.name}:${rel}`);
   res.json({ ok: true });
+});
+
+/** Delete a folder and everything in it (admins): not a run's work area, see deleteFolder. */
+r.delete('/storage/:name/folders', requireRole('admin'), async (req, res) => {
+  const rel = cleanPath(req.query.path, 'folder name');
+  if (!(await StorageBackend.exists({ name: req.params.name }))) throw new HttpError(404, 'storage not found');
+  res.json(await deleteFolder(req.params.name, rel, req.user.email));
 });
 
 /** Create a folder (admins and engineers; on S3 it exists once a file is in it). */

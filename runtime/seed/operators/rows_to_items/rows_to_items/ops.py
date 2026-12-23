@@ -37,7 +37,7 @@ class _Table(Operator):
 class RowsToItems(_Table):
     output_ext = '.json'
     name = "rows_to_items"
-    version = "1.0.1"
+    version = "1.0.2"
     category = "records"
     description = "Make one item per row (as JSON), e.g. one request per customer."
     shape = "split"
@@ -49,6 +49,6 @@ class RowsToItems(_Table):
         for i, r in enumerate(self.rows(item, ctx)):
             name = safe_name(get_path(r, self.p["key_field"], "")) if self.p["key_field"] else ""
             key = f"{item.key}/{name or f'{i:06d}'}"
-            uri = join(ctx.run_root, ctx.step_id, f"{key}.json")
+            uri = join(ctx.step_dir, f"{key}.json")
             data = json.dumps(r, ensure_ascii=False, default=str).encode("utf-8")
             yield NewItem(key=key, uri=uri, fingerprint=ctx.storage.write_atomic(uri, data), meta={"idx": i, "ext": ".json"})

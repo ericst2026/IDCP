@@ -1,11 +1,17 @@
 # IDFP seed operator: installed once at first start, then edited in IDFP
 name: split_parquet
-version: 1.0.0
-description: "Split large Parquet files into smaller Parquet files (about N MB each), so later steps share the work across the cluster."
+version: 1.2.0
+description: "Split large Parquet files into smaller ones, numbered as one table, or into virtual slices (row groups, nothing copied)."
 requirements: []
-changelog: Initial version (seed)
+changelog: "parquet_plan (numbered pieces part-000000.parquet ... across all files, each written once under its final name), parquet_slices (virtual split by row groups), compression 'same' (the source codec) by default"
 operators:
   - name: split_parquet
     entry: split_parquet.ops:SplitParquet
-    description: "Split large Parquet files into smaller Parquet files (about N MB each), so later steps share the work across the cluster."
+    description: "Split large Parquet files into smaller Parquet files (about N MB each), so later steps share the work across the cluster. After parquet_plan the pieces are numbered as one table (part-000000.parquet, ...)."
+  - name: parquet_plan
+    entry: split_parquet.plan:ParquetPlan
+    description: "List Parquet files with a split plan from their footers: one item per file, for split_parquet to cut into pieces numbered as one table (part-000000.parquet, ...)."
+  - name: parquet_slices
+    entry: split_parquet.plan:ParquetSlices
+    description: "Virtual split of Parquet files: one item per run of whole row groups of about target_mb, numbered as one table (part-000000, ...). Nothing is copied: table operators read only the item's row groups."
 official: true

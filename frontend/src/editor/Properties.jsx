@@ -6,6 +6,7 @@ import { summaryOf } from '../markdown.js';
 import { IconButton, MultiPick, SearchSelect } from '../components.jsx';
 import { useAuth } from '../auth.jsx';
 import { ChecksEditor } from '../Checks.jsx';
+import { FolderPicker } from './params.jsx';
 
 // labels: editor properties.tabs.<tab>
 const TABS = ['logic', 'inputs', 'params', 'execution', 'output'];
@@ -52,6 +53,7 @@ export default function Properties({ spec, id, opsByName, onChangeOperator, data
   const [tab, setTab] = useState('logic');
   const { options } = useAuth();
   const [newId, setNewId] = useState(id);
+  const [pickOutput, setPickOutput] = useState(false);
   useEffect(() => setNewId(id), [id]);
   const step = spec.steps[id];
   if (!step) return null;
@@ -64,6 +66,11 @@ export default function Properties({ spec, id, opsByName, onChangeOperator, data
     ? /def\s+partial\s*\(/.test(step.code.source || '') && /def\s+combine\s*\(/.test(step.code.source || '')
     : Boolean(opsByName[opName]?.parallel ?? meta?.parallel);
   const set = (patch) => update(id, { ...step, ...patch });
+  const out = step.output && typeof step.output === 'object' ? step.output : null;
+  const setOutput = (patch) => {
+    const next = { backend: out?.backend || spec.execution?.storage || options.default_work_storage || 'warm', path: out?.path || '', ...patch };
+    set({ output: next });
+  };
   const setParam = (k, v) => {
     const params = { ...(step.params || {}) };
     if (v === undefined) delete params[k];
@@ -301,7 +308,26 @@ export default function Properties({ spec, id, opsByName, onChangeOperator, data
         )}
         {tab === 'output' && (
           <>
-            <p className="small muted"><Trans t={t} i18nKey="properties.output.where" values={{ path: `${workStorage}/runs/<run>/${id}/<key>${meta?.output_ext && meta.output_ext !== 'same' ? meta.output_ext : ''}` }} components={{ code: <code /> }} /></p>
+            {!['source', 'sink'].includes(shape) && (
+              <label className="field">
+                <span><input type="checkbox" checked={Boolean(out)} disabled={readOnly} onChange={(e) => (e.target.checked ? setOutput({}) : set({ output: undefined }))} /> {t('properties.output.folder')}</span>
+                <span className="help">{t('properties.output.folderHelp')}</span>
+              </label>
+            )}
+            {out && !['source', 'sink'].includes(shape) && (
+              <div className="row" style={{ gap: 6, marginBottom: 8 }}>
+                <input style={{ width: 90 }} value={out.backend || ''} disabled={readOnly} aria-label={t('properties.output.backend')} onChange={(e) => setOutput({ backend: e.target.value.trim() })} />
+                <input style={{ flex: 1 }} value={out.path || ''} disabled={readOnly} placeholder={t('properties.output.pathPlaceholder')} aria-label={t('properties.output.path')} onChange={(e) => setOutput({ path: e.target.value.trim() })} />
+                {!readOnly && <button type="button" onClick={() => setPickOutput(true)}>{t('properties.output.browse')}</button>}
+              </div>
+            )}
+            {pickOutput && (
+              <FolderPicker backend={out?.backend || 'warm'} start={out?.path || ''} onClose={() => setPickOutput(false)}
+                onPick={(path, backend) => { setOutput({ path, backend }); setPickOutput(false); }} />
+            )}
+            {out && !['source', 'sink'].includes(shape)
+              ? <p className="small muted"><Trans t={t} i18nKey="properties.output.whereFolder" values={{ path: `${out.backend || '?'}:${(out.path || '?').replace(/^\/+|\/+$/g, '')}/<run>/<key>${meta?.output_ext && meta.output_ext !== 'same' ? meta.output_ext : ''}` }} components={{ code: <code /> }} /></p>
+              : <p className="small muted"><Trans t={t} i18nKey="properties.output.where" values={{ path: `${workStorage}/runs/<run>/${id}/<key>${meta?.output_ext && meta.output_ext !== 'same' ? meta.output_ext : ''}` }} components={{ code: <code /> }} /></p>}
             <label className="field">{t('properties.output.export')}
               <input value={exp?.dataset ?? exp?.asset ?? ''} placeholder={t('properties.output.exportPlaceholder')} onChange={(e) => setExport(e.target.value.trim())} />
               <span className="help">{t('properties.output.exportHelp')}{(exp?.dataset ?? exp?.asset) && <> <Link to={`/datasets/asset:${exp.dataset ?? exp.asset}`}>{t('properties.output.openDataset')}</Link></>}</span>

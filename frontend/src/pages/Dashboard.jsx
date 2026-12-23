@@ -5,6 +5,7 @@ import { api, fmtBytes, fmtDur, fmtTime } from '../api.js';
 import { pickLang, useAuth } from '../auth.jsx';
 import { FEATURES, LineIcon } from '../Brand.jsx';
 import { Badge, countsText, Icon, useAsync } from '../components.jsx';
+import { LatencySpark, TIER_ORDER, UsageCell } from './Storage.jsx';
 import heroArt from '../assets/dashboard-hero.jpg';
 
 const Arrow = () => (
@@ -114,9 +115,22 @@ export default function Dashboard() {
         <section className="card dash-card flush">
           <div className="dash-card-head"><Icon name="storage" /><h2>{t('dashboard.storage')}</h2></div>
           <table>
+            <thead><tr><th>{t('common:columns.name')}</th><th>{t('data:storage.backends.columns.health')}</th><th className="num">{t('data:storage.backends.columns.usage')}</th></tr></thead>
             <tbody>
-              {d.storage.map((s) => (
-                <tr key={s.name}><td>{s.name}</td><td><Badge s={s.tier} /></td><td><Badge s={s.health?.state || 'unknown'} /></td></tr>
+              {[...d.storage].sort((a, b) => ((TIER_ORDER.indexOf(a.tier) + 1) || 99) - ((TIER_ORDER.indexOf(b.tier) + 1) || 99) || a.name.localeCompare(b.name)).map((s) => (
+                <tr key={s.name}>
+                  <td>
+                    <Link to={`/storage?backend=${encodeURIComponent(s.name)}`}>{s.name}</Link> <Badge s={s.tier} />
+                    {s.label && <div className="small muted prewrap">{s.label}</div>}
+                    <div className="mono small muted">{s.location}</div>
+                  </td>
+                  <td className="nowrap">
+                    <Badge s={s.health?.state || 'unknown'} /> <span className="small muted">{s.health?.latency_ms != null && `${s.health.latency_ms} ms`}</span>
+                    {s.health?.error && <div className="small error">{s.health.error}</div>}
+                    <div><LatencySpark name={s.name} version={s.health?.checked_at} /></div>
+                  </td>
+                  <td className="num small"><UsageCell u={s.usage} /></td>
+                </tr>
               ))}
             </tbody>
           </table>
@@ -150,6 +164,7 @@ function RayWorkers() {
   const alive = nodes.filter((n) => n.state === 'ALIVE');
   const workers = alive.filter((n) => !n.head);
   const cpus = alive.reduce((sum, n) => sum + (n.cpus || 0), 0);
+  const gpus = alive.reduce((sum, n) => sum + (n.gpus || 0), 0);
   const pct = (v) => (v == null ? '—' : `${Math.round(v)}%`);
   return (
     <>
@@ -158,27 +173,37 @@ function RayWorkers() {
         <div>
           <div className="row">
             <Badge s={c.reachable ? 'up' : 'down'}>{c.reachable ? t('dashboard.ray.reachable') : t('dashboard.ray.unreachable')}</Badge>
-            {c.reachable && <span className="small">{t('dashboard.ray.summary', { count: workers.length, cpus })}</span>}
+            {c.reachable && <span className="small">{t('dashboard.ray.summary', { count: workers.length, cpus })}{gpus > 0 && ` · ${t('dashboard.ray.summaryGpus', { gpus })}`}</span>}
             <span className="muted small">{t('dashboard.ray.launcher', { launcher: c.launcher })}</span>
+            {c.dead_hidden > 0 && <span className="muted small" title={t('dashboard.ray.deadHiddenTip')}>{t('dashboard.ray.deadHidden', { count: c.dead_hidden })}</span>}
             <span className="spacer" />
             {c.dashboard && <a className="small" href={c.dashboard} target="_blank" rel="noreferrer">{t('dashboard.ray.dashboardLink')}</a>}
           </div>
           {nodes.length > 0 && (
             <table style={{ marginTop: 8 }}>
-              <thead><tr><th>{t('dashboard.ray.columns.node')}</th><th>{t('dashboard.ray.columns.state')}</th><th className="num">{t('dashboard.ray.columns.cpus')}</th><th className="num">{t('dashboard.ray.columns.cpuUse')}</th><th className="num">{t('dashboard.ray.columns.memory')}</th><th className="num">{t('dashboard.ray.columns.objectStore')}</th><th className="num">{t('dashboard.ray.columns.processes')}</th></tr></thead>
+              <thead><tr><th>{t('dashboard.ray.columns.node')}</th><th>{t('dashboard.ray.columns.state')}</th><th className="num">{t('dashboard.ray.columns.cpus')}</th><th className="num">{t('dashboard.ray.columns.cpuUse')}</th><th>{t('dashboard.ray.columns.gpus')}</th><th className="num">{t('dashboard.ray.columns.memory')}</th><th className="num">{t('dashboard.ray.columns.objectStore')}</th><th className="num">{t('dashboard.ray.columns.processes')}</th></tr></thead>
               <tbody>
                 {nodes.map((n) => (
                   <tr key={n.id || n.ip} className={n.state === 'ALIVE' ? '' : 'muted'}>
-                    <td className="small">
-                      <span className="mono">{n.ip}</span> {n.head && <span className="badge c-indigo">{t('dashboard.ray.head')}</span>}
-                      <div className="muted small" title={n.started_at ? t('dashboard.ray.startedAt', { time: fmtTime(n.started_at) }) : undefined}>{n.hostname}</div>
+                    <td className="small nowrap">
+                      <div className="mono">{n.ip || '—'}</div>
+                      <div className="muted small" title={n.started_at ? t('dashboard.ray.startedAt', { time: fmtTime(n.started_at) }) : undefined}>
+                        {n.hostname}{n.head && <> <span className="badge c-indigo">{t('dashboard.ray.head')}</span></>}
+                      </div>
                     </td>
                     <td>
                       <Badge s={n.state === 'ALIVE' ? 'up' : 'down'}>{n.state.toLowerCase()}</Badge>
                       {n.ended_at && <div className="muted small">{fmtTime(n.ended_at)}</div>}
                     </td>
-                    <td className="small num" title={n.head ? t('dashboard.ray.headTip') : undefined}>{n.cpus}{n.gpus ? ` + ${n.gpus} GPU` : ''}</td>
+                    <td className="small num" title={n.head ? t('dashboard.ray.headTip') : undefined}>{n.cpus}</td>
                     <td className="small num">{pct(n.cpu_percent)}</td>
+                    <td className="small">
+                      {n.gpu_list?.length ? n.gpu_list.map((g, i) => (
+                        <div key={i} title={g.mem_total ? t('dashboard.ray.gpuMemoryTip', { used: fmtBytes(g.mem_used), total: fmtBytes(g.mem_total) }) : undefined}>
+                          {g.name} <span className="muted nowrap">{pct(g.percent)}{g.mem_total ? ` · ${fmtBytes(g.mem_used)} / ${fmtBytes(g.mem_total)}` : ''}</span>
+                        </div>
+                      )) : (n.gpus ? `${n.gpus}` : '—')}
+                    </td>
                     <td className="small num" title={n.mem_total ? t('dashboard.ray.memoryTip', { used: fmtBytes(n.mem_used), total: fmtBytes(n.mem_total) }) : undefined}>{pct(n.mem_percent)}</td>
                     <td className="small num">{n.store_total ? `${fmtBytes(n.store_used || 0)} / ${fmtBytes(n.store_total)}` : '—'}</td>
                     <td className="small num" title={t('dashboard.ray.processesTip')}>{n.processes}</td>

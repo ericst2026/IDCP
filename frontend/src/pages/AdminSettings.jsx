@@ -6,7 +6,8 @@ import { dialog, IconButton, MultiPick, useAsync } from '../components.jsx';
 import { DataTable } from '../DataTable.jsx';
 import { ImportCard } from './Transfer.jsx';
 import { SearchSettings } from './AdminSearchSettings.jsx';
-import { currentLanguage, i18next, LANGUAGES } from '../i18n.js';
+import { TranslationSettings } from './AdminTranslation.jsx';
+import { BUILT_IN, currentLanguage, i18next, LANGUAGES, useLanguages } from '../i18n.js';
 import { useAuth } from '../auth.jsx';
 import { hereOffset, offsetLabel, UTC_OFFSETS } from '../tz.js';
 import { BrandLogo, FEATURES, LineIcon, TILE_ICONS } from '../Brand.jsx';
@@ -14,7 +15,7 @@ import { BrandLogo, FEATURES, LineIcon, TILE_ICONS } from '../Brand.jsx';
 const HERE = hereOffset(); // this computer's UTC offset, e.g. "+09:00"
 
 // tab keys; their labels: admin:settings.tabs.*
-const TABS = ['general', 'runs', 'notify', 'accounts', 'backup', 'cleanup', 'search', 'signin'];
+const TABS = ['general', 'runs', 'notify', 'accounts', 'backup', 'cleanup', 'search', 'signin', 'translation'];
 
 const LOGO_MAX = 256 * 1024;
 // texts an admin writes per language: {en, zh, fr} (a plain string, from older settings, is English)
@@ -134,6 +135,7 @@ const muted = <span className="muted small" />;
 
 /** Admin → Settings: platform rules, notifications, automatic backups and cleanup. */
 export default function AdminSettings() {
+  const languages = useLanguages();
   const { t } = useTranslation(['admin', 'common']);
   const { refresh, nameOf, reloadOptions } = useAuth();
   const data = useAsync(() => api('/admin/settings'));
@@ -188,7 +190,7 @@ export default function AdminSettings() {
             <table className="kv"><tbody>
               <tr><td>{t('settings.general.language.label')}</td><td>
               <select value={s.default_language} onChange={(e) => set('default_language', e.target.value)} className="no-i18n" style={{ width: 160 }}>
-                {LANGUAGES.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+                {languages.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
               </select>
               <div className="help">{t('settings.general.language.help')}</div>
             </td></tr>
@@ -326,13 +328,14 @@ export default function AdminSettings() {
           </>
         )}
 
+        {tab === 'translation' && <TranslationSettings s={s} setIn={setIn} />}
         {tab === 'search' && <SearchSettings s={s} defaults={data.data.defaults} set={set} setIn={setIn} next={next} timezone={s.timezone} />}
 
         {tab === 'signin' && (
           <>
             <div className="row" style={{ marginBottom: 10 }}>
               <span>{t('settings.branding.textLanguage')}</span>
-              <div className="seg no-i18n">{LANGUAGES.map(([code, label]) => <button key={code} className={textLang === code ? 'on' : ''} onClick={() => setTextLang(code)}>{label}</button>)}</div>
+              <div className="seg no-i18n">{LANGUAGES.filter(([code]) => BUILT_IN.includes(code)).map(([code, label]) => <button key={code} className={textLang === code ? 'on' : ''} onClick={() => setTextLang(code)}>{label}</button>)}</div>
               <span className="small muted">{t('settings.branding.textLanguageHelp')}</span>
             </div>
             <div className="settings-panels">

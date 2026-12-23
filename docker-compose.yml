@@ -102,8 +102,11 @@ services:
     command: node --watch src/index.js
     environment:
       IDFP_MONGO_URI: mongodb://mongo:27017/idfp
-      IDFP_RAY_DASHBOARD: http://ray-head:8265
-      IDFP_API_URL_FOR_WORKERS: http://api:8000
+      # Ray: IDCP's own head (default), or another cluster's head, set in .env (install/ray-cluster.md, step 9)
+      IDFP_RAY_DASHBOARD: ${IDFP_RAY_DASHBOARD:-http://ray-head:8265}
+      IDFP_RAY_DASHBOARD_PUBLIC: ${IDFP_RAY_DASHBOARD_PUBLIC:-http://localhost:8266}
+      # how the run drivers on the Ray cluster call back to this API
+      IDFP_API_URL_FOR_WORKERS: ${IDFP_API_URL_FOR_WORKERS:-http://api:8000}
       IDFP_DRIVER_LAUNCHER: ray
       # the time zone schedules (flows' cron, backup, cleanup) run in; set IDFP_TIMEZONE in a .env file: UTC or a UTC offset such as +09:00
       IDFP_TIMEZONE: ${IDFP_TIMEZONE:-UTC}
@@ -115,11 +118,15 @@ services:
       IDFP_JWT_SECRET: ${IDFP_JWT_SECRET:-dev-only-jwt-secret-change-me-in-production}
       IDFP_WORKER_TOKEN: ${IDFP_WORKER_TOKEN:-dev-worker-token}
       IDFP_CORS_ORIGINS: http://localhost:5280,http://127.0.0.1:5280
+      IDFP_LOCALES_DIR: /app/frontend-locales # see the locales folder under volumes
       # the search node (Search page, top-bar box); empty: search runs on MongoDB only
       IDFP_SEARCH_URL: ${IDFP_SEARCH_URL-http://search:9200}
     ports: ["8080:8000"]
     volumes:
       - ./server/src:/app/server/src
+      # the web app's locale files: Admin → Settings → Translation → "Write into the source" writes the saved texts here
+      # (development only: docker-compose.prod.yml leaves this folder out, so that button says it is not set up)
+      - ./frontend/src/locales:/app/frontend-locales
       - ./runtime:/app/runtime:ro
       - ./examples:/app/examples:ro
       - ./data/hot:/data/hot

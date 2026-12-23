@@ -1,11 +1,11 @@
 # IDFP seed operator: installed once at first start, then edited in IDFP
 name: publish_files
-version: 1.0.0
-description: Publish each input file to <backend>/<path>/<run id>/<key><ext> (a versioned result folder).
+version: 1.1.0
+description: "Publish each input file to <backend>/<path>/<run id>/: in the folders of its key (tree), or all in one folder (flat)."
 requirements: []
-changelog: Initial version (seed)
+changelog: "layout: tree (the folders of the item keys, as before) or flat (all files in one folder, / in keys written as -)"
 operators:
   - name: publish_files
     entry: publish_files.ops:PublishFiles
-    description: Publish each input file to <backend>/<path>/<run id>/<key><ext> (a versioned result folder).
+    description: "Publish each input file to <backend>/<path>/<run id>/: in the folders of its key (tree), or all in one folder (flat)."
 official: true

@@ -10,7 +10,7 @@ class UnzipFiles(Operator):
     """Members are written into the run's work area and passed on as items (key = archive key / member path)."""
 
     name = "unzip_files"
-    version = "1.0.0"
+    version = "1.0.1"
     category = "files"
     description = "Unpack .zip archives: one item per file inside."
     shape = "split"
@@ -37,7 +37,7 @@ class UnzipFiles(Operator):
                     raise ValueError(f"archive expands beyond {self.p['max_mb']} MB")
                 base, ext = os.path.splitext(path)
                 key = f"{item.key}/{base if self.p['strip_ext'] else path}"
-                uri = join(ctx.run_root, ctx.step_id, f"{item.key}/{path}")
+                uri = join(ctx.step_dir, f"{item.key}/{path}")
                 with zf.open(info) as member:  # streamed: members of any size
                     sha = ctx.storage.write_stream(uri, member)
                 yield NewItem(key=key, uri=uri, fingerprint=sha, meta={"size": info.file_size, "ext": ext.lower(), "name": os.path.basename(path)})

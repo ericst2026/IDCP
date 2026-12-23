@@ -12,6 +12,9 @@
  *          export the chosen rows; with a search or filter on, "Select all N matching" picks every matching row.
  * compact: for tables inside panels: a narrower search box (search, sorting and paging as usual).
  * initialQuery: start with this search (e.g. a link to one row), instead of the remembered one.
+ * remember: keep the search, filters and page for a while (Account → table searches): for the main lists people come
+ *          back to (flows, runs, datasets …). Other tables (a folder's files, one run's items, a dataset's columns)
+ *          start empty each time; their sort and page size are remembered either way.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -30,7 +33,7 @@ export const searchMemoryMinutes = () => {
 
 export function DataTable({ id, rows, rowKey, columns, filters = [], bulk = [], searchPlaceholder, empty, toolbar,
   onRowClick, rowClass, total, onQuery, defaultSort, filterValues, onFiltersChange, compact = false,
-  selectable = false, selection, onSelectionChange, initialQuery }) {
+  selectable = false, selection, onSelectionChange, initialQuery, remember = false }) {
   const { t } = useTranslation('common');
   const remote = typeof onQuery === 'function';
   const store = `idfp.table.${id}`;
@@ -38,11 +41,12 @@ export function DataTable({ id, rows, rowKey, columns, filters = [], bulk = [], 
     try {
       const s = JSON.parse(localStorage.getItem(store) || '{}');
       // the search, filters and page expire (sort and page size stay)
-      if (!s.at || Date.now() - s.at > searchMemoryMinutes() * 60_000) { delete s.q; delete s.filters; delete s.page; }
+      if (!remember || !s.at || Date.now() - s.at > searchMemoryMinutes() * 60_000) { delete s.q; delete s.filters; delete s.page; }
       return s;
     } catch {
       return {};
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store]);
   // the search, filters and page are remembered with the sort and size: a reload shows the same rows
   const [q, setQ] = useState(initialQuery ?? saved.q ?? '');

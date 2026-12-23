@@ -28,6 +28,14 @@ function RunGraph({ graph, onNodeClick }) {
   );
 }
 
+/** The Storage page's file browser at a file's folder (idfp://<backend>/<folder>/<file>), or null. */
+const folderLink = (uri) => {
+  const m = /^idfp:\/\/([^/]+)\/(.*)$/.exec(uri || '');
+  if (!m) return null;
+  const folder = m[2].includes('/') ? m[2].slice(0, m[2].lastIndexOf('/')) : '';
+  return `/storage?browse=${encodeURIComponent(m[1])}&prefix=${encodeURIComponent(folder)}`;
+};
+
 export default function RunDetail() {
   const { t } = useTranslation('data');
   const { id } = useParams();
@@ -251,11 +259,14 @@ export default function RunDetail() {
                 {open.preview?.kind === 'binary' && <p className="muted">{t('runDetail.item.binary', { count: open.preview.bytes })}</p>}
                 {open.preview?.kind === 'records' && <pre>{JSON.stringify(open.preview.rows, null, 2)}</pre>}
                 {open.preview?.kind === 'error' && <p className="error">{open.preview.text}</p>}
-                <button className="small" onClick={() => downloadUri(open.item.output_uri).catch((e) => setError(e.message))}>{t('runDetail.item.download')}</button>
+                <div className="row" style={{ gap: 6 }}>
+                  <button className="small" onClick={() => downloadUri(open.item.output_uri).catch((e) => setError(e.message))}>{t('runDetail.item.download')}</button>
+                  {folderLink(open.item.output_uri) && <button className="small" onClick={() => navigate(folderLink(open.item.output_uri))} title={t('runDetail.item.showFolderTip')}>{t('runDetail.item.showFolder')}</button>}
+                </div>
               </>
             ) : <p className="muted">{open.item.children != null ? t('runDetail.item.children', { count: open.item.children }) : t('runDetail.item.noOutput')}</p>}
             <h3>{t('runDetail.item.details')}</h3>
-            <table>
+            <table className="kv">
               <tbody>
                 <tr><td className="muted">{t('runDetail.item.fields')}</td><td className="mono small">{JSON.stringify(open.item.fields)}</td></tr>
                 <tr><td className="muted">{t('runDetail.item.meta')}</td><td className="mono small">{JSON.stringify(open.item.meta).slice(0, 400)}</td></tr>

@@ -76,15 +76,21 @@ export async function clusterStatus() {
   try {
     const res = await fetch(`${dashboard()}/nodes?view=summary`, { signal: AbortSignal.timeout(10_000) });
     const data = await res.json();
-    const nodes = (data?.data?.summary || []).map(slimNode)
+    const all = (data?.data?.summary || []).map(slimNode);
+    // a restarted Ray node comes back with a new id; Ray keeps the old one as DEAD until the head restarts, and
+    // after a while forgets its address. Hide a dead node when a live node runs at its address, or when its address
+    // is gone (nothing left to show); a machine that is down with a known address stays listed. The count is shown.
+    const live = new Set(all.filter((n) => n.state === 'ALIVE').map((n) => n.ip));
+    const shown = (n) => n.state === 'ALIVE' || (n.ip && !live.has(n.ip));
+    const nodes = all.filter(shown)
       .sort((a, b) => (b.head - a.head) || (a.state === 'ALIVE' ? -1 : 1) - (b.state === 'ALIVE' ? -1 : 1) || a.ip.localeCompare(b.ip));
-    return { reachable: true, dashboard: config.rayDashboardPublic, nodes };
+    return { reachable: true, dashboard: config.rayDashboardPublic, nodes, dead_hidden: all.length - nodes.length };
   } catch (e) {
     return { reachable: false, dashboard: config.rayDashboardPublic, error: String(e.message).slice(0, 300), nodes: [] };
   }
 }
 
-/** The parts of a Ray node summary worth showing: role, state, CPU, memory, object store, processes. */
+/** The parts of a Ray node summary worth showing: role, state, CPU, GPU, memory, object store, processes. */
 function slimNode(n) {
   const r = n.raylet || {};
   const total = r.resourcesTotal || {};
@@ -97,6 +103,13 @@ function slimNode(n) {
     state: r.state || 'UNKNOWN',
     cpus: total.CPU ?? 0, // CPUs Ray may schedule on (0 on the head: it only coordinates)
     gpus: total.GPU ?? 0,
+    // each GPU of the machine as the dashboard agent reads it (needs pynvml in the image): model, use now, memory
+    gpu_list: (n.gpus || []).map((g) => ({
+      name: String(g.name || '').replace(/^NVIDIA\s+(GeForce\s+)?/, ''),
+      percent: g.utilizationGpu ?? null,
+      mem_used: g.memoryUsed != null ? g.memoryUsed * 1024 * 1024 : null, // MiB → bytes
+      mem_total: g.memoryTotal != null ? g.memoryTotal * 1024 * 1024 : null,
+    })),
     memory: total.memory ?? null, // bytes Ray may hand to steps (their resources.memory)
     cpu_percent: n.cpu ?? null, // machine CPU use now
     mem_total: memTotal ?? null,

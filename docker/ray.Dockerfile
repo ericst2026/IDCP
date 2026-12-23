@@ -8,6 +8,16 @@
 #   idcp-ray-worker   joins the head at RAY_ADDRESS (default ray-head:6379) and does the work:
 #                       docker run -d --shm-size=2g -e RAY_ADDRESS=<head>:6379 -e NUM_CPUS=8 idcp-ray-worker:<version>
 #
+# GPU images: the same, plus PyTorch for CUDA 12.8 and model libraries (runtime/requirements-ray-gpu.txt). They run
+# on machines with and without GPUs, so one cluster can mix both:
+#
+#   docker build -f docker/ray.Dockerfile --target idcp-ray-head-gpu   -t idcp-ray-head-gpu:dev   .
+#   docker build -f docker/ray.Dockerfile --target idcp-ray-worker-gpu -t idcp-ray-worker-gpu:dev .
+#   docker run -d --gpus all --shm-size=16g -e RAY_ADDRESS=<head>:6379 -e NUM_CPUS=24 idcp-ray-worker-gpu:<version>
+#
+# NUM_GPUS (both kinds): how many GPUs the node offers to Ray. On a worker, empty means: Ray counts the GPUs the
+# container sees (docker run --gpus all). On the head, empty means 0: it only coordinates.
+#
 # The runtime (idfp + flowsdk) is mounted at /app/runtime in development and copied in for a self-contained image.
 # Operator packages are NOT baked in: workers download the exact version a run pinned from the control plane.
 #
@@ -49,15 +59,42 @@ ENV PYTHONPATH=/app/runtime \
     IDFP_CACHE_DIR=/tmp/idfp/inputs
 WORKDIR /app/runtime
 
-# ---- the worker: joins a head and runs the steps.
-#   RAY_ADDRESS   the head, host:port (default ray-head:6379)
-#   NUM_CPUS      how many steps this worker runs at once (default 4)
-#   NODE_IP       this worker's own address, when Ray cannot find it itself (Kubernetes sets it to the pod's address)
-FROM base AS idcp-ray-worker
-CMD ["/bin/bash", "-c", "exec ray start --address=${RAY_ADDRESS:-ray-head:6379} --num-cpus=${NUM_CPUS:-4} ${NODE_IP:+--node-ip-address=$NODE_IP} --block"]
+# The start commands of the two roles (the same in the CPU and the GPU images).
+#   worker: RAY_ADDRESS   the head, host:port (default ray-head:6379)
+#           NUM_CPUS      how many steps this worker runs at once (default 4)
+#           NUM_GPUS      GPUs offered to Ray (default: the GPUs the container sees)
+#           NODE_IP       this worker's own address, when Ray cannot find it itself (Kubernetes sets it to the pod's)
+#   head:   it only coordinates (NUM_CPUS=0, NUM_GPUS=0); drivers run here as Ray jobs, the work runs on the workers.
+#           Set NUM_CPUS / NUM_GPUS to let it work too. 6379: the port workers join on, 8265: dashboard and Jobs API
 
-# ---- the head: it only coordinates (NUM_CPUS=0); drivers run here as Ray jobs, the work runs on the workers.
-#   6379 the port workers join on, 8265 the dashboard and Jobs API
+# ---- the worker: joins a head and runs the steps.
+FROM base AS idcp-ray-worker
+CMD ["/bin/bash", "-c", "exec ray start --address=${RAY_ADDRESS:-ray-head:6379} --num-cpus=${NUM_CPUS:-4} ${NUM_GPUS:+--num-gpus=$NUM_GPUS} ${NODE_IP:+--node-ip-address=$NODE_IP} --block"]
+
+# ---- the head
 FROM base AS idcp-ray-head
 EXPOSE 6379 8265
-CMD ["/bin/bash", "-c", "exec ray start --head --num-cpus=${NUM_CPUS:-0} --port=6379 --dashboard-host=0.0.0.0 --dashboard-port=8265 ${NODE_IP:+--node-ip-address=$NODE_IP} --block"]
+CMD ["/bin/bash", "-c", "exec ray start --head --num-cpus=${NUM_CPUS:-0} --num-gpus=${NUM_GPUS:-0} --port=6379 --dashboard-host=0.0.0.0 --dashboard-port=8265 ${NODE_IP:+--node-ip-address=$NODE_IP} --block"]
+
+# ---- GPU: PyTorch (CUDA 12.8) and model libraries on top of the base (runtime/requirements-ray-gpu.txt).
+# PyTorch comes from TORCH_INDEX_URL (PyTorch's index; with a company pip server, its mirror of it), the rest from
+# PIP_INDEX_URL. Ray's pinned versions (numpy, pyarrow, ...) are kept, as in the base.
+FROM base AS gpu
+ARG TORCH_INDEX_URL=https://download.pytorch.org/whl/cu128
+# a C compiler: Triton builds a small launcher with it the first time a GPU kernel runs (torch.compile, vLLM)
+RUN command -v gcc >/dev/null \
+ || (sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc libc6-dev && sudo rm -rf /var/lib/apt/lists/*)
+COPY runtime/requirements-ray-gpu.txt /tmp/req/
+RUN --mount=type=cache,target=/home/ray/.cache/pip,uid=1000,gid=100 \
+    pip install -c /tmp/ray-pins.txt --index-url "$TORCH_INDEX_URL" "$(grep -E '^torch[^a-z_-]' /tmp/req/requirements-ray-gpu.txt | sed 's/[[:space:]]*#.*//')" \
+      $(grep -E '^mslk[^a-z_-]' /tmp/req/requirements-ray-gpu.txt | sed 's/[[:space:]]*#.*//') \
+ && grep -vE '^[[:space:]]*(#|$)|^(torch|mslk)[^a-z_-]' /tmp/req/requirements-ray-gpu.txt | sed 's/[[:space:]]*#.*//' > /tmp/gpu-rest.txt \
+ && pip install -c /tmp/ray-pins.txt -r /tmp/gpu-rest.txt \
+ && python -c "import torch, sentence_transformers, xformers.ops; print('torch', torch.__version__, 'cuda', torch.version.cuda)"
+
+FROM gpu AS idcp-ray-worker-gpu
+CMD ["/bin/bash", "-c", "exec ray start --address=${RAY_ADDRESS:-ray-head:6379} --num-cpus=${NUM_CPUS:-4} ${NUM_GPUS:+--num-gpus=$NUM_GPUS} ${NODE_IP:+--node-ip-address=$NODE_IP} --block"]
+
+FROM gpu AS idcp-ray-head-gpu
+EXPOSE 6379 8265
+CMD ["/bin/bash", "-c", "exec ray start --head --num-cpus=${NUM_CPUS:-0} --num-gpus=${NUM_GPUS:-0} --port=6379 --dashboard-host=0.0.0.0 --dashboard-port=8265 ${NODE_IP:+--node-ip-address=$NODE_IP} --block"]

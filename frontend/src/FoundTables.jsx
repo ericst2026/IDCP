@@ -35,7 +35,12 @@ export async function addFound(id, body, { t, navigate }) {
   }
 }
 
-export default function FoundTables({ type, name, find = '' }) {
+/**
+ * measured (storage backends): the last size measurement (usage: bytes, folders = top-level folders with their bytes).
+ * With it, the table is one list of folders: every top-level folder with its size and share, and the folders the scan
+ * found (with their files and columns) in the same rows, sub-folders under their top-level folder.
+ */
+export default function FoundTables({ type, name, find = '', onBrowse, measured }) {
   const { t } = useTranslation('data');
   const { nameOf } = useAuth();
   const d = useAsync(() => api(`/scan/${type}/${enc(name)}`), [type, name]);
@@ -58,22 +63,45 @@ export default function FoundTables({ type, name, find = '' }) {
     try { await api(`/scan/${type}/${enc(name)}/run`, { method: 'POST' }); d.reload(); } catch (e) { setError(e.message); }
   };
   const folders = x.source.scan === 'folders';
-  const rows = x.tables || [];
+  const found = x.tables || [];
+  const merged = folders && measured?.folders;
+  let rows = found;
+  if (merged) {
+    // one row per folder: a top-level folder carries its measured size; what the scan found fills in files, columns, dataset
+    const byPath = new Map(found.map((f) => [f.path, { ...f, top: f.path.split('/').length === 1 }]));
+    for (const m of measured.folders) {
+      const path = m.folder === '.' ? '' : m.folder;
+      const r = byPath.get(path) || { _id: `m:${path}`, path, name: path, object: 'folder', unscanned: true,
+        parent: path !== '' && found.some((f) => f.path.startsWith(`${path}/`)) }; // the scan read its sub-folders (rows below it)
+      byPath.set(path, { ...r, top: true, bytes: m.bytes, share: measured.bytes ? m.bytes / measured.bytes : 0 });
+    }
+    rows = [...byPath.values()];
+  }
+  const openRow = (f) => (f.unscanned ? onBrowse?.(name, f.path) : setOpen(f._id));
+  const label = (f) => (f.path === '' ? t('storage.details.all.topFiles') : folders ? f.path : f.name);
   const objectLabel = (o) => t(`scan.objects.${o}`, { defaultValue: o });
   const columns = [
     { key: 'path', label: t(folders ? 'scan.columns.folder' : 'scan.columns.name'), search: (f) => `${f.path} ${f.comment || ''} ${(f.column_names || []).join(' ')}`,
+      sort: (f) => f.path,
       render: (f) => <>
-        <button className="link" onClick={(e) => { e.stopPropagation(); setOpen(f._id); }}>{folders ? f.path : f.name}</button>
+        <button className="link" style={merged && !f.top ? { paddingLeft: 16 * (f.path.split('/').length - 1) } : undefined}
+          title={f.unscanned ? t('storage.details.all.openTip') : undefined} onClick={(e) => { e.stopPropagation(); openRow(f); }}>{label(f)}</button>
         {!folders && f.schema && <span className="small muted"> · {f.schema}</span>}
         {f.comment && <div className="small muted clamp2" title={f.comment}>{firstLine(f.comment)}</div>}
       </> },
     { key: 'object', label: t('common:columns.kind'), render: (f) => <Badge s="">{objectLabel(f.object)}</Badge> },
     { key: 'column_count', label: t('scan.columns.columns'), className: 'num', render: (f) => <>{f.column_count || ''}{f.comments > 0 && <div className="small muted">{t('scan.commentCount', { count: f.comments })}</div>}</> },
     ...(folders
-      ? [{ key: 'files', label: t('scan.columns.files'), className: 'num', sort: (f) => f.files?.count ?? null, render: (f) => <>{fmtCount(f.files?.count)}{f.partial ? '+' : ''}<div className="small muted">{Object.keys(f.files?.types || {}).slice(0, 3).join(' ')}</div></> }]
+      ? [{ key: 'files', label: t('scan.columns.files'), className: 'num', sort: (f) => f.files?.count ?? null,
+        render: (f) => <>{onBrowse && f.files
+          ? <button className="link" title={t('scan.detail.showFilesTip')} onClick={(e) => { e.stopPropagation(); onBrowse(name, f.path); }}>{fmtCount(f.files.count)}{f.partial ? '+' : ''}</button>
+          : <>{fmtCount(f.files?.count)}{f.partial ? '+' : ''}</>}<div className="small muted">{Object.keys(f.files?.types || {}).slice(0, 3).join(' ')}</div></> }]
       : [{ key: 'rows', label: t('scan.columns.rows'), className: 'num', sort: (f) => f.rows ?? null, render: (f) => fmtCount(f.rows) }]),
     { key: 'bytes', label: t('scan.columns.size'), className: 'num small', sort: (f) => f.bytes ?? null, render: (f) => (f.bytes != null ? fmtBytes(f.bytes) : '') },
-    { key: 'dataset', label: t('scan.columns.dataset'), sort: (f) => (f.dataset ? 1 : 0), render: (f) => (f.dataset
+    ...(merged ? [{ key: 'share', label: t('storage.details.all.share'), className: 'num small muted', sort: (f) => f.share ?? -1, render: (f) => (f.share != null ? `${Math.round(f.share * 100)}%` : '') }] : []),
+    { key: 'dataset', label: t('scan.columns.dataset'), sort: (f) => (f.dataset ? 1 : 0), render: (f) => (f.unscanned
+      ? !f.parent && <span className="small muted" title={t('scan.notScannedFolderTip')}>{t(f.path === 'runs' ? 'scan.runsFolder' : 'scan.notScannedFolder')}</span>
+      : f.dataset
       ? <Link to={datasetLink(f.dataset)} onClick={(e) => e.stopPropagation()}>{t('scan.isDataset')}</Link>
       : x.may_add ? <AddButton id={f._id} small /> : <span className="small muted">{t('scan.notRegistered')}</span>) },
   ];
@@ -84,7 +112,7 @@ export default function FoundTables({ type, name, find = '' }) {
   ];
   return (
     <div className="stack">
-      <p className="small muted" style={{ margin: 0 }}>{t(folders ? 'scan.introFolders' : 'scan.intro')}</p>
+      <p className="small muted" style={{ margin: 0 }}>{t(merged ? 'scan.introMerged' : folders ? 'scan.introFolders' : 'scan.intro')}</p>
       <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         {x.may_scan && <button onClick={scanNow} disabled={running}>{running ? t('scan.scanning') : t('scan.scanNow')}</button>}
         <ScanStatus x={x} nameOf={nameOf} />
@@ -92,8 +120,9 @@ export default function FoundTables({ type, name, find = '' }) {
       {error && <p className="error" style={{ margin: 0 }}>{error}</p>}
       <ScanSettings x={x} type={type} name={name} onSaved={d.reload} />
       <DataTable id={`found-${type}`} key={`${type}:${name}:${find}`} initialQuery={find || undefined} rows={rows} rowKey={(f) => f._id} columns={columns} filters={filters}
-        onRowClick={(f) => setOpen(f._id)} searchPlaceholder={t('scan.search')} empty={x.last ? t('scan.empty') : t('scan.never')} />
-      {open && <FoundTableModal id={open} onClose={() => setOpen(null)} onChanged={d.reload} />}
+        defaultSort={merged ? { key: 'path', dir: 1 } : undefined} onRowClick={openRow} searchPlaceholder={t('scan.search')} empty={x.last ? t('scan.empty') : t('scan.never')} />
+      {open && <FoundTableModal id={open} onClose={() => setOpen(null)} onChanged={d.reload}
+        onBrowse={onBrowse && ((path) => { setOpen(null); onBrowse(name, path); })} />}
     </div>
   );
 }
@@ -208,18 +237,18 @@ function AddButton({ id, small, body }) {
 }
 
 /** One found table: what the scan read, and Add as dataset / a first description. */
-export function FoundTableModal({ id, onClose }) {
+export function FoundTableModal({ id, onClose, onBrowse }) {
   const { t } = useTranslation('data');
   const f = useAsync(() => api(`/found-tables/${enc(id)}`), [id]);
   return (
     <Modal medium title={f.data ? `${f.data.source} · ${f.data.path}` : t('common:loading')} onClose={onClose}>
       {f.error && <p className="error">{f.error.message}</p>}
-      {f.data && <FoundTableDetails f={f.data} />}
+      {f.data && <FoundTableDetails f={f.data} onBrowse={onBrowse} />}
     </Modal>
   );
 }
 
-export function FoundTableDetails({ f }) {
+export function FoundTableDetails({ f, onBrowse }) {
   const { t } = useTranslation('data');
   const navigate = useNavigate();
   const [desc, setDesc] = useState(null);
@@ -233,8 +262,13 @@ export function FoundTableDetails({ f }) {
         {f.comment && <tr><td>{t('scan.detail.comment')}</td><td className="prewrap">{f.comment}</td></tr>}
         {f.rows != null && <tr><td>{t('scan.columns.rows')}</td><td>{fmtCount(f.rows)} <span className="small muted">{t('scan.detail.estimate')}</span></td></tr>}
         {f.bytes != null && <tr><td>{t('scan.columns.size')}</td><td>{fmtBytes(f.bytes)}</td></tr>}
-        {f.files && <tr><td>{t('scan.columns.files')}</td><td>{t('scan.detail.files', { count: f.files.count, folders: f.files.folders })}{f.partial ? ` ${t('scan.detail.partial')}` : ''}
-          <div className="small muted">{Object.entries(f.files.types || {}).map(([k, n]) => `${k} ${n}`).join(' · ')}</div></td></tr>}
+        {f.files && <tr><td>{t('scan.columns.files')}</td><td>
+          <div className="row" style={{ gap: 12, alignItems: 'center' }}>
+            <div>{t('scan.detail.files', { count: f.files.count, folders: f.files.folders })}{f.partial ? ` ${t('scan.detail.partial')}` : ''}
+              <div className="small muted">{Object.entries(f.files.types || {}).map(([k, n]) => `${k} ${n}`).join(' · ')}</div></div>
+            <span className="spacer" />
+            {folders && onBrowse && <button className="small" title={t('scan.detail.showFilesTip')} onClick={() => onBrowse(f.path)}>{t('scan.detail.showFiles')}</button>}
+          </div></td></tr>}
         {f.sample_file && <tr><td>{t('scan.detail.sample')}</td><td><code>{f.sample_file}</code> <span className="small muted">{t('scan.detail.sampleHelp')}</span></td></tr>}
         {f.sampled != null && <tr><td>{t('scan.detail.sample')}</td><td className="small muted">{t('scan.detail.sampledDocs', { count: f.sampled })}</td></tr>}
         <tr><td>{t('scan.detail.scanned')}</td><td>{fmtTime(f.scanned_at)}<span className="small muted"> · {t('scan.detail.firstSeen', { time: fmtTime(f.first_seen) })}</span></td></tr>

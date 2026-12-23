@@ -223,7 +223,14 @@
       "export": "Exporter comme jeu de données (d’autres flux peuvent le lire)",
       "exportPlaceholder": "ex. ocr-md",
       "exportHelp": "Chaque exécution réussie d’une version publiée ajoute une version de ce jeu de données. D’autres flux le lisent avec asset_items, ou démarrent quand il a une nouvelle version.",
-      "openDataset": "Ouvrir la page du jeu de données"
+      "openDataset": "Ouvrir la page du jeu de données",
+      "folder": "Écrire dans un dossier de sortie",
+      "folderHelp": "Les fichiers vont dans un dossier de votre choix, conservé au nettoyage des exécutions, au lieu de la zone de travail de l'exécution. Chaque exécution écrit dans son propre sous-dossier, nommé d'après l'exécution.",
+      "backend": "Stockage",
+      "path": "Dossier",
+      "pathPlaceholder": "ex. tables/ma-table",
+      "browse": "Parcourir…",
+      "whereFolder": "Les sorties vont dans le dossier de sortie : <code>{{path}}</code>."
     }
   },
   "palette": {

@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const LANGS = ['zh', 'fr']; // column order in messages.json
+const LANGS = ['zh', 'fr', 'ja']; // column order in messages.json (a missing column: English)
 const file = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'locales', 'messages.json');
 const { messages = {}, words = {} } = JSON.parse(fs.readFileSync(file, 'utf8'));
 
@@ -27,7 +27,7 @@ const patterns = Object.keys(messages)
   })
   .sort((a, b) => b.fixed - a.fixed);
 
-/** 'zh' | 'fr' | null (English) from a language code or an Accept-Language header. */
+/** 'zh' | 'fr' | 'ja' | null (English) from a language code or an Accept-Language header. */
 export function langOf(header) {
   const first = String(header || '').split(',')[0].trim().toLowerCase().slice(0, 2);
   return LANGS.includes(first) ? first : null;
@@ -49,7 +49,7 @@ function tr(text, col, depth) {
   if (depth < 3 && text.includes('; ')) {
     const parts = text.split('; ');
     const done = parts.map((x) => tr(x, col, depth + 1));
-    if (done.every((x, i) => x !== parts[i])) return done.join(col === 0 ? '；' : ' ; ');
+    if (done.every((x, i) => x !== parts[i])) return done.join(LANGS[col] === 'fr' ? ' ; ' : '；');
   }
   for (const p of patterns) {
     const m = text.match(p.re);
@@ -62,7 +62,7 @@ function tr(text, col, depth) {
   return text;
 }
 
-/** Translate one English message for `lang` ('zh', 'fr'; anything else: unchanged). */
+/** Translate one English message for `lang` ('zh', 'fr', 'ja'; anything else: unchanged). */
 export function translate(text, lang) {
   const col = LANGS.indexOf(lang);
   if (col < 0 || typeof text !== 'string') return text;

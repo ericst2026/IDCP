@@ -10,7 +10,8 @@ export const DEFAULTS = () => ({
   // dates and times for people who have not chosen (Account → Preferences): dots 2026.12.31. / 2026.12.31 14:05:09,
   // iso 2026-12-31, slash 2026/12/31, dmy 31/12/2026, mdy 12/31/2026 (all with HH:mm:ss)
   date_format: 'dots',
-  default_language: 'en', // the UI language of people who have not chosen one (en, zh, fr)
+  default_language: 'en', // the UI language of people who have not chosen one (utils/languages.js)
+  ui_languages: [], // languages added in Admin → Settings → Translation: [{code, label, name, by, at}] (utils/languages.js)
   allow_registration: config.allowRegistration,
   default_work_storage: config.runRootBackend,
   password_min_length: 8,
@@ -43,6 +44,11 @@ export const DEFAULTS = () => ({
   // column tags that mean personal data (such columns are left out unless the owner picks them)
   content_search: { max_datasets: 300, max_index_mb: 2048, concurrent: 1, cpus: 1, check_minutes: config.contentCheckMinutes || 60,
     passage_chars: 1000, passage_overlap: 100, personal_tags: ['pii', 'personal', 'personal-data'] },
+  // Admin → Settings → Translation: the model that suggests UI translations (translate mode, bulk translation):
+  // servers [{id, url: an OpenAI-compatible chat API (vLLM: http://host:8000/v1), model, api_key (sealed), enabled}]
+  // that share the work, each with its own prompt or none; the shared prompt ('': routes/i18n.js DEFAULT_PROMPT);
+  // temperature, requests at once per server, texts per request, the longest wait (seconds), extra request fields (JSON)
+  translation: { servers: [], prompt: '', temperature: 0.2, concurrency: 4, batch_size: 40, timeout_s: 300, extra: '' },
   backup: { enabled: false, cron: '0 2 * * *', backend: 'warm', path: 'backups', include_secrets: false, keep: 7 },
   cleanup: { enabled: false, cron: '0 3 * * *', older_than_days: 30, keep_last_per_flow: 5 },
 });

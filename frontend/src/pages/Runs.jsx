@@ -60,7 +60,7 @@ export default function Runs() {
     <div>
       <div className="row"><h1>{t('runs.title')}</h1></div>
       <p className="muted">{t('runs.intro')}</p>
-      <DataTable id="runs" rows={data.rows} total={data.total} onQuery={setQuery} rowKey={(r) => r._id} bulk={bulk}
+      <DataTable id="runs" remember rows={data.rows} total={data.total} onQuery={setQuery} rowKey={(r) => r._id} bulk={bulk}
         columns={columns} filters={filters} defaultSort={{ key: 'created', dir: -1 }}
         searchPlaceholder={t('runs.search')} empty={t('runs.empty')} onRowClick={(r) => navigate(`/runs/${r._id}`)} />
     </div>

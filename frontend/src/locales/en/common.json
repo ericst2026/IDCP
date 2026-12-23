@@ -175,5 +175,36 @@
   "searchSelect": {
     "placeholder": "Type to search…",
     "more": "{{shown}} of {{total}} shown: type to narrow"
+  },
+  "translate": {
+    "menuOn": "Translate mode",
+    "menuOff": "Leave translate mode",
+    "bar": {
+      "title": "Translate mode",
+      "help": "Alt+click a text to translate it into the language chosen here; the screens stay in English. Outline: green translated, orange draft, red missing.",
+      "pick": "Choose the language to translate into.",
+      "exit": "Exit"
+    },
+    "editor": {
+      "title": "Translate into {{lang}}",
+      "key": "Key",
+      "text": "Text",
+      "form": "Plural form “{{form}}”",
+      "shared": "Shared text",
+      "sharedHelp": "One translation for every screen that shows this English text ({{file}}). To translate it differently per screen, the screen must use its own key.",
+      "reviewed": "Reviewed (a draft otherwise)",
+      "remove": "Remove saved text",
+      "save": "Save",
+      "model": "Model:",
+      "use": "Use",
+      "asking": "Asking the model…",
+      "askAgain": "Ask the model again"
+    },
+    "state": {
+      "reviewed": "reviewed",
+      "draft": "draft",
+      "file": "from the file",
+      "missing": "missing (English shown)"
+    }
   }
 }

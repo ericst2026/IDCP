@@ -162,9 +162,36 @@ def inspect_source(code: str, class_name: str | None = None) -> dict:
                 consts[node.targets[0].id] = _literal(node.value, consts)
             except (ValueError, SyntaxError, TypeError):
                 pass
-    out: dict[str, Any] = {"class": target.name}
+    by_name = {c.name: c for c in classes}
+    out: dict[str, Any] = {"class": target.name, **_declared(target, by_name, consts)}
+    methods = {n.name for n in target.body if isinstance(n, ast.FunctionDef)}
+    if {"partial", "combine"} <= methods:
+        out["parallel"] = True  # an aggregate that runs in slices on many workers, then combines them
+    # what a run would refuse is reported at Check / publish, not at the first run
+    for key, allowed in (("shape", _SHAPES), ("input_kind", _INPUT_KINDS)):
+        if key in out and out[key] not in allowed:
+            raise ValueError(f"{key} {out[key]!r} is not one of: {', '.join(allowed)}")
+    have = _methods(target, by_name)
+    if have is not None:
+        source = out.get("shape") == "source"
+        if source and "list" not in have:
+            raise ValueError(f"class {target.name} has no `list` method (a SourceOperator yields its items from list)")
+        if not source and not ({"process", "process_batch"} & have or {"partial", "combine"} <= have):
+            raise ValueError(f"class {target.name} has no `process` method (or process_batch)")
+    return out
+
+
+def _declared(target: ast.ClassDef, by_name: dict, consts: dict, seen: frozenset = frozenset()) -> dict[str, Any]:
+    """A class's declarations (params, shape, ...), with those of its base classes in the same file under them:
+    `class OcrfixShardStep(OcrfixStep)` keeps OcrfixStep's params unless it sets its own."""
+    out: dict[str, Any] = {}
+    for b in reversed(target.bases):  # the first base wins, as in Python's lookup: apply it last
+        base = by_name.get(_base_name(b))
+        if base is not None and base.name not in seen | {target.name}:
+            out.update(_declared(base, by_name, consts, seen | {target.name}))
     if any(_base_name(b) == "SourceOperator" for b in target.bases):
         out["shape"] = "source"
+    out.pop("has_batch", None)
     for node in target.body:
         targets: list[str] = []
         value = None
@@ -195,20 +222,8 @@ def inspect_source(code: str, class_name: str | None = None) -> dict:
                     pass
         if isinstance(node, ast.FunctionDef) and node.name == "process_batch":
             out["has_batch"] = True
-    methods = {n.name for n in target.body if isinstance(n, ast.FunctionDef)}
-    if {"partial", "combine"} <= methods:
-        out["parallel"] = True  # an aggregate that runs in slices on many workers, then combines them
-    # what a run would refuse is reported at Check / publish, not at the first run
-    for key, allowed in (("shape", _SHAPES), ("input_kind", _INPUT_KINDS)):
-        if key in out and out[key] not in allowed:
-            raise ValueError(f"{key} {out[key]!r} is not one of: {', '.join(allowed)}")
-    have = _methods(target, {c.name: c for c in classes})
-    if have is not None:
-        source = out.get("shape") == "source"
-        if source and "list" not in have:
-            raise ValueError(f"class {target.name} has no `list` method (a SourceOperator yields its items from list)")
-        if not source and not ({"process", "process_batch"} & have or {"partial", "combine"} <= have):
-            raise ValueError(f"class {target.name} has no `process` method (or process_batch)")
+    if "process_batch" in (_methods(target, by_name) or set()):
+        out["has_batch"] = True  # also when a base class in this file has it
     return out
 
 

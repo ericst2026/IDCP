@@ -2,7 +2,8 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import { api, getToken, setToken } from './api.js';
 import { applyTheme } from './theme.js';
 import { setDateFormat } from './api.js';
-import { currentLanguage, i18next, setLanguage } from './i18n.js';
+import { addLanguages, currentLanguage, i18next, setLanguage } from './i18n.js';
+import { loadSaved } from './translations.js';
 
 const AuthCtx = createContext(null);
 const RANK = { viewer: 0, engineer: 1, admin: 2 };
@@ -54,6 +55,8 @@ export function AuthProvider({ children }) {
     if (o?.search_memory_minutes !== undefined) localStorage.setItem('idfp.table.searchMinutes.default', String(o.search_memory_minutes));
     if (o?.timezone) localStorage.setItem('idfp.timezone', o.timezone);
     if (o?.default_language) localStorage.setItem('idfp.lang.default', o.default_language);
+    addLanguages(o?.languages); // languages added in Admin → Settings → Translation
+    loadSaved(currentLanguage()); // their texts (and those saved for built-in ones), also on the sign-in page
   }).catch(() => {});
   useEffect(() => { reloadOptions(); }, []);
   // the browser tab: its title and icon follow the branding (and the language)

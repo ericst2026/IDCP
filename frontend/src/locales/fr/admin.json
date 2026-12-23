@@ -149,7 +149,8 @@
       "backup": "Sauvegardes",
       "cleanup": "Nettoyage",
       "search": "Recherche",
-      "signin": "Image de marque et connexion"
+      "signin": "Image de marque et connexion",
+      "translation": "Traduction"
     },
     "save": "Enregistrer les paramètres",
     "saved": "Enregistré à {{time}}.",
@@ -575,6 +576,80 @@
           "failed": "échec"
         },
         "searchDatasets": "Rechercher des jeux de données…"
+      }
+    },
+    "translation": {
+      "model": {
+        "title": "Modèle de traduction",
+        "help": "Un modèle conversationnel qui propose des traductions des textes des écrans, en mode traduction et pour tous les textes manquants d’un coup : tout serveur compatible OpenAI, par exemple vLLM avec Qwen. Le serveur API l’appelle ; les navigateurs jamais.",
+        "url": "Adresse",
+        "name": "Modèle",
+        "key": "Clé d’API",
+        "keySet": "définie (saisissez-en une nouvelle pour la changer)",
+        "clearKey": "Supprimer",
+        "temperature": "Température",
+        "concurrency": "Requêtes simultanées",
+        "concurrencyHelp": "par serveur, pour traduire tous les textes manquants",
+        "batch": "Textes par requête",
+        "batchHelp": "textes envoyés ensemble dans une requête",
+        "timeout": "Attente maximale",
+        "seconds": "secondes",
+        "extra": "Champs de requête supplémentaires",
+        "extraHelp": "Un objet JSON ajouté à chaque requête, par exemple {\"chat_template_kwargs\": {\"enable_thinking\": false}} pour un modèle Qwen3 sur vLLM.",
+        "test": "Tester",
+        "testing": "Test…",
+        "testHelp": "Interroge chaque serveur, même ceux qui sont inactifs. Utilise les réglages enregistrés : enregistrez d’abord.",
+        "testOk": "Réponse en {{ms}} ms :",
+        "servers": "Serveurs",
+        "on": "Actif",
+        "add": "Ajouter un serveur",
+        "remove": "Supprimer",
+        "serversHelp": "Pour chacun : une API compatible OpenAI terminée par /v1 (vLLM : http://<hôte>:8000/v1) et le nom du modèle servi (vLLM : --served-model-name). Les serveurs actifs se partagent le travail : les textes isolés passent à tour de rôle, tous les textes manquants sont répartis entre eux ; un serveur qui ne répond plus est écarté. La clé d’API seulement si le serveur en demande une (conservée chiffrée).",
+        "prompt": "Prompt",
+        "promptHelp": "Ce qui est dit au modèle avant les textes ; {language} devient le nom anglais de la langue. IDCP envoie ensuite les textes en JSON ({\"glossary\": {…}, \"texts\": [{\"id\", \"text\", \"key\", \"screen\", \"element\", \"nearby\"}]}) ; le prompt doit demander un seul objet JSON, l’id de chaque texte comme clé et sa traduction comme valeur.",
+        "serverPromptHelp": "Le prompt propre à ce serveur, pour un modèle qui a besoin d’autres mots ; vide : le prompt partagé ci-dessus.",
+        "promptButton": "Prompt",
+        "ownPrompt": "Prompt propre",
+        "defaultPrompt": "Revenir au prompt par défaut",
+        "promptOwn": "modifié : enregistré tel quel",
+        "promptFallback": "celui par défaut : modifiez le texte pour le changer"
+      },
+      "lang": {
+        "screens": "Traduire sur les écrans",
+        "bulk": "Traduire {{count}} textes manquants avec le modèle",
+        "stop": "Arrêter",
+        "export": "Exporter les fichiers",
+        "write": "Écrire dans les sources",
+        "writeHelp": "Écrire les fichiers dans frontend/src/locales sur le serveur API (nécessite IDFP_LOCALES_DIR ; une machine de développement).",
+        "written": "{{count}} fichiers écrits dans {{folder}}.",
+        "summary": "{{total}} textes : {{file}} % des fichiers, {{reviewed}} % relus ici, {{draft}} % brouillons, {{missing}} % manquants (affichés en anglais).",
+        "cols": "textes · fichiers / relus / brouillons / manquants",
+        "row": "{{file}} / {{reviewed}} / {{draft}} / {{missing}}",
+        "dict": "dictionnaire (textes partagés)",
+        "job": {
+          "running": "Le modèle traduit : {{done}} sur {{total}} textes, {{failed}} en échec.",
+          "done": "{{done}} sur {{total}} textes traduits en brouillon ; {{failed}} en échec.",
+          "stopped": "Arrêté après {{done}} sur {{total}} textes ; {{failed}} en échec.",
+          "failed": "La traduction s’est arrêtée sur une erreur après {{done}} sur {{total}} textes."
+        },
+        "serverDone": "{{done}} textes",
+        "serverStopped": "arrêté après {{done}} textes (pas de réponse)",
+        "useAll": "Tous les serveurs actifs",
+        "useHelp": "Le modèle qui traduit les textes manquants",
+        "off": "inactif"
+      },
+      "languages": {
+        "title": "Langues",
+        "help": "Les langues que chacun peut choisir pour les écrans. Une langue ajoutée ici apparaît aussitôt dans les menus de langue ; ses textes sont ceux enregistrés ici (mode traduction, ou le modèle ci-dessous), l’anglais là où il n’y en a pas encore. L’export donne ses fichiers, à mettre plus tard dans les sources. Les messages du serveur restent en anglais dans une langue ajoutée.",
+        "builtIn": "Intégrées (fichiers dans les sources) :",
+        "code": "Code",
+        "label": "Nom dans son menu",
+        "name": "Nom en anglais",
+        "addedBy": "Ajoutée par",
+        "add": "Ajouter la langue",
+        "remove": "Retirer",
+        "removeConfirm": "Retirer {{label}} des menus de langue ? Ses textes enregistrés restent : l’ajouter à nouveau les ramène. Ceux qui l’avaient choisie voient l’anglais.",
+        "formHelp": "Code : le code ISO 639 de la langue, 2 ou 3 lettres minuscules (es, de, ko …) : les navigateurs dans cette langue la prennent d’eux-mêmes. Nom dans son menu : tel que l’écrivent ceux qui la parlent (Español). Nom en anglais : ce qui est dit au modèle (Spanish)."
       }
     }
   },

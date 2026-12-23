@@ -18,7 +18,7 @@ const newBackend = (kind) => ({
   s3: { endpoint: '', bucket: '', access_key: '', secret_key: '', region: '' }, posix: { path: '' },
 });
 
-const TIER_ORDER = ['cold', 'warm', 'hot'];
+export const TIER_ORDER = ['cold', 'warm', 'hot'];
 /** Backends grouped by tier, cold → warm → hot (other labels after them). */
 function byTier(list) {
   const groups = {};
@@ -27,7 +27,7 @@ function byTier(list) {
 }
 
 /** Space used, from the background measurement: used (+ when approximate), files, and free of total for a disk. */
-function UsageCell({ u }) {
+export function UsageCell({ u }) {
   const { t } = useTranslation('data');
   if (!u) return <span className="muted">{t('storage.usage.notMeasured')}</span>;
   const plus = u.approximate ? '+' : '';
@@ -42,7 +42,7 @@ function UsageCell({ u }) {
 }
 
 /** The last 24 h of health checks as a sparkline: latency over time, red marks where it was down. */
-function LatencySpark({ name, version }) {
+export function LatencySpark({ name, version }) {
   const { t } = useTranslation('data');
   const m = useAsync(() => api(`/storage/${enc(name)}/metrics`, { query: { hours: 24 } }), [name, version]);
   const pts = m.data || [];
@@ -148,6 +148,8 @@ export default function Storage() {
   // a link to a backend's found folders (search results): ?backend=<name>&tab=tables&find=<folder>
   const [params] = useSearchParams();
   useEffect(() => { if (params.get('backend')) setSelected(params.get('backend')); }, [params]);
+  // a link to a folder (run page: an item's folder): ?browse=<backend>&prefix=<folder>
+  useEffect(() => { if (params.get('browse')) openBrowse(params.get('browse'), params.get('prefix') || ''); }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [downloading, setDownloading] = useState(null);
   const [browseError, setBrowseError] = useState('');
@@ -189,6 +191,17 @@ export default function Storage() {
     try {
       await api(`/storage/${enc(browse.name)}/folders`, { method: 'POST', body: { path } });
       await openBrowse(browse.name, path);
+    } catch (e) {
+      setBrowseError(e.message);
+    }
+  };
+  const removeFolder = async (d) => {
+    const path = d.uri.split('/').slice(3).join('/').replace(/\/+$/, '');
+    if (!(await dialog.confirm({ title: t('storage.upload.deleteFolderTitle'), message: t('storage.upload.deleteFolderConfirm', { name: `${path}/` }), danger: true, confirmLabel: t('storage.upload.delete') }))) return;
+    try {
+      const r = await api(`/storage/${enc(browse.name)}/folders`, { method: 'DELETE', query: { path } });
+      await openBrowse(browse.name, browse.prefix);
+      await dialog.alert({ message: t('storage.upload.folderDeleted', { name: `${path}/`, files: r.files, size: fmtBytes(r.bytes) }) });
     } catch (e) {
       setBrowseError(e.message);
     }
@@ -293,7 +306,7 @@ export default function Storage() {
           {can('engineer') && !upload && <p className="small muted">{t('storage.upload.dropHint')}</p>}
           {browseError && <p className="error">{browseError}</p>}
           {browse.truncated && <p className="small muted">{t('storage.browse.truncated', { count: browse.dirs.length + browse.files.length })}</p>}
-          <DataTable id="storage-browse" rowKey={(e) => e.uri} empty={t('storage.browse.empty')} searchPlaceholder={t('storage.browse.search')}
+          <DataTable id="storage-browse" key={`${browse.name}:${browse.prefix}`} rowKey={(e) => e.uri} empty={t('storage.browse.empty')} searchPlaceholder={t('storage.browse.search')}
             toolbar={<>
               {browse.prefix && <IconButton icon="up" side="bottom" label={t('storage.browse.up')} tip={t('storage.browse.up')} onClick={() => openBrowse(browse.name, browse.prefix.split('/').slice(0, -1).join('/'))} />}
               {can('engineer') && <IconButton icon="upload" side="bottom" label={t('storage.upload.files')} tip={t('storage.upload.filesTip')} disabled={Boolean(upload)} onClick={() => fileInput.current?.click()} />}
@@ -310,12 +323,14 @@ export default function Storage() {
               { key: 'name', label: t('storage.browse.columns.name'), className: 'mono small', sort: (e) => `${e.dir ? 0 : 1}${e.name}`, render: (e) => (e.dir ? `📁 ${e.name}/` : e.name) },
               { key: 'size', label: t('storage.browse.columns.size'), className: 'small muted num', render: (e) => (e.dir ? '' : fmtBytes(e.size)) },
               { key: 'modified', label: t('storage.browse.columns.modified'), className: 'small muted', render: (e) => (e.modified ? fmtTime(e.modified) : '') },
-              { key: 'dl', label: '', sortable: false, className: 'actions', render: (e) => !e.dir && (
+              { key: 'dl', label: '', sortable: false, className: 'actions', render: (e) => (e.dir ? (
+                can('admin') && <IconButton icon="trash" danger label={t('storage.upload.deleteFolder')} tip={t('storage.upload.deleteFolderTip')} onClick={(ev) => { ev.stopPropagation(); removeFolder(e); }} />
+              ) : (
                 <>
                   <IconButton icon="download" label={t('storage.browse.download')} tip={downloading === e.uri ? t('storage.browse.downloading') : t('storage.browse.downloadTip')} disabled={downloading === e.uri} onClick={(ev) => { ev.stopPropagation(); download(e.uri); }} />
                   {can('admin') && <IconButton icon="trash" danger label={t('storage.upload.delete')} tip={t('storage.upload.deleteTip')} onClick={(ev) => { ev.stopPropagation(); removeFile(e); }} />}
                 </>
-              ) },
+              )) },
             ]}
             filters={[{ key: 'type', label: t('storage.browse.filters.type'), options: [{ value: 'dir', label: t('storage.browse.filters.folders') }, { value: 'file', label: t('storage.browse.filters.files') }], test: (e, v) => (v === 'dir') === Boolean(e.dir) }]} />
           </div>
@@ -414,13 +429,43 @@ function BackendForm({ initial, isNew, onClose, onBack, onSaved }) {
   );
 }
 
-/** Space used by run files: per storage backend and per flow (biggest first), to decide what to delete. */
-/** Run space per flow on a backend: runs, size, largest run. */
-const flowUsageColumns = (t) => [
-  { key: 'flow_name', label: t('storage.details.flows.flow'), render: (f) => <Link to={`/flows/${f.flow_id}`}>{f.flow_name}</Link> },
-  { key: 'runs', label: t('storage.details.flows.runs'), className: 'num' },
-  { key: 'bytes', label: t('storage.details.flows.size'), className: 'num', render: (f) => fmtBytes(f.bytes) },
-  { key: 'largest', label: t('storage.details.flows.largest'), className: 'small', sort: (f) => f.largest?.bytes || 0, search: (f) => f.largest?.run_id || '',
+const useText = (u) => (typeof u === 'string' ? u : u.text);
+const SHOWN_STEPS = 6;
+
+/** A flow's steps that read or write the backend, one line per operator (and how it names the backend): the
+ * operator, how many steps, how they name it, then the step names (the first few; all of them in the tooltip). */
+function stepUses(t, uses) {
+  const groups = new Map();
+  for (const u of uses) {
+    const key = `${u.operator}|${u.output}|${u.params.join(',')}`;
+    if (!groups.has(key)) groups.set(key, { ...u, steps: [] });
+    groups.get(key).steps.push(u.step);
+  }
+  return [...groups.entries()].map(([key, g]) => {
+    const how = [g.output && t('storage.details.usedFor.outputFolder'), g.params.length && t('storage.details.usedFor.viaParams', { params: g.params.join(', ') })].filter(Boolean).join(' · ');
+    const head = t('storage.details.usedFor.stepGroup', { count: g.steps.length, operator: g.operator });
+    const more = g.steps.length - SHOWN_STEPS;
+    return {
+      key, text: `${head} ${how} ${g.steps.join(' ')}`,
+      node: (
+        <span title={g.steps.join(', ')}>
+          <b>{head}</b>{how && <span className="muted"> · {how}</span>}: {g.steps.slice(0, SHOWN_STEPS).join(', ')}
+          {more > 0 && <span className="muted"> {t('storage.details.usedFor.more', { count: more })}</span>}
+        </span>
+      ),
+    };
+  });
+}
+
+/** The flows on a backend, one row each: what they use it for (from their settings) and the run files they left here. */
+const flowColumns = (t) => [
+  { key: 'flow', label: t('storage.details.usedFor.flow'), className: 'nowrap', sort: (f) => f.flow_name || '', search: (f) => f.flow_name || t('storage.details.usedFor.platform'),
+    render: (f) => (f.flow_id ? <Link to={`/flows/${f.flow_id}`}>{f.flow_name}</Link> : <b>{t('storage.details.usedFor.platform')}</b>) },
+  { key: 'use', label: t('storage.details.usedFor.use'), className: 'small', sort: (f) => f.uses.map(useText).join(' '), search: (f) => f.uses.map(useText).join(' '),
+    render: (f) => (f.uses.length ? f.uses.map((u) => <div key={u.key || u}>{u.node || u}</div>) : <span className="muted">{t('storage.details.flows.oldRunsOnly')}</span>) },
+  { key: 'runs', label: t('storage.details.flows.runs'), className: 'num', sort: (f) => f.runs ?? -1, render: (f) => f.runs ?? '' },
+  { key: 'bytes', label: t('storage.details.flows.size'), className: 'num', sort: (f) => f.bytes ?? -1, render: (f) => (f.bytes != null ? fmtBytes(f.bytes) : '') },
+  { key: 'largest', label: t('storage.details.flows.largest'), className: 'small nowrap', sort: (f) => f.largest?.bytes || 0, search: (f) => f.largest?.run_id || '',
     render: (f) => f.largest && <><Link to={`/runs/${f.largest.run_id}`}>{f.largest.run_id}</Link> · {fmtBytes(f.largest.bytes)}</> },
 ];
 
@@ -443,10 +488,18 @@ function BackendDetails({ name, onClose, onBrowse, find = '', tablesFirst = fals
   const usage = all || b.usage;
   const h = b.health;
   // what uses this storage, one row each: the platform default, flows' work storage, steps reading or writing it
-  const usedFor = [
-    ...(d.data.default_work_storage ? [{ key: 'default', use: t('storage.details.usedFor.defaultWork') }] : []),
-    ...workFlows.map((f) => ({ key: `w-${f.flow_id}`, flow_id: f.flow_id, flow_name: f.flow_name, use: t('storage.details.usedFor.flowWork') })),
-    ...stepFlows.map((f) => ({ key: `s-${f.flow_id}`, flow_id: f.flow_id, flow_name: f.flow_name, use: t('storage.details.usedFor.steps', { steps: f.steps.join(', ') }) })),
+  // one row per flow: what its settings use this storage for, and the run files it left here (a flow can have only one of the two)
+  const byFlow = new Map();
+  const flowRow = (f) => {
+    if (!byFlow.has(f.flow_id)) byFlow.set(f.flow_id, { key: f.flow_id, flow_id: f.flow_id, flow_name: f.flow_name, uses: [] });
+    return byFlow.get(f.flow_id);
+  };
+  workFlows.forEach((f) => flowRow(f).uses.push(t('storage.details.usedFor.flowWork')));
+  stepFlows.forEach((f) => flowRow(f).uses.push(...(f.uses ? stepUses(t, f.uses) : [t('storage.details.usedFor.steps', { steps: f.steps.join(', ') })])));
+  runs.flows.forEach((f) => Object.assign(flowRow(f), { runs: f.runs, bytes: f.bytes, largest: f.largest }));
+  const flows = [
+    ...(d.data.default_work_storage ? [{ key: 'default', uses: [t('storage.details.usedFor.defaultWork')] }] : []),
+    ...byFlow.values(),
   ];
   const pct = disk && !disk.error && disk.total ? Math.round((disk.used / disk.total) * 100) : null;
   return (
@@ -460,9 +513,10 @@ function BackendDetails({ name, onClose, onBrowse, find = '', tablesFirst = fals
         <CloseButton onClick={onClose} />
       </div>
       {b.label && <p className="small muted">{b.label}</p>}
-      <div className="grid2" style={{ alignItems: 'start' }}>
+      {/* the two short summaries side by side; the tables below take the whole width, so nothing hangs at another height */}
+      <div className="grid2">
         <div>
-          <h3>{t('storage.details.settings.title')}</h3>
+          <div className="row section-head"><h3>{t('storage.details.settings.title')}</h3></div>
           <table><tbody>
             {b.kind === 's3'
               ? <><tr><td className="muted">{t('storage.details.settings.endpoint')}</td><td className="mono small">{b.s3?.endpoint}</td></tr>
@@ -471,62 +525,47 @@ function BackendDetails({ name, onClose, onBrowse, find = '', tablesFirst = fals
               : <tr><td className="muted">{t('storage.details.settings.path')}</td><td className="mono small">{b.posix?.path}</td></tr>}
             <tr><td className="muted">{t('storage.details.settings.health')}</td><td>{h ? <><Badge s={h.state} /> <span className="small muted">{h.latency_ms != null && `${h.latency_ms} ms`}{h.checked_at && ` · ${fmtTime(h.checked_at)}`}</span>{h.error && <div className="small error">{h.error}</div>}</> : <span className="muted small">{t('storage.details.settings.notChecked')}</span>}</td></tr>
           </tbody></table>
-          <h3>{t('storage.details.usedFor.title')}</h3>
-          <DataTable id="storage-used-for" compact rowKey={(u) => u.key} rows={usedFor} empty={t('storage.details.usedFor.empty')}
-            columns={[
-              { key: 'flow', label: t('storage.details.usedFor.flow'), sort: (u) => u.flow_name || '', search: (u) => u.flow_name || t('storage.details.usedFor.platform'),
-                render: (u) => (u.flow_id ? <Link to={`/flows/${u.flow_id}`}>{u.flow_name}</Link> : <b>{t('storage.details.usedFor.platform')}</b>) },
-              { key: 'use', label: t('storage.details.usedFor.use'), className: 'small', search: (u) => u.use },
-            ]} />
         </div>
         <div>
-          <h3>{t('storage.details.space.title')}</h3>
-          {disk && !disk.error && (
-            <div style={{ marginBottom: 10 }}>
-              <div className="small"><Trans t={t} i18nKey="storage.details.space.disk" values={{ used: fmtBytes(disk.used), total: fmtBytes(disk.total), free: fmtBytes(disk.free) }} components={{ b: <b /> }} /></div>
-              <div className="bar"><div style={{ width: `${pct}%`, background: pct > 90 ? 'var(--danger)' : pct > 75 ? 'var(--warn)' : 'var(--accent)' }} /></div>
-            </div>
-          )}
-          {disk?.error && <p className="small muted">{t('storage.details.space.diskError', { error: disk.error })}</p>}
-          {!disk && <p className="small muted">{t('storage.details.space.objectStorage')}</p>}
-          <div className="small">
-            <Trans t={t} i18nKey="storage.details.space.runFiles" components={{ b: <b /> }}
-              values={{ size: fmtBytes(runs.bytes), files: t('storage.details.space.fileCount', { count: runs.files }), runs: t('storage.details.space.runCount', { count: runs.measured }) }} />
-            {runs.files_deleted ? t('storage.details.space.runsDeleted', { count: runs.files_deleted }) : ''}
-            {runs.total - runs.measured - runs.files_deleted > 0 ? t('storage.details.space.runsNotMeasured', { count: runs.total - runs.measured - runs.files_deleted }) : ''}
-          </div>
-          {runs.flows.length > 0 && (
-            <div style={{ marginTop: 8 }}>
-              <DataTable id="storage-run-flows" compact rowKey={(f) => f.flow_id} rows={runs.flows} defaultSort={{ key: 'bytes', dir: -1 }} columns={flowUsageColumns(t)} />
-            </div>
-          )}
-          {/* the heading on the left, its action on the right */}
           <div className="row section-head">
-            <h3>{t('storage.details.all.title')}</h3>
+            <h3>{t('storage.details.space.title')}</h3>
             <span className="spacer" />
             {can('admin') && <button className="small" disabled={busy} onClick={measure}>{busy ? t('storage.details.all.measuring') : usage ? t('storage.details.all.measureAgain') : t('storage.details.all.measureNow')}</button>}
-            {!can('admin') && <span className="small muted">{t('storage.details.all.adminsOnly')}</span>}
           </div>
-          {err && <div className="small error">{err}</div>}
-          {usage && (
-            <>
-              <div className="small" style={{ margin: '6px 0' }}>
-                <Trans t={t} i18nKey={all ? 'storage.details.all.summary' : 'storage.details.all.summaryBackground'} components={{ b: <b /> }} count={usage.files}
-                  values={{ size: `${fmtBytes(usage.bytes)}${usage.approximate ? '+' : ''}`, files: `${usage.files.toLocaleString()}${usage.approximate ? '+' : ''}`, time: fmtTime(usage.measured_at) }} />
-                {usage.approximate ? t('storage.details.all.lowerBound') : ''}</div>
-              <DataTable id="storage-folders" compact rowKey={(f) => f.folder} rows={usage.folders} defaultSort={{ key: 'bytes', dir: -1 }}
-                columns={[
-                  { key: 'folder', label: t('storage.details.all.folder'), className: 'mono small', render: (f) => (f.folder === '.' ? t('storage.details.all.topFiles') : f.folder) },
-                  { key: 'bytes', label: t('storage.details.all.size'), className: 'num', render: (f) => fmtBytes(f.bytes) },
-                  { key: 'share', label: t('storage.details.all.share'), className: 'num small muted', sort: (f) => f.bytes, render: (f) => `${usage.bytes ? Math.round((f.bytes / usage.bytes) * 100) : 0}%` },
-                ]} />
-            </>
-          )}
+          <table><tbody>
+            <tr><td className="muted">{t('storage.details.space.capacity')}</td><td className="small">
+              {disk && !disk.error && <>
+                <Trans t={t} i18nKey="storage.details.space.disk" values={{ used: fmtBytes(disk.used), total: fmtBytes(disk.total), free: fmtBytes(disk.free) }} components={{ b: <b /> }} />
+                <div className="bar"><div style={{ width: `${pct}%`, background: pct > 90 ? 'var(--danger)' : pct > 75 ? 'var(--warn)' : 'var(--accent)' }} /></div>
+              </>}
+              {disk?.error && <span className="muted">{t('storage.details.space.diskError', { error: disk.error })}</span>}
+              {!disk && <span className="muted">{t('storage.details.space.objectStorage')}</span>}
+            </td></tr>
+            <tr><td className="muted">{t('storage.details.all.title')}</td><td className="small">
+              {usage
+                ? <><Trans t={t} i18nKey={all ? 'storage.details.all.summary' : 'storage.details.all.summaryBackground'} components={{ b: <b /> }} count={usage.files}
+                    values={{ size: `${fmtBytes(usage.bytes)}${usage.approximate ? '+' : ''}`, files: `${usage.files.toLocaleString()}${usage.approximate ? '+' : ''}`, time: fmtTime(usage.measured_at) }} />
+                  {usage.approximate ? t('storage.details.all.lowerBound') : ''}</>
+                : <span className="muted">{t(can('admin') ? 'storage.details.space.notMeasured' : 'storage.details.all.adminsOnly')}</span>}
+              {err && <div className="error">{err}</div>}
+            </td></tr>
+            <tr><td className="muted">{t('storage.details.space.runFilesLabel')}</td><td className="small">
+              <Trans t={t} i18nKey="storage.details.space.runFiles" components={{ b: <b /> }}
+                values={{ size: fmtBytes(runs.bytes), files: t('storage.details.space.fileCount', { count: runs.files }), runs: t('storage.details.space.runCount', { count: runs.measured }) }} />
+              {runs.files_deleted ? t('storage.details.space.runsDeleted', { count: runs.files_deleted }) : ''}
+              {runs.total - runs.measured - runs.files_deleted > 0 ? t('storage.details.space.runsNotMeasured', { count: runs.total - runs.measured - runs.files_deleted }) : ''}
+            </td></tr>
+          </tbody></table>
         </div>
       </div>
-      {/* what the last scan found: folders with their files and columns (FoundTables.jsx) */}
+
+      <h3>{t('storage.details.flows.title')}</h3>
+      <p className="small muted" style={{ marginTop: 0 }}>{t('storage.details.flows.help')}</p>
+      <DataTable id="storage-flows" compact rowKey={(f) => f.key} rows={flows} defaultSort={{ key: 'bytes', dir: -1 }} columns={flowColumns(t)} empty={t('storage.details.usedFor.empty')} />
+
+      {/* every folder: its measured size (top-level folders) and what the last scan found in it, files and columns (FoundTables.jsx) */}
       <h3 ref={tablesRef}>{t('storage.details.tables.title')}</h3>
-      <FoundTables type="storage" name={b.name} find={find} />
+      <FoundTables type="storage" name={b.name} find={find} onBrowse={onBrowse} measured={usage} />
     </div>
   );
 }

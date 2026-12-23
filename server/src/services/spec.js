@@ -353,6 +353,25 @@ export function validate(spec, { resolved = new Map(), inlineMeta = new Map(), d
     for (const u of Array.isArray(s.uses) ? s.uses : []) if (datasources && !datasources.has(u)) err(sid, `data source "${u}" (in uses) is not registered`);
     const be = s.params?.backend;
     if (be && backends && typeof be === 'string' && !be.startsWith('${') && !backends.has(be)) err(sid, `storage backend "${be}" is not registered`);
+    if (s.output != null) {
+      // output folder: the step writes to <backend>:<path>/<run id>/ (kept by the run cleanup) instead of the run's work area
+      const out = s.output;
+      if (!out || typeof out !== 'object' || Array.isArray(out)) err(sid, '`output` must be a mapping {backend, path}');
+      else {
+        const ob = out.backend;
+        const op = String(out.path ?? '').replace(/^\/+|\/+$/g, '');
+        if (typeof ob !== 'string' || !ob) err(sid, 'output: choose a storage backend');
+        else if (backends && !ob.startsWith('${') && !backends.has(ob)) err(sid, `output: storage backend "${ob}" is not registered`);
+        if (!op) err(sid, 'output: choose a folder (not the top of the storage)');
+        else if (op.split('/').some((p) => p === '..' || p === '.')) err(sid, 'output: the folder may not contain . or ..');
+        else if (op === 'runs' || op.startsWith('runs/')) err(sid, 'output: runs/ is the runs\' work area (cleaned up): choose another folder');
+        if (shape === 'source') err(sid, 'output: a source step only lists items, it writes no files');
+        if (shape === 'sink') err(sid, 'output: a sink writes where its own parameters say (for publish_files: backend and path); set the output folder on the step that makes the files');
+        for (const name of paramRefs(out)) {
+          if (!(name in (spec.params || {}))) err(sid, `output: \${params.${name}} is not a flow parameter`);
+        }
+      }
+    }
   }
 
   try {

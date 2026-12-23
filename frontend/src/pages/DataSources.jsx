@@ -194,7 +194,7 @@ export function DataSourcesSection() {
         <span className="spacer" />
         {can('admin') && <button onClick={() => setPicking(true)}>{t('dataSources.section.add')}</button>}
       </div>
-      <DataTable id="datasources" rows={rows} rowKey={(d) => d.name} columns={columns} filters={filters} bulk={bulk}
+      <DataTable id="datasources" remember rows={rows} rowKey={(d) => d.name} columns={columns} filters={filters} bulk={bulk}
         searchPlaceholder={t('dataSources.section.search')} empty={t('dataSources.section.empty')} />
 
       {picking && (

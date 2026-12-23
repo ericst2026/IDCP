@@ -46,7 +46,7 @@ export default function CheckRules() {
         {can('engineer') && <Link to="/check-rules/new"><button className="primary">{t('checkRules.new')}</button></Link>}
       </div>
       <p className="muted">{t('checkRules.intro')}</p>
-      <DataTable id="check-rules" rows={rules.data} rowKey={(r) => r.name} searchPlaceholder={t('checkRules.search')}
+      <DataTable id="check-rules" remember rows={rules.data} rowKey={(r) => r.name} searchPlaceholder={t('checkRules.search')}
         empty={t('checkRules.empty')} onRowClick={(r) => navigate(`/check-rules/${enc(r.name)}`)}
         columns={[
           { key: 'name', label: t('common:columns.name'), render: (r) => <Link to={`/check-rules/${enc(r.name)}`}>{r.name}</Link> },

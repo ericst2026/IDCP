@@ -62,7 +62,7 @@ ${t('flows.delete.warning', { list: rel.feeds.map((x) => t('flows.delete.feedsIt
         {can('engineer') && <button className="primary" onClick={() => setCreating(true)}>{t('flows.new')}</button>}
       </div>
       <p className="muted">{t('flows.intro')}</p>
-      <DataTable id="flows" rows={flows.data} rowKey={(f) => f._id} defaultSort={{ key: 'updated_at', dir: -1 }} searchPlaceholder={t('flows.search')}
+      <DataTable id="flows" remember rows={flows.data} rowKey={(f) => f._id} defaultSort={{ key: 'updated_at', dir: -1 }} searchPlaceholder={t('flows.search')}
         empty={t('flows.empty')} onRowClick={(f) => navigate(`/flows/${f._id}`)}
         columns={[
           { key: 'name', label: t('common:columns.name'), render: (f) => <Link to={`/flows/${f._id}`}>{f.name}</Link> },

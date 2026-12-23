@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from './auth.jsx';
+import { startTranslateMode, stopTranslateMode, translateModeOn } from './TranslateMode.jsx';
 
 /** The signed-in user at the top right: a round initial; its menu holds the account page and Log out. */
 export default function AccountMenu({ user, onLogout }) {
@@ -13,7 +14,7 @@ export default function AccountMenu({ user, onLogout }) {
     window.addEventListener('mousedown', close);
     return () => window.removeEventListener('mousedown', close);
   }, []);
-  const { nameOf } = useAuth();
+  const { nameOf, can } = useAuth();
   const name = user.username || nameOf(user.email); // the User ID, as everywhere people are shown
   const initial = (name.trim()[0] || '?').toUpperCase();
   return (
@@ -35,6 +36,11 @@ export default function AccountMenu({ user, onLogout }) {
           </div>
           {user.must_change_password && <div className="banner warn small" style={{ margin: '6px 10px' }}>{t('account.passwordResetBanner')}</div>}
           <Link to="/account" className="account-item" onClick={() => setOpen(false)}>{t('account.page')}</Link>
+          {can('admin') && ( // admins: translate the UI where it is shown (TranslateMode.jsx)
+            <button type="button" className="account-item" onClick={() => { setOpen(false); if (translateModeOn()) stopTranslateMode(); else startTranslateMode(); }}>
+              {translateModeOn() ? t('translate.menuOff') : t('translate.menuOn')}
+            </button>
+          )}
           <button type="button" className="account-item" onClick={() => { setOpen(false); onLogout(); }}>{t('account.logout')}</button>
         </div>
       )}

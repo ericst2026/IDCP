@@ -175,5 +175,36 @@
   "searchSelect": {
     "placeholder": "Tapez pour rechercher…",
     "more": "{{shown}} sur {{total}} affichés : tapez pour affiner"
+  },
+  "translate": {
+    "menuOn": "Mode traduction",
+    "menuOff": "Quitter le mode traduction",
+    "bar": {
+      "title": "Mode traduction",
+      "help": "Alt+clic sur un texte pour le traduire dans la langue choisie ici ; les écrans restent en anglais. Contour : vert traduit, orange brouillon, rouge manquant.",
+      "pick": "Choisissez la langue de traduction.",
+      "exit": "Quitter"
+    },
+    "editor": {
+      "title": "Traduire en {{lang}}",
+      "key": "Clé",
+      "text": "Texte",
+      "form": "Forme du pluriel « {{form}} »",
+      "shared": "Texte partagé",
+      "sharedHelp": "Une seule traduction pour tous les écrans qui affichent ce texte anglais ({{file}}). Pour le traduire autrement selon l’écran, l’écran doit utiliser sa propre clé.",
+      "reviewed": "Relu (sinon brouillon)",
+      "remove": "Supprimer le texte enregistré",
+      "save": "Enregistrer",
+      "model": "Modèle :",
+      "use": "Utiliser",
+      "asking": "Le modèle répond…",
+      "askAgain": "Redemander au modèle"
+    },
+    "state": {
+      "reviewed": "relu",
+      "draft": "brouillon",
+      "file": "du fichier",
+      "missing": "manquant (anglais affiché)"
+    }
   }
 }

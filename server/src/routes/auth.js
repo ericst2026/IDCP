@@ -5,6 +5,7 @@ import { audit, Flow, Operator, Run, User } from '../models/index.js';
 import { HttpError } from '../utils/util.js';
 import { notify } from '../services/notify.js';
 import { settings } from '../services/settings.js';
+import { addedLanguages, allLanguages } from '../utils/languages.js';
 import { externalSignIn } from '../services/integrations.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+$/;
@@ -51,6 +52,8 @@ publicAuth.post('/auth/login', async (req, res) => {
 publicAuth.get('/auth/options', async (req, res) => {
   const s = await settings();
   res.json({ register: s.allow_registration, password_min_length: s.password_min_length, search_memory_minutes: s.search_memory_minutes, timezone: s.timezone, default_language: s.default_language, date_format: s.date_format,
+    // languages added in the app (Admin → Settings → Translation): the language menus offer them too
+    languages: (await addedLanguages()).map(({ code, label }) => ({ code, label })),
     login_page: s.login_page, branding: s.branding,
     // where runs write when their flow names no work storage (the editor shows it to everyone, not only admins)
     default_work_storage: s.default_work_storage || config.runRootBackend });
@@ -90,7 +93,8 @@ r.patch('/auth/me', async (req, res) => {
   const set = { updated_at: new Date(), updated_by: req.user.email };
   if ('name' in b) set.name = String(b.name ?? '').trim().slice(0, 120);
   if ('language' in b) {
-    if (!['en', 'zh', 'fr'].includes(b.language)) throw new HttpError(400, 'language must be en, zh or fr');
+    const all = await allLanguages();
+    if (!all.includes(b.language)) throw new HttpError(400, `language must be one of ${all.join(', ')}`);
     set.language = b.language;
   }
   if ('theme' in b) { // Account → Preferences: Light, Indigo, Dark or Match my browser

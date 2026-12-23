@@ -1,0 +1,31 @@
+name: example-parquet-slices
+description: "Virtual split: every Parquet file under a folder → slices of whole row groups of about target_mb (part-000000, ...), nothing copied → each slice filtered on its own, in parallel on the cluster. Use it when only the results are kept: the source files are read in place, a slice at a time. To keep resized files, use example-split-parquet."
+sensor:
+  enabled: false
+  asset: ""
+schedule:
+  enabled: false
+  cron: ""
+param_presets: []
+spec:
+  params:
+    backend: cold
+    prefix: nemotron
+    target_mb: 256
+    where: "text != ''"
+  steps:
+    slices:
+      operator: parquet_slices
+      inputs: []
+      params:
+        backend: ${params.backend}
+        prefix: ${params.prefix}
+        target_mb: ${params.target_mb}
+    keep:
+      operator: filter_records
+      inputs:
+        - slices
+      batch_size: 1
+      params:
+        where: ${params.where}
+        format: parquet

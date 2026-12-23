@@ -265,6 +265,20 @@ In YAML a step can also reserve memory: `resources: {memory: 4000000000}` (bytes
 
 **Where results go.** Each item's result is written to the run's folder on the flow's **work storage**: `runs/<run id>/<step id>/<item key><extension>` (the panel shows the path). Keys keep the input's folder structure: `list_files` gives the file `scans/a.pdf` the key `scans/a` (without extension), so step `ocr` writes `runs/<run id>/ocr/scans/a.md` (the extension depends on the operator). A split step writes its children as `<item key>/0000.json`, `0001.json`, …
 
+**Write to an output folder.** Tick this to send the step's files to a folder of your choice instead of the run's folder: choose the storage and the folder (**Browse…** shows the folders that exist). Each run writes into its own sub-folder named after the run: `<storage>:<folder>/<run id>/<item key><extension>`. Unlike the run's folder, an output folder is **kept** when runs are cleaned up, so use it for results you keep and use later: resized tables, final exports. Nothing is copied: the step writes there directly, and later steps read the files from there.
+
+| | Run's folder (default) | Output folder |
+|---|---|---|
+| Path | `<work storage>/runs/<run id>/<step id>/<key>` | `<storage>:<folder>/<run id>/<key>` |
+| Removed by the run cleanup | yes | no: delete it yourself on the Storage page when you no longer need it |
+| Good for | in-between results | results you keep |
+
+Good to know:
+- The folder can use run parameters, for example `tables/${params.name}`.
+- The folder may not be the top of the storage or under `runs/` (the run cleanup's area). A source step has no output folder (it only lists items), nor has a sink such as `publish_files` (it writes where its own parameters say): set the output folder on the step that makes the files, for example `split_parquet`. Then no `publish_files` step is needed: the files are written once, in the folder you keep.
+- Changing the folder makes the step run again. A re-run whose input did not change **reuses** the files of the earlier run (in that run's sub-folder): nothing new is written. Use **Recompute from** on the step to write them again.
+- In YAML: `output: {backend: cold, path: tables/resized}` on the step.
+
 **Export as dataset (other flows can read it).** Type a name (for example `ocr-md`) to share this step's results with other flows. The step's results become a dataset of kind **Exported** in the data catalog. Each **successful run of a published version** then adds a **new version** of it, holding the step's finished items. Other flows read it with an `asset_items` source step and can start by themselves when a new version appears (see **Triggers** below and [Datasets](/docs/datasets), *Exported datasets*). Once it exists, **Open the dataset page** under the field shows its versions and who uses it. Exported datasets were earlier called *data assets*.
 
 | Run | Makes a new version of the exported dataset? |

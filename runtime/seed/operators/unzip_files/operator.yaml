@@ -1,9 +1,9 @@
 # IDFP seed operator: installed once at first start, then edited in IDFP
 name: unzip_files
-version: 1.0.0
+version: 1.0.1
 description: "Unpack .zip archives: one item per file inside."
 requirements: []
-changelog: Initial version (seed)
+changelog: "1.0.1: writes into the step's output folder when the flow sets one. Initial version (seed)"
 operators:
   - name: unzip_files
     entry: unzip_files.ops:UnzipFiles

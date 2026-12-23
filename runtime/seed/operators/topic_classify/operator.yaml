@@ -1,0 +1,22 @@
+# IDFP seed operator: installed once at first start, then edited in IDFP
+name: topic_classify
+version: 2.0.0
+description: "The topic_classify program (WebOrganizer/TopicClassifier-NoURL, 24 topics) as IDCP operators on Ray: its own tokenizer processes, batching, xformers unpadding and output files."
+# All of these are in the GPU Ray images (idcp-ray-*-gpu, with xformers): there nothing is installed.
+# The model's own code (modeling.py, configuration.py) is in the model folder in IDCP storage.
+requirements:
+  - torch>=2.10
+  - transformers>=4.44
+  - tokenizers>=0.20
+  - xformers>=0.0.36
+  - pyarrow
+  - numpy
+changelog: "The topic_classify program itself (data handling unchanged): topic_tasks lists its tasks, topic_classify runs its GPU worker in a Ray actor; transformers 5 supported"
+operators:
+  - name: topic_tasks
+    entry: topic_classify.ops:TopicTasks
+    description: "List the tasks of topic_classify: each Parquet file under a folder in runs of whole row groups of about target_rows rows (a JSON Lines file is one task). One item per task."
+  - name: topic_classify
+    entry: topic_classify.ops:TopicClassify
+    description: "Give every row of the tasks from topic_tasks its topic (top 2 of 24, WebOrganizer/TopicClassifier-NoURL) on GPU workers: one Parquet file per task, the same as the topic_classify program writes. Model: idfp://cold/models/topic-classifier-nourl in IDCP storage by default (the model parameter); each Ray worker copies it once into its model cache."
+official: true

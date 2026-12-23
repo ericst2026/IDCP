@@ -9,20 +9,19 @@ export default function RequirementsCheck({ check }) {
   const extra = (check.install || []).filter((p) => !(check.items || []).some((r) => r.name === p.name));
   return (
     <div className="small" style={{ marginTop: 6 }}>
-      <table>
-        <tbody>
-          {check.items.map((r) => (
-            <tr key={r.requirement}>
-              <td className="mono">{r.requirement}</td>
-              <td>
-                <span className={`badge ${BADGE[r.status] || ''}`}>{t(`reqCheck.status.${r.status}`)}</span>
-                {r.status === 'image' && r.installed && <span className="muted"> {r.installed}</span>}
-                {r.message && <div className="muted">{r.message}</div>}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {/* one block per package: its name, then the status (and the version in the image) under it, so it fits a narrow column */}
+      <ul className="req-check">
+        {check.items.map((r) => (
+          <li key={r.requirement}>
+            <div className="mono">{r.requirement}</div>
+            <div>
+              <span className={`badge ${BADGE[r.status] || ''}`}>{t(`reqCheck.status.${r.status}`)}</span>
+              {r.status === 'image' && r.installed && <span className="muted mono"> {r.installed}</span>}
+            </div>
+            {r.message && <div className="muted">{r.message}</div>}
+          </li>
+        ))}
+      </ul>
       {extra.length > 0 && <p className="muted">{t('reqCheck.alsoInstalled', { list: extra.map((p) => `${p.name} ${p.version}`).join(', ') })}</p>}
       <p className="muted">
         {check.image_only ? t('reqCheck.imageOnly') : t('reqCheck.fromIndex', { index: check.index || '—' })}

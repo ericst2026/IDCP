@@ -223,7 +223,14 @@
       "export": "Export as dataset (other flows can read it)",
       "exportPlaceholder": "e.g. ocr-md",
       "exportHelp": "Each successful run of a published version adds a version of this dataset. Other flows read it with asset_items, or start when it gets a new version.",
-      "openDataset": "Open the dataset page"
+      "openDataset": "Open the dataset page",
+      "folder": "Write to an output folder",
+      "folderHelp": "The files go to a folder of your choice, kept when runs are cleaned up, instead of the run work area. Each run writes into its own sub-folder named after the run.",
+      "backend": "Storage",
+      "path": "Folder",
+      "pathPlaceholder": "e.g. tables/my-table",
+      "browse": "Browse…",
+      "whereFolder": "Outputs go to the output folder: <code>{{path}}</code>."
     }
   },
   "palette": {

@@ -41,7 +41,7 @@ export default function Notifications() {
       <h1>{t('notifications.title')}</h1>
       <p className="muted">{t('notifications.intro', { days: data.keep_days || 90 })}</p>
       {error && <p className="error">{error}</p>}
-      <DataTable id="notifications" rows={data.rows} total={data.total} onQuery={setQuery} rowKey={(x) => x.id} defaultSort={{ key: 'at', dir: -1 }}
+      <DataTable id="notifications" remember rows={data.rows} total={data.total} onQuery={setQuery} rowKey={(x) => x.id} defaultSort={{ key: 'at', dir: -1 }}
         searchPlaceholder={t('notifications.search')}
         filters={[
           { key: 'event', label: t('notifications.event'), options: data.facets.event.map((v) => ({ value: v, label: label(v) })) },

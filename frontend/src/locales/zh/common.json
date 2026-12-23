@@ -172,5 +172,36 @@
   "searchSelect": {
     "placeholder": "输入以搜索…",
     "more": "显示 {{total}} 项中的 {{shown}} 项：输入以缩小范围"
+  },
+  "translate": {
+    "menuOn": "翻译模式",
+    "menuOff": "退出翻译模式",
+    "bar": {
+      "title": "翻译模式",
+      "help": "按住 Alt 点击文字，即可将其翻译为此处选择的语言；界面保持英文。边框：绿色已翻译，橙色草稿，红色缺失。",
+      "pick": "选择要翻译成的语言。",
+      "exit": "退出"
+    },
+    "editor": {
+      "title": "翻译为{{lang}}",
+      "key": "键",
+      "text": "文字",
+      "form": "复数形式“{{form}}”",
+      "shared": "共用文字",
+      "sharedHelp": "显示此英文文字的所有界面共用一个译文（{{file}}）。若要在不同界面使用不同译文，该界面需要使用自己的键。",
+      "reviewed": "已审核（否则为草稿）",
+      "remove": "删除已保存的文字",
+      "save": "保存",
+      "model": "模型：",
+      "use": "采用",
+      "asking": "正在询问模型…",
+      "askAgain": "再次询问模型"
+    },
+    "state": {
+      "reviewed": "已审核",
+      "draft": "草稿",
+      "file": "来自文件",
+      "missing": "缺失（显示英文）"
+    }
   }
 }

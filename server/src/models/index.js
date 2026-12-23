@@ -125,6 +125,7 @@ export async function syncAllIndexes() {
   await mongoose.connection.collection('dataset_uses').createIndex({ last_run_id: 1 });
   await mongoose.connection.collection('dataset_schemas').createIndex({ urn: 1, first_seen: -1 });
   await mongoose.connection.collection('dataset_schema_changes').createIndex({ urn: 1, at: -1 });
+  await mongoose.connection.collection('ui_translations').createIndex({ lang: 1, ns: 1 }); // routes/i18n.js
   await mongoose.connection.collection('dataset_checks').createIndex({ urn: 1, at: -1 });
 }
 

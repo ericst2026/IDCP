@@ -9,6 +9,7 @@ How to read this page:
 - **At a glance** lists every operator by shape, with its parameters.
 - **Every standard operator: parameters** gives each operator's parameters with their exact defaults, an example and what to watch out for.
 - **NeMo Curator text operators** covers the six `curator_text_*` operators.
+- **GPU model operators** covers `text_embed`, `text_classify` and `semantic_dedup` (package `text_models`): models on GPU workers.
 - How each operator works inside, with its Python code explained step by step: [Standard operators: how they work](/docs/operators-explained).
 
 Things most operators share:
@@ -50,6 +51,7 @@ The `datasource_*` operators work with every data source registered under **Data
 | `example-training-dataset` | (explained in detail below) a training-data recipe: `list_files` → `curator_text_modify` → `curator_text_filter` → `curator_text_exact_dedup` → Parquet text rows, and chat messages from conversations → quality checks → exported datasets `training-pretrain` and `training-sft` (with versions) → `publish_files` |
 | `example-curator-review` | (explained below, *NeMo Curator text operators*) one `curator_text_modify` with six modifiers, one `curator_text_filter` with 17 filters in **annotate** mode, then the kept and the rejected rows side by side |
 | `example-curator-paragraphs` | (explained below) `curator_text_add_id` → `curator_text_split` → `curator_text_modify` → `curator_text_filter` on each paragraph → `curator_text_join` → `curator_text_exact_dedup` |
+| `example-gpu-text-models` | (explained below, *GPU model operators*) on GPU workers: `list_files` → `text_classify` (a quality score per row) → `text_embed` (a vector per row) → `semantic_dedup` (near-duplicates out) → `filter_records` (score at least `min_score`) |
 
 ### datasource_read: rows from a data source
 
@@ -149,12 +151,14 @@ Some systems cannot be written to (read-only APIs, catalogs): the step then fail
 | `list_files` (source) | `backend` (default cold), `prefix` (folder), `include` (default `**/*`), `exclude`, `strip_ext` | one item per file in **IDCP storage**; the item key is the path without extension (`2023/contracts/nda`), which every later step keeps. Unchanged files are recognised and reused |
 | `datasource_files` (source) | `datasource`, `path`, `include`, `exclude`, `strip_ext` | the same for an **outside file system**; files are read lazily by the workers |
 | `datasource_upload` (sink) | `datasource`, `path`, `run_folder` (default true), `ext` | copies each item's file to `<path>/<run id>/<key><ext>`; with `run_folder: false` to `<path>/<key><ext>` (the latest run overwrites) |
-| `publish_files` (sink) | `backend` (default hot), `path`, `ext` | copies each item's file to IDCP storage: `<backend>/<path>/<run id>/<key><ext>` |
+| `publish_files` (sink) | `backend` (default hot), `path`, `ext`, `layout` | copies each item's file to IDCP storage, into `<backend>/<path>/<run id>/`. `layout: tree` (default) keeps the key's folders: `<key><ext>`. `layout: flat` puts every file in that one folder, the key's `/` written as `-`: the key `part-00000/00003` becomes `part-00000-00003.parquet` |
 | `stage` (map) | | copies files from cold storage into the run's warm work area (same relative paths), so later steps read fast local copies |
 
 Include patterns: `**/*.pdf` (every PDF at any depth), `2024/*.csv` (CSV files directly in 2024/), `["**/*.json", "**/*.jsonl"]` (several). Patterns match the path **relative to** `prefix` / `path`.
 
 Item keys: with `strip_ext: true` (the default), `scans/a.pdf` and `scans/a.png` both become the key `scans/a`, and the second one clashes with the first. Set `strip_ext: false` when one folder holds files of the same name with different extensions.
+
+**Which layout.** The run's own folder is a temporary work area: there, the layout does not matter, because later steps read items, not folders. It matters for what you publish. Use `flat` when the files are the parts of **one table**, for example the pieces of `split_parquet` (`<run id>/part-00000-00000.parquet`, `part-00000-00001.parquet`, …): most tools (pyarrow, DuckDB, Spark) and IDCP's folder scan read one folder as one table. Use `tree` when the folders mean something, such as `list_files` keys like `2024/contracts/nda`. With `flat`, two keys that differ only by `/` and `-` (`a/b` and `a-b`) would get the same name, and the later copy would replace the earlier one.
 
 `publish_files` is cached like any step: on a re-run whose input did not change, the item is **reused** and still points to the file the earlier run published (in that run's folder); nothing is copied into the new run's folder. Use **Recompute from** on the step to copy again. `datasource_upload` is never cached: every run uploads again.
 
@@ -431,6 +435,7 @@ To start training automatically, tick **When this dataset gets a new version** i
 | [`datasource_files`](/operators/datasource_files) | List files in a file data source at any depth (one item per file, read lazily by the workers). | `datasource`, `path`, `include`, `exclude`, `strip_ext` |
 | [`datasource_read`](/operators/datasource_read) | Read rows from any data source (database, warehouse, search index, topic, API, files as tables). One item per partition. | `datasource`, `target`, `query`, `filter`, `columns`, `page_size`, `watermark_field`, `incremental`, `partition_by`, `format`, `include`, `max_items`, `max_pages`, `options`, `_since` (set by the platform) |
 | [`list_files`](/operators/list_files) | List files under a storage prefix at any depth (one item per file; key = relative path). | `backend`, `prefix`, `include`, `exclude`, `strip_ext` |
+| [`topic_tasks`](/operators/topic_tasks) | List the tasks of `topic_classify`: each Parquet file in runs of whole row groups of about `target_rows` rows. | `backend`, `prefix`, `include`, `exclude`, `target_rows`, `threads` |
 
 ## At a glance: map (one item in, one out)
 
@@ -443,6 +448,9 @@ To start training automatically, tick **When this dataset gets a new version** i
 | [`curator_text_filter`](/operators/curator_text_filter) | Keep or drop rows with NeMo Curator's text filters (33 filters). | `filters`, `text_field`, `mode`, `add_scores`, `format` |
 | [`curator_text_join`](/operators/curator_text_join) | Join the parts made by `curator_text_split` back into one row per document. | `document_id_field`, `separator`, `text_field`, `segment_id_field`, `format` |
 | [`curator_text_modify`](/operators/curator_text_modify) | Rewrite each row's text with NeMo Curator's modifiers. | `modifiers`, `text_field`, `output_field`, `format` |
+| [`text_classify`](/operators/text_classify) | *GPU.* Add a classifier's label and score for a text field to each row (Hugging Face model). | `field`, `model`, `label_field`, `score_field`, `scores_field`, `max_length`, `batch_size`, `device`, `format` |
+| [`topic_classify`](/operators/topic_classify) | *GPU.* The topic of every row of a task from `topic_tasks` (top 2 of 24, WebOrganizer/TopicClassifier-NoURL): the topic_classify program on Ray. | `model`, `text_col`, `keep_cols`, `max_len`, `token_budget`, `tok_workers`, … |
+| [`text_embed`](/operators/text_embed) | *GPU.* Add an embedding vector of a text field to each row (sentence-transformers model). | `field`, `model`, `output_field`, `normalize`, `batch_size`, `device`, `format` |
 | [`curator_text_split`](/operators/curator_text_split) | Cut each row's text into parts (rows), e.g. paragraphs. | `separator`, `text_field`, `segment_id_field`, `format` |
 | [`derive_fields`](/operators/derive_fields) | Add fields from templates, e.g. {full_name: '{first} {last}'}. | `fields`, `types`, `format` |
 | [`file_info`](/operators/file_info) | Describe each file: size, SHA-256, type, lines of text, table details (Parquet), and optionally every record. | `records`, `summarize_fields`, `preview_chars`, `record_link` |
@@ -468,7 +476,9 @@ To start training automatically, tick **When this dataset gets a new version** i
 | [`md_chunker`](/operators/md_chunker) | *Example (custom).* Split Markdown into chunks of about `max_chars` characters, on paragraph boundaries. | `max_chars` |
 | [`rows_to_items`](/operators/rows_to_items) | Make one item per row (as JSON), e.g. one request per customer. | `key_field` |
 | [`split_records`](/operators/split_records) | Split a table into items: chunks of N rows, or one item per value of a field. | `rows_per_item`, `by`, `format` |
-| [`split_parquet`](/operators/split_parquet) | Split large Parquet files into smaller Parquet files, so the cluster shares the work. | `target_mb`, `rows_per_piece`, `compression`, `keep_small` |
+| [`split_parquet`](/operators/split_parquet) | Split large Parquet files into smaller Parquet files, so the cluster shares the work. After `parquet_plan`: numbered as one table. | `target_mb`, `rows_per_piece`, `compression`, `keep_small` |
+| [`parquet_plan`](/operators/parquet_plan) (source) | List Parquet files with a split plan from their footers, for `split_parquet` to number the pieces as one table. | `backend`, `prefix`, `include`, `exclude`, `target_mb`, `rows_per_piece` |
+| [`parquet_slices`](/operators/parquet_slices) (source) | Virtual split: one item per run of whole row groups of about `target_mb`. Nothing is copied. | `backend`, `prefix`, `include`, `exclude`, `target_mb` |
 | [`unzip_files`](/operators/unzip_files) | Unpack .zip archives: one item per file inside. | `include`, `max_mb`, `strip_ext` |
 
 ## At a glance: merge (children back into one)
@@ -488,6 +498,7 @@ To start training automatically, tick **When this dataset gets a new version** i
 | [`concat_text`](/operators/concat_text) | Join the text of all items into one file, in key order. Any size: runs in parallel slices. | `separator`, `header`, `field`, `ext` | yes |
 | [`curator_text_exact_dedup`](/operators/curator_text_exact_dedup) | Remove rows whose text is exactly the same as another row's, across all items. | `text_field`, `keep`, `add_hash`, `format` | yes |
 | [`dedupe_records`](/operators/dedupe_records) | Remove duplicate rows across all items (by key fields or whole rows). Any size: runs in parallel slices. | `by`, `keep`, `format` | yes |
+| [`semantic_dedup`](/operators/semantic_dedup) | *GPU.* Remove (or mark) near-duplicate rows across all items by the cosine similarity of their vectors. | `field`, `threshold`, `action`, `duplicate_field`, `similarity_field`, `drop_vectors`, `block_rows`, `device`, `format` | slices gather, one task compares |
 | [`summarize_items`](/operators/summarize_items) | One summary of the items: count, total size, and the totals of their numeric fields. Runs in parallel slices. | `fields` | yes |
 | [`zip_files`](/operators/zip_files) | Bundle all items into one .zip (paths = item keys). Streamed: files of any size. | `max_mb` |  |
 
@@ -907,20 +918,76 @@ Split large Parquet files into smaller Parquet files (about `target_mb` each). *
 
 | Parameter | Default | Meaning |
 |---|---|---|
-| `target_mb` | `256` | About how large each piece is, in MB (compressed, like the source file). |
+| `target_mb` | `256` | About how large each piece is, in MB (compressed, like the source file). The first piece is measured and the rest are sized from it, so this holds whatever `compression` you choose. After `parquet_plan`, that step's `target_mb` counts. |
 | `rows_per_piece` | `0` | Fixed rows per piece instead of a size (`0`: worked out from `target_mb`). |
-| `compression` | `zstd` | Compression of the pieces. One of: `zstd`, `snappy`, `gzip`, `none`. |
-| `keep_small` | `true` | A file already about the target size is passed on as it is, without a copy. |
+| `compression` | `same` | Compression of the pieces. `same`: the source file's (so the sizes match it, and nothing is compressed in another way). Or one of: `zstd`, `snappy`, `gzip`, `none`. |
+| `keep_small` | `true` | A file already about the target size is passed on as it is, without a copy. Not after `parquet_plan`: there every piece gets its number. |
 
 **Why:** one file is one item, and one item runs on one CPU. An 8 GB file split into 256 MB pieces becomes about 32
 items, which every worker can take at the same time; a failure then redoes 256 MB, not 8 GB. Pieces get the keys
 `<file key>/00000`, `/00001`, …; each child's meta holds `rows`, `part` and `parent_key`. The data is copied a batch
 at a time with the same columns and types as the source, so the step is fast and needs little memory.
 
+**Two ways to name the pieces**, chosen by the step before it:
+
+| Before `split_parquet` | Piece names | Use it for |
+|---|---|---|
+| `list_files` | `<file key>/00000.parquet`, `/00001`, … (per file) | pieces only for later steps of the same run |
+| `parquet_plan` | `part-000000.parquet`, `part-000001.parquet`, … across **all** files | a resized table you keep: one folder, numbered |
+
+With `parquet_plan`, the numbers are decided **before** anything is split: `parquet_plan` reads only each file's footer
+(a few KB) and works out how many pieces each file gives, so file 1 gets `part-000000` to `part-000039`, file 2
+`part-000040` to …, and so on. Every file is then split at the same time on the cluster, and each piece is written
+once, under its final name: no renaming, no second copy. A file that gives only one piece is copied under its number
+(on the same storage: a hard link or a server-side copy, which moves no data).
+
+- **Example:** `example-split-parquet`: `parquet_plan` → `split_parquet` with an **output folder** (step panel,
+  **Output** tab): `cold:tables/resized/<run id>/part-000000.parquet`, … kept for later flows.
 - **Example:** `list_files` (include `**/*.parquet`) → `split_parquet` → `curator_text_modify` → … Put it right after
   the listing, and only for big files: small files gain nothing.
-- **Watch out:** the pieces are a second copy of the data in the run's work area (cleaned up with the run). A file
-  written as one giant row group is split too, but reading that row group needs memory about its size.
+- **Watch out:** the pieces are a second copy of the data. In the run's work area they are cleaned up with the run; in
+  an output folder they are kept. A file written as one giant row group is split too, but reading that row group needs
+  memory about its size. If a file changes between `parquet_plan` and the split, the step fails (the numbers would no
+  longer fit): run again.
+- **Big tables:** 40 TB in 256 MB pieces are about 160,000 items. The work is limited by how fast the storage reads and
+  writes (40 TB at 1 GB/s is about 11 hours each way), not by the CPUs: use storage close to the workers.
+
+#### parquet_plan
+
+List Parquet files with a split plan for `split_parquet`. *(source: one item per file)*
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `backend`, `prefix` | `cold`, `""` | The folder (and its sub-folders) to list. |
+| `include`, `exclude` | `**/*.parquet`, none | Which files, as glob patterns. |
+| `target_mb` | `256` | About how large each piece is, in MB (compressed). |
+| `rows_per_piece` | `0` | Fixed rows per piece instead of a size. |
+| `threads` | `32` | Footers read at once. |
+
+Files are taken in the order of their path, so the numbering is the same on every run. Each item's meta holds `rows`,
+`row_groups` and `plan` (`per`: rows per piece, `first`: the number of its first piece, `parts`, `digits`). Its
+fields `rows`, `pieces` and `first_piece` show on the run page. When a file is added in front of others, the numbers
+after it move, so those files are split again.
+
+#### parquet_slices
+
+Virtual split: one item per run of whole **row groups** of about `target_mb`. *(source: one item per slice)*
+
+Same parameters as `parquet_plan` (without `rows_per_piece`). A Parquet file is stored in **row groups** (blocks of
+rows, often 64–512 MB), and a reader can read one row group without the rest. `parquet_slices` reads only the footers
+and groups consecutive row groups into slices of about `target_mb`. **Nothing is copied**: each item points at the
+original file, and its meta says which row groups (`slice: {uri, row_groups: [first, end]}`). Keys are numbered across
+all files: `part-000000`, `part-000001`, …; meta also holds `rows`, `size` and `source_key` (the file).
+
+The table operators (`filter_records`, `convert_records`, `derive_fields`, `text_classify`, `text_embed`, `split_parquet`, …) read **only the item's
+row groups**. Their results are new files of their own, so the steps after them read those normally.
+
+- **Example:** `example-parquet-slices`: `parquet_slices` → `filter_records`, every slice on its own, in parallel.
+- **When:** use it when you keep only the **results** (scores, filtered rows), not resized files: it saves writing the
+  whole table a second time. To keep resized files, use `parquet_plan` → `split_parquet`.
+- **Watch out:** a slice is at least one row group. A file written as one giant row group gives one giant slice (the log
+  warns about row groups larger than twice `target_mb`): split such files with `split_parquet` instead. File and text
+  operators that read the whole file (`publish_files`, `file_info`, `clean_text`) see the whole file, not the slice.
 
 #### unzip_files
 
@@ -1421,6 +1488,183 @@ The six operators are one package, `curator_text`, versioned and updated togethe
 **After an import**, flows that use the operators without a pinned version use the new version at their next run, and the steps recompute (the operator version is part of the cache key). To stay on a version, pin it in the step (`curator_text_filter@1.4.0`). To go back, pin the older version or **Yank** the new one on the operator's page.
 
 Only the text filters and modifiers are imported. Curator's other stages (classifiers, fuzzy and semantic deduplication, image, video and audio) need GPU workers and Curator's own pipeline engine, which IDCP does not have yet. The libraries the imported code needs (regex, ftfy, fastText, BeautifulSoup, comment_parser, sentencepiece) are installed in the Ray image.
+
+## GPU model operators: text_embed, text_classify, semantic_dedup
+
+One official package, `text_models` (version 1.0.2), with three operators that run **models on GPU workers**. They read and write tables like the other table operators (any input format; output `parquet` by default, which keeps vectors compact), work on one text field per row, and contain nothing specific to a language or a kind of text: what they do depends on the model you give them.
+
+| Operator | Shape | Adds to each row | Typical use |
+|---|---|---|---|
+| `text_embed` | map | a vector of the text (`embedding`) | semantic deduplication, search, clustering, a vector store (`datasource_write`) |
+| `text_classify` | map | a label and a score (`label`, `score`) | quality scores, topic or safety classes, any Hugging Face classifier |
+| `semantic_dedup` | aggregate | (drops rows, or marks them) | near-duplicate removal across all files of a run |
+
+**What they need:**
+
+- **GPU workers with the GPU images** (`idcp-ray-head-gpu`, `idcp-ray-worker-gpu`): they contain PyTorch (CUDA 12.8) and sentence-transformers, so nothing is installed when a run starts. On the CPU images, the package's *Requirements* (`torch`, `sentence-transformers`) would be installed from the package server, which needs one the workers can reach. See [Running on Ray](/docs/running-on-ray), *GPU workers*.
+- **The model in IDCP storage.** `model` is a folder in storage, by default `idfp://cold/models/<name>`: the folder as Hugging Face has it (`config.json`, the weights `*.safetensors`, the tokenizer files). Each worker machine copies the folder **once** into its model cache the first time a step there needs it; later steps and runs use the copy until the files in storage change. So the workers need no internet. Upload a model with **Storage → cold → Upload** (a folder), or from the release kit's `models/` folder. A model name such as `sentence-transformers/all-MiniLM-L6-v2` also works where the workers can reach Hugging Face.
+- **1 GPU per task** (their default `resources`), and for the two map operators strategy **`ray_actors`**: each actor loads the model once onto its GPU and keeps it for every batch. **Replicas** = how many GPUs should work at once; **batch size** 1 (one file per call; the operator itself sends the file's rows to the GPU in batches of `batch_size`).
+
+**Where the models are.** A model has two places: its folder in IDCP storage (what you upload, and what the `model` parameter names) and a copy on each worker machine (made by the operator; you never manage it).
+
+| Operator | `model` (default) | Model | Size |
+|---|---|---|---|
+| `text_embed` | `idfp://cold/models/all-MiniLM-L6-v2` | sentence-transformers all-MiniLM-L6-v2: 384-number vectors, texts up to 256 tokens | 92 MB |
+| `text_classify` | `idfp://cold/models/fineweb-edu-classifier` | HuggingFaceFW fineweb-edu-classifier: an educational-value score of 0 to 5 per text | 439 MB |
+| `semantic_dedup` | *(none: it compares the vectors `text_embed` made)* | | |
+| `topic_classify` | `idfp://cold/models/topic-classifier-nourl` | WebOrganizer TopicClassifier-NoURL: one of 24 topics per web text (gte-base backbone) | 550 MB |
+
+- `idfp://cold/models/fineweb-edu-classifier` is an **IDCP storage address**, not a path on the Ray machines: the backend `cold` (Storage page), folder `models/fineweb-edu-classifier`. You see the files in **Storage → cold → Folders → models**.
+- The **copy on a worker** is in the Ray container, in `/home/ray/.cache/idfp/models/cold__models__fineweb-edu-classifier-<code>` (`<code>` changes when the files in storage change; older copies are removed). It is made the first time a step on that machine needs the model, and the step's log says so. It goes when the container is recreated, and is copied again by the next run; to keep it, mount a folder there (`-v ~/idcp-models:/home/ray/.cache/idfp/models` on `docker run`), or set another place with the environment variable `IDFP_MODEL_CACHE`.
+- **Another model:** upload its folder (for example to `cold:/models/<name>`) and give `idfp://cold/models/<name>` in the step's `model`. A path on the workers (`/data/models/<name>`) is used as it is, so it must exist on every worker machine.
+
+`device` is `auto` everywhere: the GPU Ray gave the step, or the CPU when the step reserved no GPU (slow, but fine for a small test on a CPU cluster: set *GPUs per task* to 0).
+
+### text_embed: a vector per row
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `field` | `text` | the text field (a dotted path for nested fields; a non-text value is embedded as its JSON) |
+| `model` | `idfp://cold/models/all-MiniLM-L6-v2` | a **sentence-transformers** model folder |
+| `output_field` | `embedding` | the field that gets the vector, a list of numbers (384 for all-MiniLM-L6-v2) |
+| `normalize` | `true` | vectors of length 1: the cosine similarity of two rows is then their dot product (what vector stores and `semantic_dedup` expect) |
+| `batch_size` | `64` | texts per GPU call; lower it when the GPU runs out of memory |
+| `device` | `auto` | `auto`, `cuda` (fails without a GPU) or `cpu` |
+| `format` | `parquet` | output format |
+
+The item gets the fields `rows`, `dim` (vector length) and `device`. The model cuts long texts to its own limit (256 tokens for all-MiniLM-L6-v2): for long documents, split them first (`curator_text_split`) and embed the parts.
+
+### text_classify: a label and a score per row
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `field` | `text` | the text field |
+| `model` | `idfp://cold/models/fineweb-edu-classifier` | a Hugging Face **sequence-classification** model folder |
+| `label_field` | `label` | gets the most likely class name (the model's `id2label`); for a model with **one output** (a score model, such as fineweb-edu-classifier: 0 to 5), the score rounded to a whole number |
+| `score_field` | `score` | gets the probability of that class; for a one-output model, its value |
+| `scores_field` | *(empty)* | if set, gets every class's probability, `{label: probability}` (not for one-output models) |
+| `max_length` | `512` | longer texts are cut to this many tokens |
+| `batch_size` | `32` | texts per GPU call |
+| `device` | `auto` | as above; on a GPU the model runs in half precision (float16) |
+| `format` | `parquet` | output format |
+
+Use the score in a later step: `filter_records` with `where: score >= 3`, a condition on a step, or a check.
+
+### semantic_dedup: near-duplicates out
+
+Compares the vectors of **all** rows of all items (from `text_embed`) and goes through the rows **in order** (item key order, then row order): a row whose cosine similarity to an **earlier kept** row reaches `threshold` is a duplicate. So of each group of near-duplicates, the first row stays.
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `field` | `embedding` | the vector field |
+| `threshold` | `0.95` | similarity from which two rows count as duplicates. 0.95–0.99: re-posted or lightly edited copies; 0.85–0.9: also paraphrases (check samples first, with `action: mark`); 1.0: identical vectors only |
+| `action` | `drop` | `drop` the duplicates, or `mark`: keep all rows and add the two fields below |
+| `duplicate_field` | `duplicate` | `mark`: `true` for a duplicate row |
+| `similarity_field` | `similarity` | `mark`: the highest similarity to an earlier kept row (empty: not written) |
+| `drop_vectors` | `false` | leave the vector field out of the output (smaller files, when nothing later needs it) |
+| `block_rows` | `4096` | rows compared at once; lower it when the GPU runs out of memory |
+| `device` | `auto` | as above |
+| `format` | `parquet` | output format |
+
+The result is one table with the fields `input_rows`, `rows` (kept), `duplicates` and `without_vector` (rows with no vector: always kept). Rows without a vector are never duplicates.
+
+How it scales: the slices only gather the rows; the comparison is **one task** that holds every vector in memory (1 million rows × 384 numbers = 1.5 GB) and compares each block of rows with all earlier ones on the GPU, in pieces. A million rows take minutes on one GPU, the CPU is much slower. Beyond some millions of rows, deduplicate per group first (`group_by` on the step, e.g. by source or month) or use exact deduplication (`curator_text_exact_dedup`) before.
+
+### topic_tasks and topic_classify: the topic_classify program on Ray
+
+*Package `topic_classify` (version 2.0.0).* Gives every row of Parquet tables its **topic**: the two most likely of 24 (Adult, Art & Design, Software Dev., …, Travel) with their probabilities, from WebOrganizer/TopicClassifier-NoURL.
+
+The package **is the topic_classify program** (made to classify terabytes of web text on many GPUs), run as an IDCP flow on Ray. Its data handling is the program's own code, unchanged: how files are cut into tasks, the tokenizer processes, the batches, the model with xformers, the output files. So a flow gives **the same result files** as the program. Only three things differ:
+
+| | The program | In IDCP |
+|---|---|---|
+| Where tasks come from | Redis (or a task list file), filled by `make_tasks.py` | the items of `topic_tasks`; each GPU actor gets its items from the run and hands them to its tokenizer processes |
+| Where files are | a shared folder (`--data-root`, `--output`) | IDCP storage: the input folder, and the step's output folder |
+| Which tasks run again | outputs that exist are skipped | the run's cache (an unchanged task is not classified again); retries and progress are the run's |
+
+**The two steps:**
+
+1. **`topic_tasks`** (source) lists the Parquet files under `backend`/`prefix` and cuts each into **tasks** of whole row groups of about `target_rows` rows (100,000; a task ends at the first row group that reaches it). Only the files' footers are read. One item per task, for example `part-00000/rg00000-00002` = row groups 0 and 1 of `part-00000.parquet`. A JSON Lines file (`include: ["**/*.jsonl"]`) is one task.
+2. **`topic_classify`** runs the program's GPU worker in a Ray actor with one GPU:
+   - `tok_workers` **tokenizer processes** (6) take tasks, read the text column of the task's row groups, cut each text to `max_len × chars_per_token` characters, tokenize `pool_size` texts at a time, sort them by length and cut **batches** of at most `token_budget` tokens;
+   - the **GPU loop** runs the model in bfloat16 with **xformers unpadding** (no work on padding), and copies the results back while the next batch runs;
+   - a **writer** puts each task's results together and stores one Parquet file per task.
+
+**The result:** one Parquet file per task, `<file>/rgAAAAA-BBBBB.parquet` in the step's folder (zstd), without the text, as the program writes it:
+
+| Column | Type | |
+|---|---|---|
+| *the `keep_cols` columns* | as in the source | `id` by default |
+| `row_idx` | int64 | the row's number in its **source file**: join back by (file, `row_idx`) |
+| `topic_id`, `topic` | int8, text | the most likely topic |
+| `topic_prob` | float32 | its probability |
+| `topic2_id`, `topic2_prob` | int8, float32 | the second most likely |
+| `probs` | 24 × float32 | only with `save_probs` |
+
+The parameters are the program's command-line options, with its defaults:
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `model` | `idfp://cold/models/topic-classifier-nourl` | the model folder in IDCP storage: the weights, the tokenizer files, and the model's own code (`modeling.py`, `configuration.py`) |
+| `text_col` | `text` | the text column |
+| `keep_cols` | `id` | columns copied into the result (comma list) |
+| `max_len` | `512` | tokens of each text the model reads (the first ones). **The biggest speed knob** |
+| `token_budget` | `131072` | tokens per GPU batch; lower it if the GPU runs out of memory |
+| `max_bs` | `4096` | texts per GPU batch at most |
+| `pool_size` | `16384` | texts tokenized and sorted by length together |
+| `tok_workers`, `tok_threads` | `6`, `2` | tokenizer processes per GPU, threads each |
+| `prefetch` | `64` | batches waiting for the GPU at most |
+| `save_probs` | `false` | also store all 24 probabilities |
+| `no_mem_eff`, `attn_budget` | `false`, `1073741824` | without xformers (much slower); then batches are also limited by `attn_budget` |
+| `compile`, `log_every`, `verbose` | `false`, `30`, `false` | `torch.compile`; seconds between throughput lines in the log; a log line per task |
+
+**How to run it:** `topic_classify` with strategy `ray_actors`, **replicas** = the number of GPUs, `resources: {num_gpus: 1, num_cpus: 16}` (the CPUs are for the tokenizer processes). **Batch size** = tasks one actor gets at a time (4 in the example): they are worked on together, so the GPU keeps busy from one task to the next. Every 30 seconds the step's log shows the program's throughput line: `docs/s`, `tok/s`, `pad_eff`, `prefetch` and `gpu_busy` (near 1 means the tokenizer processes keep up).
+
+- **Example:** `example-topic-classify`: `topic_tasks` → `topic_classify` (4 GPUs, output folder `cold:tables/topics`) → `aggregate_records` (documents and average probability per topic).
+- **What it needs:** the GPU images (they have PyTorch, transformers, tokenizers and xformers: nothing is installed when a run starts), and the model folder in IDCP storage.
+- **transformers 5:** the model's code was written for transformers 4. The program refused transformers 5; the package instead rebuilds the few model tables transformers 5 leaves empty when loading (the rotary position tables), exactly as transformers 4 builds them.
+
+### Example flow: example-gpu-text-models
+
+```
+list_files ─▶ text_classify ─▶ text_embed ─▶ semantic_dedup ─▶ filter_records
+ (Nemotron     score: edu_score   embed: 384     dedup: 0.95,       keep: edu_score >=
+  Parquet)     ray_actors × 4     ray_actors × 4  drop_vectors       params.min_score
+               1 GPU each         1 GPU each      1 GPU
+```
+
+```yaml
+steps:
+  web_text:
+    operator: list_files
+    params: {backend: cold, prefix: nemotron, include: ["Nemotron-Pretraining-Dataset-sample/Nemotron-CC-*/*.parquet"]}
+  score:
+    operator: text_classify
+    inputs: [web_text]
+    strategy: ray_actors
+    replicas: 4                 # how many GPUs work at once (fewer start if the cluster has fewer free)
+    batch_size: 1               # one Parquet file per call
+    resources: {num_gpus: 1}
+    params: {field: text, model: "idfp://cold/models/fineweb-edu-classifier", label_field: edu_label, score_field: edu_score}
+  embed:
+    operator: text_embed
+    inputs: [score]
+    strategy: ray_actors
+    replicas: 4
+    batch_size: 1
+    resources: {num_gpus: 1}
+    params: {field: text, model: "idfp://cold/models/all-MiniLM-L6-v2"}
+  dedup:
+    operator: semantic_dedup
+    inputs: [embed]
+    params: {threshold: 0.95, drop_vectors: true}
+  keep:
+    operator: filter_records
+    inputs: [dedup]
+    params: {where: "edu_score >= ${params.min_score}"}
+```
+
+What to look at after a run: the run page shows on which worker each item of `score` and `embed` ran; the item fields show `device: cuda`; `dedup`'s fields `input_rows` and `duplicates`. The dashboard's *Ray workers* shows each GPU's use while the model steps run.
 
 ## Example operators: pdf_tools and chunk_threshold
 

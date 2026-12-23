@@ -16,6 +16,8 @@ import { nodeChanged } from '../services/searchIndex.js';
 import { nodeBack, nodeMoved } from '../services/contentIndex.js';
 import { escapeRegex, HttpError } from '../utils/util.js';
 import { langOf, translate } from '../utils/i18n.js';
+import { allLanguages, UI_LANGUAGES } from '../utils/languages.js';
+import crypto from 'node:crypto';
 
 const r = Router();
 const admin = requireRole('admin');
@@ -95,7 +97,8 @@ r.get('/admin/audit', admin, async (req, res) => {
 
 /** The settings as the browser gets them: tokens, the search node's password and API key never (only whether set). */
 const shown = (s) => ({ ...s, notify: { ...s.notify, webhooks: withoutTokens(s.notify.webhooks) }, account_sources: withoutTokens(s.account_sources),
-  search: { ...s.search, password: '', api_key: '', password_set: Boolean(s.search?.password), api_key_set: Boolean(s.search?.api_key) } });
+  search: { ...s.search, password: '', api_key: '', password_set: Boolean(s.search?.password), api_key_set: Boolean(s.search?.api_key) },
+  translation: { ...s.translation, servers: (s.translation?.servers || []).map(({ api_key: key, ...x }) => ({ ...x, api_key: '', api_key_set: Boolean(key) })) } });
 
 r.get('/admin/settings', admin, async (req, res) => {
   const s = await settings();
@@ -120,7 +123,8 @@ r.put('/admin/settings', admin, async (req, res) => {
     patch.timezone = String(b.timezone);
   }
   if ('default_language' in b) {
-    if (!['en', 'zh', 'fr'].includes(b.default_language)) throw new HttpError(400, 'default language must be en, zh or fr');
+    const all = await allLanguages();
+    if (!all.includes(b.default_language)) throw new HttpError(400, `default language must be one of ${all.join(', ')}`);
     patch.default_language = b.default_language;
   }
   if ('date_format' in b) {
@@ -136,9 +140,9 @@ r.put('/admin/settings', admin, async (req, res) => {
   if ('max_runs_per_user' in b) patch.max_runs_per_user = num(b.max_runs_per_user, 0, 1000, 'max_runs_per_user');
   if ('upload_max_mb' in b) patch.upload_max_mb = num(b.upload_max_mb, 1, 5 * 1024 * 1024, 'upload_max_mb');
   if ('stuck_minutes' in b) patch.stuck_minutes = num(b.stuck_minutes, 5, 1440, 'stuck_minutes');
-  // texts an admin writes per language ({en, zh, fr}); a plain string (older settings) counts as English
+  // texts an admin writes per language ({en, zh, fr, ja}); a plain string (older settings) counts as English
   const txt = (v, max) => String(v ?? '').trim().slice(0, max);
-  const langs = (v, max) => (v && typeof v === 'object' ? Object.fromEntries(['en', 'zh', 'fr'].map((l) => [l, txt(v[l], max)])) : { en: txt(v, max), zh: '', fr: '' });
+  const langs = (v, max) => Object.fromEntries(UI_LANGUAGES.map((l) => [l, v && typeof v === 'object' ? txt(v[l], max) : l === 'en' ? txt(v, max) : '']));
   // a picture uploaded in Branding & sign-in: a data: URL of at most 256 KB
   const picture = (v) => {
     const s = String(v || '');
@@ -207,6 +211,36 @@ r.put('/admin/settings', admin, async (req, res) => {
     patch.search = { enabled, url, auth, user: auth === 'basic' ? user : '', password, api_key: apiKey, verify_tls: x.verify_tls === undefined ? old.verify_tls !== false : x.verify_tls !== false,
       workers_url: address(x.workers_url ?? old.workers_url), timeout_ms: num(x.timeout_ms ?? old.timeout_ms, 1000, 120_000, 'search.timeout_ms'),
       reconcile_minutes: num(x.reconcile_minutes ?? old.reconcile_minutes, 1, 1440, 'search.reconcile_minutes') };
+  }
+  if (b.translation) {
+    // the translation model (Admin → Settings → Translation): an OpenAI-compatible chat server such as vLLM
+    const x = b.translation;
+    const old = { ...d.translation, ...(stored.translation || {}) };
+    let extra = String(x.extra ?? old.extra ?? '').trim();
+    if (extra) {
+      try {
+        const v = JSON.parse(extra);
+        if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('not an object');
+      } catch {
+        throw new HttpError(400, 'translation: the extra request fields must be a JSON object');
+      }
+    }
+    // the servers: an API key not sent again is kept (by the server's id); a new server gets an id
+    const before = Array.isArray(old.servers) ? old.servers : [];
+    const list = Array.isArray(x.servers) ? x.servers : before;
+    if (list.length > 20) throw new HttpError(400, 'translation: at most 20 servers');
+    const servers = list.map((v) => {
+      const prev = before.find((o) => o.id && o.id === v?.id) || {};
+      const id = /^[a-z0-9]{4,16}$/.test(String(v?.id || '')) ? v.id : crypto.randomBytes(4).toString('hex');
+      const key = v?.clear_api_key === true ? '' : String(v?.api_key || '').trim() ? seal(String(v.api_key).trim()) : prev.api_key || '';
+      return { id, url: address(v?.url), model: String(v?.model || '').trim().slice(0, 200), api_key: key, enabled: v?.enabled !== false,
+        prompt: String(v?.prompt ?? prev.prompt ?? '').trim().slice(0, 8000) };
+    }).filter((v) => v.url || v.model);
+    for (const v of servers) if (!v.url || !v.model) throw new HttpError(400, 'translation server: give both the address and the model name');
+    patch.translation = { servers,
+      temperature: Math.min(2, Math.max(0, Number(x.temperature ?? old.temperature) || 0)), concurrency: num(x.concurrency ?? old.concurrency, 1, 32, 'translation.concurrency'),
+      batch_size: num(x.batch_size ?? old.batch_size, 1, 200, 'translation.batch_size'), timeout_s: num(x.timeout_s ?? old.timeout_s, 5, 1800, 'translation.timeout_s'),
+      prompt: String(x.prompt ?? old.prompt ?? '').trim().slice(0, 8000), extra: extra.slice(0, 4000) };
   }
   if (b.scan) {
     const x = b.scan;

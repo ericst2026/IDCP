@@ -19,6 +19,7 @@ import catalogRoutes from './routes/catalog.js';
 import checkRuleRoutes from './routes/checkRules.js';
 import scanRoutes from './routes/scan.js';
 import contentRoutes from './routes/content.js';
+import i18nRoutes, { publicI18n } from './routes/i18n.js';
 
 export function createApp() {
   const app = express();
@@ -37,8 +38,8 @@ export function createApp() {
   app.use('/internal', requireWorker, internalRoutes);
 
   // Login is public; everything else requires a user session
-  app.use('/api/v1', publicAuth, publicFiles);
-  app.use('/api/v1', requireUser, authRoutes, platformRoutes, operatorRoutes, flowRoutes, runRoutes, docRoutes, searchRoutes, transferRoutes, adminRoutes, catalogRoutes, checkRuleRoutes, scanRoutes, contentRoutes);
+  app.use('/api/v1', publicAuth, publicFiles, publicI18n);
+  app.use('/api/v1', requireUser, authRoutes, platformRoutes, operatorRoutes, flowRoutes, runRoutes, docRoutes, searchRoutes, transferRoutes, adminRoutes, catalogRoutes, checkRuleRoutes, scanRoutes, contentRoutes, i18nRoutes);
 
   app.use(notFoundRoute);
   app.use(errorHandler);

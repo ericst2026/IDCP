@@ -3,6 +3,8 @@
 #
 #   tools/release/build-images.sh                    from the base images; needs internet access (libraries are downloaded)
 #   tools/release/build-images.sh --from-previous    on top of the IDCP images that are on this machine; no internet needed
+#   tools/release/build-images.sh --gpu              only the GPU Ray images, on top of idcp-ray-worker:dev (PyTorch for
+#                                                    CUDA 12.8 is downloaded: about 4 GB, internet needed)
 #
 # Every image gets two tags: "dev" (what docker-compose.yml uses by default) and the version in the file VERSION
 # (what a release kit uses), for example idcp-api:dev and idcp-api:1.0.0.
@@ -13,6 +15,8 @@
 #   idcp-ray-head     docker/ray.Dockerfile       Ray head
 #   idcp-ray-worker   docker/ray.Dockerfile       Ray worker
 #   idcp-search       docker/search.Dockerfile    the search node (Elasticsearch with the ICU plugin)
+#   idcp-ray-head-gpu, idcp-ray-worker-gpu   docker/ray.Dockerfile   the Ray images + PyTorch (CUDA 12.8): for GPU
+#                     clusters, also fine on machines without GPU (only with --gpu)
 #
 # --from-previous puts the code of this folder into the images you already have (idcp-<part>:dev):
 #   idcp-api, idcp-web     the code is copied in (docker/offline-update.Dockerfile); the web app's pages are built
@@ -28,6 +32,7 @@ need_docker
 PREVIOUS=0
 case "${1:-}" in
   --from-previous) PREVIOUS=1 ;;
+  --gpu) GPU=1 ;;
   "") ;;
   *) fail "unknown option $1 (see the top of $0)" ;;
 esac
@@ -40,6 +45,14 @@ build() {   # build <image name> <tags: "dev <version>" or "dev"> <docker build 
   # PIP_INDEX_URL / PIP_TRUSTED_HOST, when set in this shell, make pip download from the company pip server
   docker build "${args[@]}" --build-arg PIP_INDEX_URL --build-arg PIP_TRUSTED_HOST "$@"
 }
+
+if [ "${GPU:-0}" = 1 ]; then
+  docker image inspect idcp-ray-worker:dev >/dev/null 2>&1 || fail "--gpu builds on idcp-ray-worker:dev: build the images first"
+  build idcp-ray-worker-gpu "dev $VERSION" -f docker/ray.Dockerfile --build-arg RAY_BASE=idcp-ray-worker:dev --target idcp-ray-worker-gpu .
+  build idcp-ray-head-gpu   "dev $VERSION" -f docker/ray.Dockerfile --build-arg RAY_BASE=idcp-ray-worker:dev --target idcp-ray-head-gpu .
+  ok "idcp-ray-head-gpu and idcp-ray-worker-gpu (tags dev and $VERSION)"
+  exit 0
+fi
 
 if [ $PREVIOUS = 0 ]; then
   build idcp-api        "dev $VERSION" -f docker/api.Dockerfile .

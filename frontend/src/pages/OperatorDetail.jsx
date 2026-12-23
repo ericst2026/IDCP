@@ -133,7 +133,8 @@ export default function OperatorDetail() {
       </div>
       {v && (
         <div className="grid2 op-layout" style={{ marginTop: 12 }}>
-          <div className="card">
+          {/* as tall as the code on the right; its own content scrolls inside it, like the code does */}
+          <div className="card op-side"><div className="op-side-scroll">
             <h3>{t('operatorDetail.declarations.title')}</h3>
             <table>
               <tbody>
@@ -142,8 +143,9 @@ export default function OperatorDetail() {
                 <tr><td className="muted">{t('operatorDetail.declarations.level')}</td><td>{v.level === 2 ? t('shared.level.batch') : t('shared.level.item')}</td></tr>
                 <tr><td className="muted">{t('operatorDetail.declarations.deterministic')}</td><td>{String(v.deterministic)}</td></tr>
                 <tr><td className="muted">{t('operatorDetail.declarations.resources')}</td><td className="mono">{JSON.stringify(v.resources || {})}</td></tr>
-                <tr><td className="muted">{t('operatorDetail.declarations.requirements')}</td><td className="mono">{(v.requirements || []).join(', ') || '—'}
-                  {v.requirements_check && <div style={{ fontFamily: 'inherit' }}><RequirementsCheck check={v.requirements_check} /></div>}</td></tr>
+                <tr><td className="muted">{t('operatorDetail.declarations.requirements')}</td><td>{v.requirements_check?.items?.length
+                  ? <RequirementsCheck check={v.requirements_check} />
+                  : <span className="mono">{(v.requirements || []).join(', ') || '—'}</span>}</td></tr>
                 <tr><td className="muted">{t('operatorDetail.declarations.package')}</td><td className="mono small">{v.sha256 ? `${v.package || name} · ${v.sha256.slice(0, 12)}` : '—'}</td></tr>
                 <tr><td className="muted">{t('operatorDetail.declarations.published')}</td><td className="small">{nameOf(v.published_by) || '—'} · {fmtTime(v.created_at)}{v.seeded ? ` · ${t('operatorDetail.declarations.seeded')}` : ''}</td></tr>
               </tbody>
@@ -158,7 +160,7 @@ export default function OperatorDetail() {
               </tbody>
             </table>
             {v.changelog && <><h3>{t('operatorDetail.changelog')}</h3><p className="small">{v.changelog}</p></>}
-          </div>
+          </div></div>
           <div>
             <div className="row small">
               {(source?.files || []).map((f) => (

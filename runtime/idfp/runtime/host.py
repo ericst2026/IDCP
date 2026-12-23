@@ -24,10 +24,20 @@ from typing import Any
 from flowsdk import GROUP_PAGE, Group, Item, Lookup, NewItem, Output
 
 from .. import connectors
-from ..storage import Storage, join
+from ..storage import Storage, join, make_uri
 from .loader import load_class
 
 log = logging.getLogger("idfp.host")
+
+
+def step_dir(spec: dict) -> str:
+    """Where a step writes its files: its output folder when the flow sets one (`output: {backend, path}`, the
+    files then go to <backend>:<path>/<run id>/, outside the run's work area, kept by the run cleanup), else
+    the run's work area <run root>/<step id>/."""
+    out = (spec.get("step") or {}).get("output") or {}
+    if out.get("backend") and str(out.get("path") or "").strip("/"):
+        return join(make_uri(out["backend"], str(out["path"]).strip("/")), spec["run_id"])
+    return join(spec["run_root"], spec["step_id"])
 
 
 @dataclass
@@ -46,6 +56,7 @@ class Context:
         self.run_id: str = spec["run_id"]
         self.step_id: str = spec["step_id"]
         self.run_root: str = spec["run_root"]
+        self.step_dir: str = step_dir(spec)  # where this step's files go (its output folder, or <run root>/<step id>)
         self.storage = storage
         self.params: dict = spec.get("run_params") or {}
         self.model_cache = os.environ.get("IDFP_MODEL_CACHE", os.path.join(os.path.expanduser("~"), ".cache", "idfp", "models"))
@@ -79,7 +90,7 @@ class Context:
         return connectors.connect(self._datasources[name], self.storage)
 
     def output_uri(self, key: str, ext: str) -> str:
-        return join(self.run_root, self.step_id, f"{key}{ext}")
+        return join(self.step_dir, f"{key}{ext}")
 
     def seed(self, key: str) -> int:
         return int(hashlib.sha256(f"{self.run_id}|{self.step_id}|{key}".encode()).hexdigest()[:8], 16)
@@ -177,16 +188,24 @@ def _fetcher(api):
 
 # ---------------------------------------------------------------- inputs
 
-def _read_records(storage: Storage, spec: dict, uri: str) -> list[dict]:
-    """A records input: database partitions (ds://, mongo://) or a file in JSON, JSON Lines, CSV or Parquet."""
-    from ..records import fmt_of, read_rows
+def _read_records(storage: Storage, spec: dict, item: Item) -> list[dict]:
+    """A records input: database partitions (ds://, mongo://) or a file in JSON, JSON Lines, CSV or Parquet (a virtual
+    slice of a Parquet file: only its row groups)."""
+    from ..records import fmt_of, read_rows, row_groups_of
     from ..storage import uri_ext
 
+    uri = item.uri
     if uri.startswith(("mongo://", "ds://")):
         got = connectors.read_uri(uri, spec.get("datasources") or {}, storage)
         if not isinstance(got, (bytes, bytearray)):
             return got
         return read_rows(bytes(got))
+    rgs = row_groups_of(item)
+    if rgs is not None:
+        import pyarrow.parquet as pq
+
+        with storage.open(uri, "rb") as fh:
+            return pq.ParquetFile(fh).read_row_groups(rgs).to_pylist()
     return read_rows(storage.read_bytes(uri), fmt_of(uri_ext(uri)))
 
 
@@ -198,7 +217,7 @@ def _load_one(storage: Storage, spec: dict, kind: str, item: Item):
     if kind == "json":
         return json.loads(storage.read_bytes(item.uri))
     if kind == "records":
-        return _read_records(storage, spec, item.uri)
+        return _read_records(storage, spec, item)
     raise ValueError(f"unknown input_kind {kind!r}")
 
 
@@ -292,21 +311,21 @@ def commit(storage: Storage, spec: dict, op, item: Item, value: Any) -> dict:
                 child = {"value": child}
             child = {**child, "doc": item.key, "idx": i}
             ckey = f"{item.key}/{i:04d}"
-            uri = join(spec["run_root"], spec["step_id"], f"{ckey}.json")
+            uri = join(step_dir(spec), f"{ckey}.json")
             sha = storage.write_atomic(uri, encode(child))
             # split_dir travels with the child (and its cache entry) so a later step's context finds the siblings
-            meta = {"idx": i, "split_dir": join(spec["run_root"], spec["step_id"], item.key)}
+            meta = {"idx": i, "split_dir": join(step_dir(spec), item.key)}
             children.append({"key": ckey, "uri": uri, "meta": meta, "sha": sha, "fields": scalar_fields(child)})
         return {"status": "done", "output_uri": None, "output_sha": specsha(children), "fields": {"children": len(children)}, "children": children}
     if isinstance(value, Written):
         return {"status": "done", "output_uri": value.uri, "output_sha": value.sha, "fields": value.fields or {}}
     if isinstance(value, Output):
-        uri = join(spec["run_root"], spec["step_id"], f"{item.key}{value.ext or _ext(op, item)}")
+        uri = join(step_dir(spec), f"{item.key}{value.ext or _ext(op, item)}")
         sha = storage.write_atomic(uri, encode(value.data))
         return {"status": "done", "output_uri": uri, "output_sha": sha, "fields": {**scalar_fields(value.data), **(value.fields or {})}}
     if isinstance(value, dict):
         value = {k: v for k, v in value.items() if k != "context"}
-    uri = join(spec["run_root"], spec["step_id"], f"{item.key}{_ext(op, item)}")
+    uri = join(step_dir(spec), f"{item.key}{_ext(op, item)}")
     sha = storage.write_atomic(uri, encode(value))
     return {"status": "done", "output_uri": uri, "output_sha": sha, "fields": scalar_fields(value)}
 

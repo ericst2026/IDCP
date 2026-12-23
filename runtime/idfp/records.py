@@ -154,6 +154,19 @@ class _TextColumn(Exception):
         self.column = column
 
 
+# ---------------------------------------------------------------- virtual slices (parquet_slices)
+
+def row_groups_of(item) -> list[int] | None:
+    """The row groups of its Parquet file a virtual slice stands for (parquet_slices: meta.slice = {uri, row_groups:
+    [first, end)}), None for a whole file. Only while the item still points at that file: an item a later step made
+    from the slice has its own file (and carries the slice's meta along), so it is read whole."""
+    sl = (getattr(item, "meta", None) or {}).get("slice")
+    if isinstance(sl, dict) and sl.get("row_groups") and sl.get("uri") == getattr(item, "uri", None):
+        first, end = sl["row_groups"]
+        return list(range(int(first), int(end)))
+    return None
+
+
 # ---------------------------------------------------------------- streaming (tables larger than memory)
 
 def iter_rows(item, ctx, batch: int = 10_000):
@@ -178,7 +191,7 @@ def iter_rows(item, ctx, batch: int = 10_000):
         if fmt == "parquet":
             import pyarrow.parquet as pq
 
-            for b in pq.ParquetFile(raw).iter_batches(batch_size=batch):
+            for b in pq.ParquetFile(raw).iter_batches(batch_size=batch, row_groups=row_groups_of(item)):  # a slice: its row groups only
                 yield from b.to_pylist()
             return
         if fmt == "orc":
@@ -504,6 +517,12 @@ def load_rows(item, ctx) -> list[dict]:
     if uri.startswith(("mongo://", "ds://")):
         got = connectors.read_uri(uri, getattr(ctx, "_datasources", {}) or {}, ctx.storage)
         return read_rows(bytes(got)) if isinstance(got, (bytes, bytearray)) else list(got)
+    rgs = row_groups_of(item)
+    if rgs is not None:  # a virtual slice: read only its row groups, not the whole file
+        import pyarrow.parquet as pq
+
+        with ctx.storage.open(uri, "rb") as fh:
+            return pq.ParquetFile(fh).read_row_groups(rgs).to_pylist()
     return read_rows(item.read_bytes(), fmt_of(uri_ext(uri)))
 
 

@@ -148,7 +148,8 @@
       "backup": "备份",
       "cleanup": "清理",
       "search": "搜索",
-      "signin": "品牌与登录页"
+      "signin": "品牌与登录页",
+      "translation": "翻译"
     },
     "save": "保存设置",
     "saved": "已于 {{time}} 保存。",
@@ -564,6 +565,80 @@
           "failed": "失败"
         },
         "searchDatasets": "搜索数据集…"
+      }
+    },
+    "translation": {
+      "model": {
+        "title": "翻译模型",
+        "help": "为界面文字建议译文的对话模型，用于翻译模式和一次性翻译所有缺失文字：任何兼容 OpenAI 的服务器，例如运行 Qwen 的 vLLM。由 API 服务器调用，浏览器不会直接调用。",
+        "url": "地址",
+        "name": "模型",
+        "key": "API 密钥",
+        "keySet": "已设置（输入新密钥即可更改）",
+        "clearKey": "删除",
+        "temperature": "温度",
+        "concurrency": "同时请求数",
+        "concurrencyHelp": "每台服务器，翻译所有缺失文字时",
+        "batch": "每次请求的文字数",
+        "batchHelp": "一次请求中一起发送的文字",
+        "timeout": "最长等待",
+        "seconds": "秒",
+        "extra": "附加请求字段",
+        "extraHelp": "添加到每个请求的 JSON 对象，例如 vLLM 上的 Qwen3 模型可用 {\"chat_template_kwargs\": {\"enable_thinking\": false}}。",
+        "test": "测试",
+        "testing": "测试中…",
+        "testHelp": "询问每台服务器，包括未启用的。使用已保存的设置：请先保存。",
+        "testOk": "{{ms}} 毫秒内回答：",
+        "servers": "服务器",
+        "on": "启用",
+        "add": "添加服务器",
+        "remove": "删除",
+        "serversHelp": "每台服务器：一个以 /v1 结尾的兼容 OpenAI 的 API（vLLM：http://<host>:8000/v1）及其提供的模型名称（vLLM：--served-model-name）。已启用的服务器分担工作：单条文字轮流处理，所有缺失文字分配给它们；停止响应的服务器会被跳过。仅当服务器要求时才填写 API 密钥（加密保存）。",
+        "prompt": "提示词",
+        "promptHelp": "在文字之前告诉模型的内容；{language} 会替换为该语言的英文名称。随后 IDCP 以 JSON 发送文字（{\"glossary\": {…}, \"texts\": [{\"id\", \"text\", \"key\", \"screen\", \"element\", \"nearby\"}]}）；提示词必须要求只返回一个 JSON 对象，以每条文字的 id 为键、译文为值。",
+        "serverPromptHelp": "此服务器自己的提示词，用于需要不同说法的模型；留空：使用上方的共用提示词。",
+        "promptButton": "提示词",
+        "ownPrompt": "自有提示词",
+        "defaultPrompt": "恢复默认",
+        "promptOwn": "已编辑：按所写内容保存",
+        "promptFallback": "默认：直接编辑文字即可修改"
+      },
+      "lang": {
+        "screens": "在界面上翻译",
+        "bulk": "用模型翻译 {{count}} 条缺失文字",
+        "stop": "停止",
+        "export": "导出文件",
+        "write": "写入源代码",
+        "writeHelp": "将文件写入 API 服务器上的 frontend/src/locales（需要 IDFP_LOCALES_DIR；开发机器）。",
+        "written": "已将 {{count}} 个文件写入 {{folder}}。",
+        "summary": "共 {{total}} 条文字：{{file}}% 来自文件，{{reviewed}}% 在此审核，{{draft}}% 草稿，{{missing}}% 缺失（显示英文）。",
+        "cols": "文字 · 文件 / 已审核 / 草稿 / 缺失",
+        "row": "{{file}} / {{reviewed}} / {{draft}} / {{missing}}",
+        "dict": "词典（共用文字）",
+        "job": {
+          "running": "模型正在翻译：{{done}} / {{total}} 条，{{failed}} 条失败。",
+          "done": "已将 {{done}} / {{total}} 条译为草稿；{{failed}} 条失败。",
+          "stopped": "在 {{done}} / {{total}} 条后停止；{{failed}} 条失败。",
+          "failed": "翻译在 {{done}} / {{total}} 条后因错误停止。"
+        },
+        "serverDone": "{{done}} 条文字",
+        "serverStopped": "在 {{done}} 条文字后停止（无响应）",
+        "useAll": "所有已启用的服务器",
+        "useHelp": "翻译缺失文字的模型",
+        "off": "未启用"
+      },
+      "languages": {
+        "title": "语言",
+        "help": "用户可为界面选择的语言。在此添加的语言会立即出现在语言菜单中；其文字为在此保存的文字（翻译模式或下方的模型），尚无译文处显示英文。导出可得到其文件，以便日后放入源代码。新增语言中，服务器消息仍为英文。",
+        "builtIn": "内置（源代码中的文件）：",
+        "code": "代码",
+        "label": "菜单中的名称",
+        "name": "英文名称",
+        "addedBy": "添加者",
+        "add": "添加语言",
+        "remove": "移除",
+        "removeConfirm": "将 {{label}} 从语言菜单中移除？其已保存的文字会保留：再次添加即可恢复。选择了该语言的用户将看到英文。",
+        "formHelp": "代码：该语言的 ISO 639 代码，2 或 3 个小写字母（es、de、ko …）：使用该语言的浏览器会自动选用。菜单中的名称：该语言使用者的写法（Español）。英文名称：告诉模型的名称（Spanish）。"
       }
     }
   },

@@ -365,7 +365,7 @@ steps:
 ### publish_files: publish files into a versioned folder
 *Sink* · `publish_files/ops.py`
 
-Copies each input file to `<backend>/<path>/<run id>/<key><ext>` in a storage backend (by default the hot tier). Each run gets its own folder.
+Copies each input file into `<backend>/<path>/<run id>/` in a storage backend (by default the hot tier): as `<key><ext>` (`layout: tree`, the default) or with the key's `/` written as `-` (`layout: flat`, every file in one folder). Each run gets its own folder.
 
 **The code**
 ```python
@@ -376,12 +376,13 @@ class PublishFiles(Operator):
 
     def process(self, item, ctx):
         ext = self.p["ext"] or uri_ext(item.uri) or (item.meta or {}).get("ext") or ""
-        dst = join(make_uri(self.p["backend"], self.p["path"]), ctx.run_id, f"{item.key}{ext}")
+        name = item.key.strip("/").replace("/", "-") if self.p["layout"] == "flat" else item.key
+        dst = join(make_uri(self.p["backend"], self.p["path"]), ctx.run_id, f"{name}{ext}")
         sha = ctx.storage.copy(item.uri, dst)               # streamed copy, any size
         return Written(uri=dst, sha=sha, fields={"published": True})
 ```
 
-The target address is built from backend, path, run id and the item's key, so the key's folder layout (from `list_files`) is kept. `ctx.storage.copy()` reads the source in chunks and writes the target with a temporary name or multipart upload, so a reader never sees half a file. It returns the SHA-256. `Written` makes that target the item's output.
+The target address is built from backend, path, run id and the item's key. With `tree`, the key's folder layout (from `list_files`, or `<file>/<piece>` from `split_parquet`) is kept; with `flat`, the key becomes one file name, so all files land in the run's folder: the parts of one table in one folder. `ctx.storage.copy()` takes the fastest way that works: on folder storage of one disk a **hard link** (a second name for the same data: instant, no extra space; IDCP never changes a file in place, so this is safe), on one S3 server a **server-side copy** (the server copies, no data passes through the worker), else it reads the source in chunks and writes the target with a temporary name or multipart upload, so a reader never sees half a file. It returns the SHA-256, or for a link or server-side copy an id of the source's content (`link:…`, `s3copy:…`). `Written` makes that target the item's output.
 
 **Where the data comes from / goes**
 Only the storage layer is involved (`idfp/storage.py`): source and target can be on different backends. There is no server call from the operator. The server notes the output address like for any step, which is how the published files show up as the flow's result.
@@ -397,6 +398,11 @@ steps:
   publish:
     operator: publish_files
     params: { backend: hot, path: reports/ }
+
+  publish_table:                                   # the pieces of split_parquet as one table
+    operator: publish_files
+    inputs: [split]
+    params: { backend: hot, path: tables/web-text, layout: flat }
 ```
 
 ## Files and web
@@ -417,7 +423,7 @@ class Stage(Operator):
         return Written(uri=uri, sha=ctx.storage.copy(item.uri, uri))
 ```
 
-`ctx.output_uri(key, ext)` gives `<run_root>/<step id>/<key><ext>`, for example `idfp://warm/runs/<run id>/stage/a/b.pdf`. The file is streamed there with `ctx.storage.copy()`, and the item's output becomes that new address. If neither the meta nor the file address has an extension, `.bin` is used.
+`ctx.output_uri(key, ext)` gives `<step folder>/<key><ext>` (`ctx.step_dir`: the step's output folder `<backend>:<path>/<run id>` when the flow sets one, else `<run_root>/<step id>`), for example `idfp://warm/runs/<run id>/stage/a/b.pdf`. The file is streamed there with `ctx.storage.copy()`, and the item's output becomes that new address. If neither the meta nor the file address has an extension, `.bin` is used.
 
 **In practice**
 - Use it when a later step needs a fast local copy (warm storage), or when the source may change or disappear during the run.
@@ -1450,14 +1456,29 @@ def process(self, item, ctx):
 
 The operator reads the file footer to learn the row count and the compressed size. From these it works out how many rows make a piece of about `target_mb`: `rows = total_rows * target_bytes / compressed_bytes`. If you set `rows_per_piece`, that number is used instead.
 
+The pieces can compress differently from the source: the source may use snappy while the pieces use zstd (the default `compression`), or the source may have other row groups. So `finish()` measures the first full piece it writes and sizes the rest from it: `rows = rows * target_bytes / first_piece_bytes`. The first piece may be off; the others come out near `target_mb`. Example: 1.1 GB snappy files, `target_mb: 64`, zstd pieces: without this, every piece was about 35 MB; with it, the median piece is 64 MB.
+
 If the whole file is already no larger than one piece and `keep_small` is on, it yields a single `NewItem` that points at the original file. Nothing is copied. Otherwise it reads the file in record batches and writes each piece to a temporary local file with a `ParquetWriter` that uses the same schema. When a piece has enough rows, `finish()` uploads it and yields a reference. A batch that straddles two pieces is cut with `slice`. Temporary files are removed at the end, also after an error.
 
+**Numbered as one table (after `parquet_plan`).** When the item's meta has a `plan`, the operator does not work out the size itself: it takes `per` (rows per piece) and `first` (the number of its first piece) from the plan and names the pieces `part-{first + i:06d}`. The size correction above is off, because the numbers must match the plan. At the end it checks that it made exactly `parts` pieces; if not, the file changed after the plan was made, and the item fails.
+
+```python
+plan = item.meta.get("plan")                    # from parquet_plan: {"per", "first", "parts", "digits"}
+if plan:
+    per, first, digits = plan["per"], plan["first"], plan["digits"]
+...
+key = f"part-{first + state['part']:0{digits}d}" if plan else f"{item.key}/{state['part']:05d}"
+uri = join(ctx.step_dir, f"{key}.parquet")      # the output folder, or <run_root>/<step_id>
+```
+
+`compression: same` (the default) reads the codec of the source's first column chunk (`row_group(0).column(0).compression`) and writes the pieces with it.
+
 **Where the data comes from / goes**
-It reads the input through `ctx.storage.open` and writes each piece with `ctx.storage.write_file_atomic` into the step folder of the run (`<run_root>/<step_id>/<key>.parquet`).
+It reads the input through `ctx.storage.open` and writes each piece with `ctx.storage.write_file_atomic` into the step's folder, `ctx.step_dir`: the step's output folder when the flow sets one (`<backend>:<path>/<run id>/`), else the run's step folder (`<run_root>/<step_id>/`).
 
 **In practice**
 - Child keys are `<parent key>/00000`, `<parent key>/00001`, and so on. `meta` has `rows`, `part`, `parent_key` and `copied`.
-- Piece size is an estimate. It assumes rows are about equally large, and the target is in compressed bytes, like the file on disk. Real pieces can be somewhat larger or smaller, and the last one is shorter.
+- Piece size is an estimate. It assumes rows are about equally large; the target is in compressed bytes, like the file on disk. After the first piece the size is corrected as above. The first and last pieces can be smaller or larger.
 - Memory stays small: one record batch (at most 65,536 rows) is in memory, plus a temporary file on local disk the size of one piece. Make sure the worker has that much disk space.
 - A file below the target is not copied (`keep_small: true`), and its key stays unchanged. Set `keep_small: false` to always get `.../00000`.
 - Use it as the first step after the source. Later steps then get many items and can run on all workers. Rows are not reordered or changed.
@@ -1471,6 +1492,58 @@ steps:
     params:
       target_mb: 128
       compression: zstd
+```
+
+### parquet_plan and parquet_slices: list Parquet files from their footers
+*Source* · `split_parquet/plan.py`
+
+Both list a folder of Parquet files and read only each file's **footer**: the end of the file that says how many rows it has, its row groups and their sizes. That is a few KB per file, read by up to `threads` files at once, so thousands of big files are listed in seconds.
+
+**The code**
+```python
+def _footers(self, ctx):
+    files = ctx.storage.find(self._root(), self.p["include"], self.p["exclude"] or None)   # sorted by path
+    def footer(f):
+        with ctx.storage.open(f["uri"], "rb", block_size=256 * 1024) as fh:   # read 256 KB, not 5 MB, from S3
+            md = pq.ParquetFile(fh).metadata
+        groups = [md.row_group(g) for g in range(md.num_row_groups)]
+        return {**f, "rows": md.num_rows, "rg_rows": [g.num_rows for g in groups],
+                "rg_bytes": [sum(g.column(c).total_compressed_size for c in range(g.num_columns)) for g in groups]}
+    with ThreadPoolExecutor(self.p["threads"]) as pool:
+        return list(pool.map(footer, files))
+```
+
+**parquet_plan** then numbers the pieces across all files, in path order:
+
+```python
+total = 0
+for f in facts:
+    per = int(f["rows"] * target / sum(f["rg_bytes"]))        # rows per piece of about target_mb
+    parts = ceil(f["rows"] / per)
+    plans.append((f, per, total, parts))                      # this file's pieces: total .. total + parts - 1
+    total += parts
+digits = max(6, len(str(total - 1)))                          # part-000000; more digits above a million pieces
+```
+
+Each file becomes one item with `meta.plan = {per, first, parts, digits}`. The plan is part of the item's fingerprint, so a file whose numbers moved (another file added before it) is split again, and an unchanged folder is reused from the cache.
+
+**parquet_slices** groups consecutive row groups instead, until the next one would pass `target_mb` (a slice is at least one row group), and makes one item per slice: `key = part-NNNNNN`, `uri` = the original file, `meta.slice = {uri, row_groups: [first, end]}`.
+
+**How the slice is read.** The table readers (`iter_rows`, `load_rows` and the host's records input) call `row_groups_of(item)`: when `meta.slice.uri` is the item's own file, they read only those row groups (`ParquetFile.iter_batches(row_groups=...)`). A later step's item has its own file but still carries the slice's meta (meta travels with the item), so the check on the file address makes it read that file whole.
+
+**In practice**
+- Use `parquet_plan` → `split_parquet` (with an output folder) to keep a resized table, `parquet_slices` when only the results matter.
+- A slice costs no storage and no copy time, but every later step that reads it opens the original file: put the slices on storage that is fast to read from the workers.
+
+```yaml
+steps:
+  slices:
+    operator: parquet_slices
+    params: {backend: cold, prefix: nemotron, target_mb: 256}
+  keep:
+    operator: filter_records
+    inputs: [slices]
+    params: {where: "text != ''", format: parquet}
 ```
 
 ## Aggregate and merge operators
@@ -2071,4 +2144,172 @@ steps:
   document:
     operator: merge_text
     inputs: [fix]
+```
+
+## Models on GPUs: the text_models operators
+
+One package, `text_models`, with three operators that run models (`text_models/ops.py`). They share two helpers from
+IDCP's runtime, `idfp/models.py`, which every worker image has:
+
+**Where the model comes from: `local_model(ctx, ref)`**
+```python
+def local_model(ctx, ref):
+    if not ref.startswith("idfp://"):
+        return ref                                  # a folder on the workers, or a name the library downloads
+    files = ctx.storage.find(ref.rstrip("/"))       # every file of the model folder in IDCP storage
+    sig = sha256(sorted((f["rel"], f["fingerprint"]) for f in files))[:12]
+    dest = os.path.join(ctx.model_cache, f"{name}-{sig}")
+    if os.path.exists(os.path.join(dest, ".complete")):
+        return dest                                 # this machine copied it before: no copy
+    with open(dest + ".lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)            # one copy per machine, even when 4 actors start at once
+        ...copy each file into dest + ".part", write .complete, rename to dest, remove older copies...
+    return dest
+```
+
+1. The folder's **signature** comes from its files' names and fingerprints (etags). Upload a changed model and the
+   signature changes: the next step copies the new files; the old copy is removed.
+2. The **lock** makes the actors of one machine wait for each other: the first copies, the others find `.complete`.
+3. Files are copied in 8 MB pieces (`ctx.storage.open`), so a model of several GB needs no extra memory.
+
+**Which device: `device(choice)`**: `auto` gives `cuda` when PyTorch sees a GPU, else `cpu`. Ray shows a task or
+actor **only the GPUs it reserved** (`CUDA_VISIBLE_DEVICES`), so `cuda` is always *this step's* GPU. `cuda` without a
+visible GPU stops with a message that the step needs *GPUs per task* 1.
+
+### text_embed: a vector per row
+*Map* · `text_models/ops.py` · 1 GPU
+
+**The code**
+```python
+def setup(self, ctx):
+    from sentence_transformers import SentenceTransformer
+    self.device = device(self.p["device"])
+    self.model = SentenceTransformer(local_model(ctx, self.p["model"]), device=self.device)
+    self.dim = int(self.model.get_sentence_embedding_dimension() or 0)
+
+def process(self, item, ctx):
+    bs = max(1, int(self.p["batch_size"]))
+    def rows():
+        for chunk in self.chunks(item, ctx, bs * 8):           # rows streamed in lists of 8 GPU batches
+            vectors = self.model.encode(self.texts(chunk), batch_size=bs,
+                                        normalize_embeddings=bool(self.p["normalize"]), convert_to_numpy=True)
+            for r, v in zip(chunk, vectors):
+                yield {**r, self.p["output_field"]: [float(x) for x in v]}
+    return self.emit(item, ctx, rows(), lambda: {"dim": self.dim, "device": self.device})
+```
+
+1. `setup` runs once per actor: the model is copied (first time on this machine), loaded and moved to the GPU. With
+   strategy `ray_actors` that happens once per GPU for the whole step; with `ray_tasks` it would happen again for
+   every batch, so always use actors.
+2. `process` streams the item's rows (`iter_rows`: any table format, any size) in lists of `batch_size × 8` rows;
+   `encode` sends them to the GPU `batch_size` texts at a time.
+3. `texts` takes the `field` of each row: a missing value becomes `""`, a non-text value its JSON.
+4. The vector is written as a plain list of numbers, so every format can hold it; Parquet stores it as a list
+   column (compact), CSV as JSON text (`semantic_dedup` reads both).
+
+**In practice**
+- GPU memory: `batch_size` texts at once. Out of memory: lower it. Long texts are cut by the model (its
+  `max_seq_length`), so very long documents lose their end: split them first.
+- Speed comes from the GPU staying busy: one Parquet file per call (step **batch size** 1) with thousands of rows is
+  better than many tiny files.
+
+### text_classify: a label and a score per row
+*Map* · `text_models/ops.py` · 1 GPU
+
+**The code**
+```python
+def setup(self, ctx):
+    path = local_model(ctx, self.p["model"])
+    self.device = device(self.p["device"])
+    self.tokenizer = AutoTokenizer.from_pretrained(path)
+    dtype = torch.float16 if self.device.startswith("cuda") else torch.float32
+    self.model = AutoModelForSequenceClassification.from_pretrained(path, torch_dtype=dtype).to(self.device).eval()
+    self.labels = {int(k): str(v) for k, v in self.model.config.id2label.items()}
+    self.regression = int(self.model.config.num_labels) == 1      # a score model: one output
+
+def predict(self, texts):
+    enc = self.tokenizer(texts, padding=True, truncation=True, max_length=self.p["max_length"], return_tensors="pt")
+    with torch.inference_mode():
+        logits = self.model(**{k: v.to(self.device) for k, v in enc.items()}).logits.float()
+    if self.regression:
+        return [(round(s), s, None) for s in logits[:, 0].tolist()]   # label = the score rounded
+    probs = torch.softmax(logits, dim=-1)
+    ...for each row: the best class's name, its probability, and {class: probability} of all classes...
+```
+
+1. Any Hugging Face *sequence-classification* model works: the model's own configuration says how many outputs it has
+   and what they are called (`id2label`).
+2. **Two kinds of model.** A model with one output gives a score (fineweb-edu-classifier: educational value 0 to 5):
+   `score_field` gets the value, `label_field` the value rounded. A model with several outputs gives classes:
+   `label_field` gets the most likely class, `score_field` its probability (softmax), `scores_field` all of them.
+3. On a GPU the model runs in half precision (float16): twice the speed and half the memory, with scores that differ
+   from full precision only in the third or fourth decimal.
+4. `inference_mode` switches off everything needed only for training.
+
+**In practice**
+- Texts longer than `max_length` tokens are cut; the score then judges the beginning of the text.
+- Rows are sent `batch_size` at a time and padded to the longest of them: rows of very different lengths waste some
+  GPU time, which is fine at these sizes.
+
+### semantic_dedup: remove near-duplicates
+*Aggregate* · `text_models/ops.py` · 1 GPU
+
+**The code**
+```python
+def partial(self, group, ctx):                       # each slice: gather its rows, in item order
+    spill = RowSpill()
+    for it in group.items():
+        spill.write_all(iter_rows(it, ctx))
+    return spill.store(ctx, ctx.output_uri(group.key, SPILL_EXT))
+
+def combine(self, parts, ctx):
+    states = list(parts.states())
+    vecs = [_vector(get_path(r, field)) for s in states for r in read_spill(s)]   # pass 1: vectors only
+    matrix = np.zeros((n, dim), np.float32) ...                                      # one row per table row
+    dup, best = _near_duplicates(matrix, has, threshold, block_rows, device)
+    ...pass 2: read the rows again; skip (drop) or mark the duplicates; write the table...
+
+def _near_duplicates(matrix, has, threshold, block, dev):
+    v = normalize(torch.from_numpy(matrix)).to(dev)          # cosine similarity = dot product
+    kept = torch.zeros(n, dtype=torch.bool, device=dev)
+    for start in range(0, n, block):                         # blocks of rows, in order
+        x = v[start:stop]
+        top = max over earlier columns c (in pieces of 65,536): (x @ v[c:ce].T) with non-kept columns at -inf
+        inner = (x @ x.T)                                    # the block against itself
+        for i in range(stop - start):                        # in order: kept depends on the rows before
+            sim = max(top[i], inner[i, :i][keep_here[:i]].max())
+            if sim >= threshold: dup[start + i] = True
+            else:                keep_here[i] = True
+        kept[start:stop] = keep_here
+```
+
+1. Near-duplicates need **every** row compared with every earlier one, so the slices (`partial`) only collect the
+   rows; the comparison happens once, in `combine`.
+2. Pass 1 keeps only the vectors in memory, not the rows (a row may be large; a vector is `dim` × 4 bytes). Pass 2
+   streams the rows again from the slice files.
+3. The comparison is a matrix product on the GPU, block by block (`block_rows`), and in column pieces, so memory stays
+   at block × 65,536 similarities however many rows there are.
+4. **Greedy and in order**: a row is a duplicate only of a row that was **kept**. In a chain A ≈ B ≈ C where A and C
+   are not similar, B is dropped (similar to A) and C stays (it is compared with A and with the kept rows only). So
+   each kept row is the first of its group, and two kept rows are never similar beyond the threshold.
+5. Similarities are computed in float32, also on the GPU, so `threshold: 1.0` finds identical vectors reliably.
+
+**In practice**
+- With `action: mark`, nothing is removed: look at `similarity` on a sample to choose the threshold, then switch to
+  `drop`.
+- Rows without a vector (missing, wrong type) are always kept and counted in `without_vector`.
+- Vectors from different models cannot be compared: the step stops when their lengths differ.
+
+```yaml
+steps:
+  embed:
+    operator: text_embed
+    inputs: [docs]
+    strategy: ray_actors
+    replicas: 4
+    batch_size: 1
+  dedup:
+    operator: semantic_dedup
+    inputs: [embed]
+    params: {threshold: 0.95, action: mark}
 ```
