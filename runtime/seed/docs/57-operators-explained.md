@@ -600,7 +600,7 @@ steps:
 ```
 
 ### http_request: call a web API for every item
-*Map, batch* · `http_request/ops.py` · version 2.0.0
+*Map, batch* · `http_request/ops.py` · version 2.0.1
 
 For each JSON item, sends one HTTP request (with the item's values in the URL, query, headers and body), tries again
 when the server is busy or does not answer, and adds the answer to the item.
@@ -663,11 +663,18 @@ class HttpRequest(Operator):
         return out
 
     def process_batch(self, values, ctx):                     # the items of a batch, several at once
-        n = max(1, int(self.p["concurrency"] or 1))
-        if n == 1 or len(values) == 1:
-            return [self._call(v, ctx) for v in values]
+        if len(values) == 1 and self._key(values[0]) in self._done:
+            return [self._done.pop(self._key(values[0]))]     # answered already, in a batch that failed
         with ThreadPoolExecutor(max_workers=min(n, len(values))) as pool:
-            return list(pool.map(lambda v: self._call(v, ctx), values))
+            results = list(pool.map(lambda v: self._try(v, ctx), values))   # an answer or the error, per item
+        bad = [r for r in results if isinstance(r, BaseException)]
+        if bad and len(values) > 1:
+            for v, r in zip(values, results):
+                if not isinstance(r, BaseException):
+                    self._done[self._key(v)] = r              # kept for when each item is asked for alone
+        if bad:
+            raise bad[0]
+        return results
 ```
 
 **How it works**
@@ -691,6 +698,12 @@ class HttpRequest(Operator):
    parsed (JSON when `Content-Type` says JSON or the body starts with `{` or `[`), cut to `response_field`, and
    either added to the item (`merge`) or returned alone (`response`). A failed request that is kept also gets
    `error`. The platform stores the dict as `<key>.json`; its small values, such as `status`, become item fields.
+7. **Secrets stay hidden.** `_call` builds the URL twice: once with the secrets, to send, and once with `***` in their
+   place (`_text(..., mask=True)`). The retry lines in the log, the error of a failed item and the `url` of
+   `output: response` use only the second one.
+8. **A failed batch.** When one item of a batch fails, the batch fails, and the platform then asks for each item
+   alone. The answers of the items that worked are kept in `_done`, so their requests are not sent a second time;
+   only the item that failed is tried again.
 
 **Where the data comes from / goes**
 There is no call to the IDCP server, except to the address you build with `{idcp_api}` (the API address the workers
@@ -2078,7 +2091,8 @@ steps:
 The six `curator_text_*` operators are one package, `curator_text`. Unlike the other operators on this page they are
 not in the platform's seed folder: an admin **imports** them from a NVIDIA NeMo Curator release (**Operators → Import
 NeMo Curator**; see *Updating them* in [Standard operators](/docs/standard-operators)), and each import publishes a new
-version of the package, numbered like the Curator release. The code here is that of version 1.5.0 (Curator 1.5.0).
+version of the package, numbered like the Curator release (a second import of the same release takes the next patch
+number). The code here is that of version 1.5.1 (Curator 1.5.0, imported again with IDCP's updated filter operator).
 
 The package has two kinds of code:
 
@@ -2184,9 +2198,11 @@ class CuratorFilter(Operator):
 - Filter arguments are Curator's (`min_words`, `max_url_to_text_ratio`, …): the tables in Standard operators list
   them with their defaults.
 - A filter whose module needs a missing library fails the step with *cannot run on this worker … It needs: …*. Two
-  filters need more than a library: `HistogramFilter` downloads its histogram files from the internet when it starts
-  (unless its `cache_dir` holds them), and `TokenCountFilter` is not usable yet, because `setup` loads only the
-  fastText filters' models (`load_model`), not its tokenizer.
+  filters need files as well, and `setup` takes them from IDCP storage like the fastText models: a value
+  `idfp://…` of `hf_model_name` (`TokenCountFilter`: a tokenizer folder) or `cache_dir` (`HistogramFilter`: a folder
+  that holds `histograms/`) is copied once per machine (`local_model`), and the local folder is given to the filter.
+  `setup` then loads the tokenizer (`load_tokenizer`, from the local folder only). Without the files the step stops
+  at once with what to do, instead of trying to download them.
 
 ```yaml
 steps:

@@ -34,7 +34,7 @@ def get_path(obj, path, default=None):
 
 class HttpRequest(Operator):
     name = "http_request"
-    version = "2.0.0"
+    version = "2.0.1"
     category = "web"
     description = "Call an HTTP API for every item: the item's values in the URL, query and body; retries, a rate limit, requests at once; the answer added to the item."
     input_kind = "json"
@@ -63,6 +63,7 @@ class HttpRequest(Operator):
     def setup(self, ctx):
         self._lock = threading.Lock()
         self._next = 0.0
+        self._done = {}  # answers of a batch that failed, until the platform asks for each item again
         self._tls = None if self.p["verify_tls"] else ssl._create_unverified_context()  # noqa: S323 - the flow's choice
 
     # ------------------------------------------------------------ values of the item in the request
@@ -75,10 +76,13 @@ class HttpRequest(Operator):
         v = get_path(row, name, "")
         return v if isinstance(v, str) else json.dumps(v) if isinstance(v, (dict, list)) else str(v)
 
-    def _text(self, template, row, ctx, encode=False):
+    def _text(self, template, row, ctx, encode=False, mask=False):
+        """The template with the item's values; with mask, a secret shows as *** (for logs, errors and the output)."""
         from urllib.parse import quote
 
         def put(m):
+            if mask and m.group(1).startswith("secret:"):
+                return "***"
             v = self._value(m.group(1), row, ctx)
             return quote(v, safe="") if encode and m.group(1) not in ("idcp_api",) else v
 
@@ -119,9 +123,12 @@ class HttpRequest(Operator):
             raise ValueError("http_request: set `url`")
         row = value if isinstance(value, dict) else {"value": value}
         url = self._text(self.p["url"], row, ctx, encode=True)
+        shown = self._text(self.p["url"], row, ctx, encode=True, mask=True)  # what logs, errors and the output show
         query = {k: self._text(v, row, ctx) for k, v in (self.p["query"] or {}).items()}
         if query:
             url += ("&" if "?" in url else "?") + urlencode(query)
+            shown_query = {k: self._text(v, row, ctx, mask=True) for k, v in (self.p["query"] or {}).items()}
+            shown += ("&" if "?" in shown else "?") + urlencode(shown_query, safe="*")
         headers = {k: self._text(v, row, ctx) for k, v in (self.p["headers"] or {}).items()}
         data = None
         if self.p["method"] not in ("GET", "DELETE") and self.p["body"] != "none":
@@ -146,13 +153,13 @@ class HttpRequest(Operator):
                 status, body, ctype, error = 0, b"", "", f"no answer: {getattr(exc, 'reason', exc)}"
             if (status == 0 or status == 429 or status >= 500) and attempt < tries - 1:
                 pause = float(retry_after) if retry_after and str(retry_after).isdigit() else wait
-                print(f"http_request: {url}: {error}; again in {pause:g} s ({attempt + 1}/{tries - 1})", flush=True)
+                print(f"http_request: {shown}: {error}; again in {pause:g} s ({attempt + 1}/{tries - 1})", flush=True)
                 time.sleep(min(pause, 300))
                 wait *= 2
                 continue
             break
         if (status == 0 or status >= 400) and self.p["fail_on_status"]:
-            raise RuntimeError(f"{error} from {url}: {body[:300]!r}")
+            raise RuntimeError(f"{error} from {shown}: {body[:300]!r}")
         try:
             parsed = json.loads(body) if "json" in ctype or body[:1] in (b"{", b"[") else body.decode("utf-8", "replace")
         except ValueError:
@@ -160,7 +167,7 @@ class HttpRequest(Operator):
         if self.p["response_field"] and isinstance(parsed, (dict, list)):
             parsed = get_path(parsed, self.p["response_field"])
         if self.p["output"] == "response":
-            out = {"status": status, "url": url, "response": parsed}
+            out = {"status": status, "url": shown, "response": parsed}
         else:
             out = {**row, self.p["out_field"] or "response": parsed, "status": status}
         if error and status >= 400 or status == 0:
@@ -169,9 +176,34 @@ class HttpRequest(Operator):
 
     # ------------------------------------------------------------ the items of a batch, several at once
 
+    @staticmethod
+    def _key(value):
+        return json.dumps(value, sort_keys=True, default=str)
+
+    def _try(self, value, ctx):
+        try:
+            return self._call(value, ctx)
+        except Exception as exc:  # noqa: BLE001 - handed back per item
+            return exc
+
     def process_batch(self, values, ctx):
+        # an item of a failed batch that is asked for again alone: its answer from that batch (not sent twice)
+        if len(values) == 1 and self._key(values[0]) in self._done:
+            return [self._done.pop(self._key(values[0]))]
         n = max(1, int(self.p["concurrency"] or 1))
         if n == 1 or len(values) == 1:
-            return [self._call(v, ctx) for v in values]
-        with ThreadPoolExecutor(max_workers=min(n, len(values))) as pool:
-            return list(pool.map(lambda v: self._call(v, ctx), values))
+            results = [self._try(v, ctx) for v in values]
+        else:
+            with ThreadPoolExecutor(max_workers=min(n, len(values))) as pool:
+                results = list(pool.map(lambda v: self._try(v, ctx), values))
+        bad = [r for r in results if isinstance(r, BaseException)]
+        if bad and len(values) > 1:
+            # the platform then asks for each item alone: keep the answers that came, so their requests are not sent again
+            if len(self._done) > 10000:
+                self._done.clear()
+            for v, r in zip(values, results):
+                if not isinstance(r, BaseException):
+                    self._done[self._key(v)] = r
+        if bad:
+            raise bad[0]
+        return results

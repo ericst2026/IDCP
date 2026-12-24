@@ -35,7 +35,7 @@ Step by step, and the meaning of each line in the report, is in [Standard operat
 
 ### Test results
 
-The old hand-made `curator_text` package was removed. Curator 1.3.0, then 1.4.0, then 1.5.0 were then imported in that order. After each import, the two example Curator flows ran successfully, and none of their results came from the cache. On our Ray workers, 34 of the 35 filters load; the exception is TokenCountFilter (see Limits).
+The old hand-made `curator_text` package was removed. Curator 1.3.0, then 1.4.0, then 1.5.0 were then imported in that order. After each import, the two example Curator flows ran successfully, and none of their results came from the cache. On our Ray workers, 34 of the 35 filters load; the exception is TokenCountFilter (see Limits). Later, 1.5.0 was imported again as 1.5.1, with IDCP's fixed filter operator: TokenCountFilter and HistogramFilter take their files from IDCP storage. On the GPU Ray image, all 35 filters load.
 
 | Release | What changed |
 | --- | --- |
@@ -46,7 +46,8 @@ Re-importing 1.5.0 was refused as "nothing to import". Importing 1.4.0 afterward
 
 ### Limits
 
-- **TokenCountFilter** needs the `transformers` library, which the workers don't have. A step that uses it fails with a message naming the library.
+- **TokenCountFilter** needs the `transformers` library, which only the GPU Ray image has. On the CPU image, a step that uses it fails with a message naming the library. Its `hf_model_name` must be a tokenizer folder in IDCP storage (`idfp://cold/models/...`), because the workers do not download from Hugging Face.
+- **HistogramFilter** needs Curator's histogram files. On workers without internet, upload the unpacked `histograms/` folder to storage and give its parent folder as `cache_dir` (`idfp://...`).
 - **The fastText filters** need their model file on the workers.
 
 ## Not imported, and why

@@ -8,8 +8,6 @@ schedule:
   cron: ""
 param_presets: []
 spec:
-  params:
-    threshold: 0.8
   steps:
     list:
       operator: list_files

@@ -21,7 +21,15 @@ FILTERS, _MISSING = load_classes(__package__, FILTER_MODULES, DocumentFilter)
 
 
 def _local_model(args: dict, ctx) -> dict:
-    """A model_path on platform storage (idfp://cold/models/lid.176.bin) is copied once to the worker's disk."""
+    """Files a filter needs, from platform storage, copied once to the worker's disk: model_path (a file, e.g.
+    idfp://cold/models/lid.176.bin), hf_model_name (TokenCountFilter: a tokenizer folder) and cache_dir
+    (HistogramFilter: a folder that holds histograms/)."""
+    from idfp.models import local_model
+
+    args = dict(args)
+    for key in ("hf_model_name", "cache_dir"):  # folders
+        if str(args.get(key) or "").startswith("idfp://"):
+            args[key] = local_model(ctx, args[key])
     path = str(args.get("model_path") or "")
     if not path.startswith("idfp://"):
         return args
@@ -74,9 +82,31 @@ class CuratorFilter(Operator):
     def setup(self, ctx):
         self.filters = []
         for name, args in _specs(self.p["filters"]):
-            f = FILTERS[name](**_local_model(args, ctx))
+            args = _local_model(args, ctx)
+            if name == "HistogramFilter" and args.get("cache_dir") and not os.path.isdir(os.path.join(args["cache_dir"], "histograms")):
+                raise FileNotFoundError(
+                    f"HistogramFilter: no histograms/ folder in cache_dir {args['cache_dir']}: put the unpacked "
+                    "histograms.tar.gz (a folder histograms/) into a storage folder and give it as cache_dir, "
+                    "e.g. idfp://cold/models/curator-histograms")
+            try:
+                f = FILTERS[name](**args)
+            except Exception as exc:  # noqa: BLE001
+                if name == "HistogramFilter" and "requests" in type(exc).__module__:
+                    raise RuntimeError(
+                        f"HistogramFilter could not download its histogram files ({exc}): the workers have no internet. "
+                        "Put the unpacked histograms.tar.gz (a folder histograms/) into a storage folder and give it "
+                        "as cache_dir, e.g. idfp://cold/models/curator-histograms") from exc
+                raise
             if hasattr(f, "load_model"):
                 f.load_model()  # fastText filters load their model once per worker
+            if hasattr(f, "load_tokenizer"):
+                try:
+                    f.load_tokenizer()  # TokenCountFilter: its tokenizer, from the local folder (never downloaded)
+                except OSError as exc:
+                    raise RuntimeError(
+                        f"{name}: no tokenizer at hf_model_name {args.get('hf_model_name')!r} on this worker ({exc}). "
+                        "Give the tokenizer's folder in IDCP storage, e.g. idfp://cold/models/Qwen3-8B "
+                        "(the workers do not download from Hugging Face)") from exc
             self.filters.append((name, f))
 
     def process(self, item, ctx):

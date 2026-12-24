@@ -154,7 +154,7 @@ More: [chunk_threshold](/docs/operators-explained#chunk_threshold), [Group by](/
 - `assemble` → `merge_text` (merges the children of `chunk`): one document again. Exported as dataset `scans-md`
 - `publish` → `publish_files` (hot, `ocr-corpus`)
 
-**Parameters to change:** `max_chars` on `chunk`, `top_n` and `factor` on `threshold`. The flow also has a run parameter `threshold` (0.8), but no step reads it: the limit for `correct` comes from the `threshold` step.
+**Parameters to change:** `max_chars` on `chunk`, `top_n` and `factor` on `threshold`. The flow has no run parameters: the limit for `correct` comes from the `threshold` step, one per document.
 
 **What to look at:**
 

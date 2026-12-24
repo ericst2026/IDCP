@@ -696,7 +696,7 @@ First the `explode` fields, in order, then the flattening. An empty list or a va
 
 #### http_request
 
-Call an HTTP API for every item: the item's values in the URL, query and body; retries, a rate limit, requests at once; the answer added to the item. *(reads `json`, writes `.json`; never cached; version 2.0.0)*
+Call an HTTP API for every item: the item's values in the URL, query and body; retries, a rate limit, requests at once; the answer added to the item. *(reads `json`, writes `.json`; never cached; version 2.0.1)*
 
 | Parameter | Default | Meaning |
 |---|---|---|
@@ -720,7 +720,9 @@ Call an HTTP API for every item: the item's values in the URL, query and body; r
 
 Each item is one request; make one item per row first with `rows_to_items`.
 
-**Values from the item.** `{field}` works in `url`, `query`, `headers` and `body_template`. A dotted name reads a nested value (`customer.id`) or a list position (`lines.0.sku`). A missing field gives empty text; an object or a list is inserted as JSON text. In `url` the value is URL-encoded; `query` values are encoded when they are added to the URL (after a `?`, or with `&` when the URL already has one). `{secret:NAME}` inserts a platform secret, `{idcp_api}` the address of the IDCP API as the workers reach it (empty when the workers were not given one).
+**Values from the item.** `{field}` works in `url`, `query`, `headers` and `body_template`. A dotted name reads a nested value (`customer.id`) or a list position (`lines.0.sku`). A missing field gives empty text; an object or a list is inserted as JSON text. In `url` the value is URL-encoded; `query` values are encoded when they are added to the URL (after a `?`, or with `&` when the URL already has one). `{secret:NAME}` inserts a platform secret, `{idcp_api}` the address of the IDCP API as the workers reach it (empty when the workers were not given one). A secret is sent, but never shown: in the step's log, in an item's error and in the `url` of `output: response` it appears as `***`.
+
+**When one item of a batch fails**, the platform asks for each item of the batch again, one by one. The requests that worked are not sent again: their answers are kept from the batch. Only the failed item's request is sent again.
 
 **The body** is sent only by POST, PUT and PATCH (GET and DELETE never send one):
 
@@ -1300,8 +1302,8 @@ Item fields: `rows`, `dropped`, and `dropped_<Filter>` for each filter (how many
 | RepeatedParagraphsByCharFilter | `max_repeated_paragraphs_char_ratio=0.8` | duplicate paragraphs make up over 20% of the characters |
 | RepeatingTopNGramsFilter | `n=2`, `max_repeating_ngram_ratio=0.2`, `lang` | the most frequent n-word phrase covers over 20% of the text |
 | RepeatingDuplicateNGramsFilter | `n=2`, `max_repeating_duplicate_ngram_ratio=0.2`, `lang` | repeated n-word phrases cover over 20% of the text |
-| HistogramFilter | `lang='en'`, `threshold=0.8`, `cache_dir`, `threshold_char=']'` | fewer than 80% of its characters are in the character histogram file for `lang`. The filter downloads its histogram files from the internet when the step starts, unless `cache_dir` already holds them: on workers without internet, put them there first |
-| TokenCountFilter | `hf_model_name`, `min_tokens=0`, `max_tokens` | it has fewer or more tokens than the range. Needs the `transformers` library: on workers without it the step fails with *cannot run on this worker*. Where it is installed it still fails: `curator_text_filter` does not load this filter's tokenizer (it only loads the model of the fastText filters), so do not use it yet |
+| HistogramFilter | `lang='en'`, `threshold=0.8`, `cache_dir`, `threshold_char=']'` | fewer than 80% of its characters are in the character histogram file for `lang`. It needs Curator's histogram files (`histograms.tar.gz`, unpacked: a folder `histograms/`). On workers without internet, upload that folder to storage and give its parent as `cache_dir`, e.g. `idfp://cold/models/curator-histograms`: each machine copies it once. Without them the step stops with what to do |
+| TokenCountFilter | `hf_model_name`, `min_tokens=0`, `max_tokens` | it has fewer or more tokens than the range. `hf_model_name` is a tokenizer folder in IDCP storage (`idfp://cold/models/Qwen3-8B`: each machine copies it once; it is never downloaded from Hugging Face). Needs the `transformers` library, which the GPU image has; on the CPU image the step fails with *cannot run on this worker* |
 
 `lang` changes how words are split: `en` (default) and most languages split on spaces; `zh` and `ja` need extra libraries (jieba, MeCab) that are not installed.
 
