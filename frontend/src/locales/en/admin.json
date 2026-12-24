@@ -772,7 +772,8 @@
       "name": "Name",
       "result": "Result",
       "willBe": "Will be",
-      "note": "Note"
+      "note": "Note",
+      "languages": "Languages"
     },
     "notYet": "not yet",
     "yes": "yes",
@@ -787,6 +788,10 @@
       "workingCopies": {
         "label": "Working copies",
         "check": "include the unpublished working copies of flows and operators"
+      },
+      "docLanguages": {
+        "label": "Docs languages",
+        "help": "The pages always come in English; their translations come only in the languages ticked here."
       },
       "dependencies": {
         "label": "Include what flows use",

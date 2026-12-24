@@ -4,6 +4,7 @@ import { api, fmtTime, getToken } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { Badge, useAsync } from '../components.jsx';
 import { DataTable, optionsOf } from '../DataTable.jsx';
+import { useLanguages } from '../i18n.js';
 
 /** Each tab: [key, title, row key, columns, filters(rows)], with the texts of the language `t` gives
  *  (title: admin:transfer.kinds.<key>.title; column and filter labels: admin:transfer.fields.*). */
@@ -37,6 +38,7 @@ const kindsOf = (t) => {
     ['docs', t('transfer.kinds.docs.title'), (x) => x.slug, [
       { key: 'title', label: t('transfer.fields.page') },
       { key: 'slug', label: t('transfer.fields.address'), className: 'mono small' },
+      { key: 'languages', label: t('transfer.fields.languages'), className: 'mono small', render: (x) => (x.languages || []).join(', ') },
       { key: 'draft', label: t('transfer.fields.draft'), className: 'small', render: (x) => (x.draft ? t('transfer.draft') : '') },
     ], () => []],
     // what people set on catalog datasets (description, owners, tags, freshness, checks)
@@ -77,12 +79,20 @@ function ExportCard() {
   const [secrets, setSecrets] = useState(false);
   const [history, setHistory] = useState('all');
   const [working, setWorking] = useState(true);
+  const [skipLangs, setSkipLangs] = useState([]); // docs translations left out of the file
+  const languages = useLanguages();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [kind, , idOf, columns, filtersOf] = KINDS.find((k) => k[0] === tab);
   const rows = cat.data?.[tab] || [];
   const filters = useMemo(() => filtersOf(rows), [rows, filtersOf]);
   const total = Object.values(picked).reduce((n, a) => n + a.length, 0);
+  // the languages the chosen docs pages are translated into
+  const docLangs = useMemo(() => {
+    const chosen = new Set(picked.docs);
+    return [...new Set((cat.data?.docs || []).filter((d) => chosen.has(d.slug)).flatMap((d) => d.languages || []))].sort();
+  }, [cat.data, picked.docs]);
+  const langName = (code) => languages.find(([c]) => c === code)?.[1] || code;
 
   const download = async () => {
     setBusy(true);
@@ -91,7 +101,8 @@ function ExportCard() {
       const res = await fetch('/api/v1/transfer/export', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
-        body: JSON.stringify({ ...picked, include_dependencies: deps, include_secrets: secrets, history, include_working_copies: working }),
+        body: JSON.stringify({ ...picked, include_dependencies: deps, include_secrets: secrets, history, include_working_copies: working,
+          ...(skipLangs.length ? { doc_languages: docLangs.filter((c) => !skipLangs.includes(c)) } : {}) }),
       });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `${res.status} ${res.statusText}`);
       const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '')?.[1] || 'idfp-export.zip';
@@ -132,6 +143,15 @@ function ExportCard() {
         <tr><td>{t('transfer.export.workingCopies.label')}</td><td>
           <label className="check" style={{ margin: 0 }}><input type="checkbox" checked={working} onChange={(e) => setWorking(e.target.checked)} /> {t('transfer.export.workingCopies.check')}</label>
         </td></tr>
+        {docLangs.length > 0 && <tr><td>{t('transfer.export.docLanguages.label')}</td><td>
+          <div className="small muted" style={{ marginBottom: 4 }}>{t('transfer.export.docLanguages.help')}</div>
+          {docLangs.map((code) => (
+            <label key={code} className="check" style={{ margin: '0 14px 0 0', display: 'inline-flex' }}>
+              <input type="checkbox" checked={!skipLangs.includes(code)}
+                onChange={(e) => setSkipLangs((s) => (e.target.checked ? s.filter((c) => c !== code) : [...s, code]))} /> {langName(code)} <span className="mono small muted">{code}</span>
+            </label>
+          ))}
+        </td></tr>}
         <tr><td>{t('transfer.export.dependencies.label')}</td><td>
           <label className="check" style={{ margin: 0 }}><input type="checkbox" checked={deps} onChange={(e) => setDeps(e.target.checked)} /> {t('transfer.export.dependencies.check')}</label>
         </td></tr>

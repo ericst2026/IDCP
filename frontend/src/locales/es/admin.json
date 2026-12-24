@@ -783,7 +783,8 @@
       "name": "Nombre",
       "result": "Resultado",
       "willBe": "Será",
-      "note": "Nota"
+      "note": "Nota",
+      "languages": "Idiomas"
     },
     "notYet": "aún no",
     "yes": "sí",
@@ -798,6 +799,10 @@
       "workingCopies": {
         "label": "Copias de trabajo",
         "check": "incluye las copias de trabajo no publicadas de flujos y operadores"
+      },
+      "docLanguages": {
+        "label": "Idiomas de los docs",
+        "help": "Las páginas siempre van en inglés; sus traducciones solo van en los idiomas marcados aquí."
       },
       "dependencies": {
         "label": "Incluir qué flujos utilizan",

@@ -761,7 +761,8 @@
       "name": "名称",
       "result": "结果",
       "willBe": "将会",
-      "note": "备注"
+      "note": "备注",
+      "languages": "语言"
     },
     "notYet": "尚未发布",
     "yes": "是",
@@ -776,6 +777,10 @@
       "workingCopies": {
         "label": "工作副本",
         "check": "包含流程和算子未发布的工作副本"
+      },
+      "docLanguages": {
+        "label": "文档语言",
+        "help": "页面始终包含英文；其译文只包含这里勾选的语言。"
       },
       "dependencies": {
         "label": "包含流程所用内容",

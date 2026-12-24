@@ -117,8 +117,10 @@ r.get('/transfer/catalog', requireRole('admin'), async (req, res) => {
       .map((f) => ({ id: f._id, name: f.name, version: f.latest_version, working_copy: Boolean(f.draft) })),
     datasources: (await DataSource.find({}, { name: 1, connector: 1 }).sort({ name: 1 }).lean()).map((d) => ({ name: d.name, connector: d.connector })),
     storage: (await StorageBackend.find({}, { name: 1, tier: 1, kind: 1 }).sort({ name: 1 }).lean()).map((b) => ({ name: b.name, tier: b.tier, kind: b.kind })),
-    docs: (await docs().find({ deleted: { $ne: true } }, { projection: { slug: 1, title: 1, draft: 1 } }).sort({ order: 1 }).toArray())
-      .map((d) => ({ slug: d.slug, title: d.title, draft: Boolean(d.draft) })),
+    // each page's translations: only their language codes (not the texts)
+    docs: (await docs().aggregate([{ $match: { deleted: { $ne: true } } }, { $sort: { order: 1 } },
+      { $project: { slug: 1, title: 1, draft: 1, languages: { $map: { input: { $objectToArray: { $ifNull: ['$translations', {}] } }, in: '$$this.k' } } } }]).toArray())
+      .map((d) => ({ slug: d.slug, title: d.title, draft: Boolean(d.draft), languages: (d.languages || []).sort() })),
     datasets: (await col('datasets').find(curated, { projection: { _id: 1, name: 1, kind: 1 } }).sort({ name: 1 }).toArray())
       .map((d) => ({ urn: d._id, name: d.name, kind: d.kind })),
     check_rules: (await col('check_rules').find({}, { projection: { _id: 1, kind: 1, official: 1, latest_version: 1 } }).sort({ _id: 1 }).toArray())
@@ -156,9 +158,12 @@ export async function buildExport(b, user) {
   // history: every version of each flow and operator (default), or only the latest; working copies too (default)
   const allVersions = b.history !== 'latest';
   const workingCopies = b.include_working_copies !== false;
+  // docs pages' translations: the languages listed (an empty list: English only), or all of them (default)
+  const docLangs = Array.isArray(b.doc_languages) ? new Set(b.doc_languages.map(String)) : null;
+  const translationsTo = (tr) => Object.fromEntries(Object.entries(tr || {}).filter(([lang]) => !docLangs || docLangs.has(lang)));
   const files = {};
   const manifest = { format: 'idfp-transfer/2', exported_at: new Date().toISOString(), exported_by: user, include_secrets: secrets,
-    history: allVersions ? 'all' : 'latest', working_copies: workingCopies,
+    history: allVersions ? 'all' : 'latest', working_copies: workingCopies, doc_languages: docLangs ? [...docLangs].sort() : 'all',
     operators: [], flows: [], datasources: [], storage: [], docs: [], datasets: [], check_rules: [] };
 
   // flows first: their operators, data sources and storage can come along
@@ -226,7 +231,8 @@ export async function buildExport(b, user) {
     manifest.storage.push({ name: s.name, tier: s.tier, kind: s.kind });
   }
   for (const d of await docs().find({ slug: { $in: [...slugs] }, deleted: { $ne: true } }).toArray()) {
-    files[`docs/${d.slug}.yaml`] = YAML.stringify({ slug: d.slug, title: d.title, order: d.order ?? 100, section: d.section || 'more', draft: Boolean(d.draft), body: d.body || '', ...(d.translations && Object.keys(d.translations).length ? { translations: d.translations } : {}) }, { lineWidth: 0 });
+    const tr = translationsTo(d.translations);
+    files[`docs/${d.slug}.yaml`] = YAML.stringify({ slug: d.slug, title: d.title, order: d.order ?? 100, section: d.section || 'more', draft: Boolean(d.draft), body: d.body || '', ...(Object.keys(tr).length ? { translations: tr } : {}) }, { lineWidth: 0 });
     manifest.docs.push({ slug: d.slug, title: d.title });
   }
 
@@ -583,8 +589,10 @@ r.post('/transfer/import', requireRole('admin'), upload.single('file'), async (r
         // the Docs list group: files from older exports have none ('more', as for a new page)
         d.slug = slugOf(d.slug);
         if (!d.slug || d.slug === '.' || d.slug === '..' || !String(d.title ?? '').trim()) throw new HttpError(400, 'a page needs a title and an address');
+        // translations one language at a time: languages the file does not hold stay as they are here
+        const trs = Object.fromEntries(Object.entries(translationsOf(d.translations) || {}).map(([lang, tr]) => [`translations.${lang}`, tr]));
         await docs().updateOne({ slug: d.slug }, { $set: { slug: d.slug, title: String(d.title).trim().slice(0, 200), order: Number.isFinite(Number(d.order)) ? Number(d.order) : 100, section: DOC_SECTIONS.includes(d.section) ? d.section : 'more', draft: Boolean(d.draft), body: d.body || '',
-          deleted: false, updated_at: t, updated_by: req.user.email, ...(translationsOf(d.translations) ? { translations: translationsOf(d.translations) } : {}) }, $setOnInsert: { created_at: t } }, { upsert: true });
+          deleted: false, updated_at: t, updated_by: req.user.email, ...trs }, $setOnInsert: { created_at: t } }, { upsert: true });
         out.result = it.action === 'add' ? 'added' : 'replaced';
       } else if (it.kind === 'check rule' && ['add', 'new versions'].includes(it.action)) {
         out.result = await importRule(it, req.user.email, t);
