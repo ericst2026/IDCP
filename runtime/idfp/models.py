@@ -3,7 +3,8 @@
 Workers often have no internet, so a model's files are kept in IDCP storage (for example the folder
 idfp://cold/models/all-MiniLM-L6-v2, uploaded once from a computer that has the model) and copied to each worker
 machine the first time a step there needs them. The copy lives in ctx.model_cache; it is reused by every later step and
-run on that machine until the files in storage change (then a new copy is made).
+run on that machine until the files in storage change (then a new copy is made). A Ray image may also hold models
+in /opt/idcp-models (BUILT_IN below): such a copy is used as long as it matches the files in storage.
 
     from idfp.models import device, local_model
 
@@ -26,6 +27,17 @@ except ImportError:  # pragma: no cover - Windows development machines
     fcntl = None
 
 COMPLETE = ".complete"
+# models built into a Ray image: <folder>/<name>/ as a copy in the model cache is (<name> as there, without -<sig>; its
+# .complete file holds the signature). Used when it matches the files in storage, so a worker copies nothing.
+BUILT_IN = os.environ.get("IDFP_MODELS_BUILT_IN", "/opt/idcp-models")
+
+
+def _signature(folder: str) -> str | None:
+    try:
+        with open(os.path.join(folder, COMPLETE)) as f:
+            return f.read().strip()
+    except OSError:
+        return None
 
 
 def device(choice: str | None = "auto") -> str:
@@ -53,12 +65,17 @@ def local_model(ctx, ref: str) -> str:
     if not ref.startswith("idfp://"):
         return ref  # a local folder, or a name for the library to download
     files = ctx.storage.find(ref.rstrip("/"))
+    name = ref[len("idfp://"):].strip("/").replace("/", "__")
+    built_in = os.path.join(BUILT_IN, name)
+    if not files and _signature(built_in):
+        return built_in  # not in storage (yet), but the image has it
     if not files:
         raise FileNotFoundError(
             f"model {ref}: no files there. Upload the model's folder to IDCP storage first (Storage page, or "
             f"install/ray-cluster.md: models for GPU operators)")
     sig = hashlib.sha256(json.dumps(sorted((f["rel"], f["fingerprint"]) for f in files)).encode()).hexdigest()[:12]
-    name = ref[len("idfp://"):].strip("/").replace("/", "__")
+    if _signature(built_in) == sig:
+        return built_in  # the image has these very files: nothing to copy
     dest = os.path.join(ctx.model_cache, f"{name}-{sig}")
     if os.path.exists(os.path.join(dest, COMPLETE)):
         return dest

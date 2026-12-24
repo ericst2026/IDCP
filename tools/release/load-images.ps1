@@ -6,7 +6,7 @@
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\load-images.ps1
-  powershell -ExecutionPolicy Bypass -File scripts\load-images.ps1 -File E:\images\idcp-ray-gpu-1.1.0.tar.gz
+  powershell -ExecutionPolicy Bypass -File scripts\load-images.ps1 -File E:\images\idcp-ray-gpu-ocrfix-1.3.1.tar.gz
   powershell -ExecutionPolicy Bypass -File scripts\load-images.ps1 -Registry registry.example.internal/idcp   # and push them
 #>
 param(

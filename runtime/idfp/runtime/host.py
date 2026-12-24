@@ -13,6 +13,8 @@ import inspect
 import json
 import logging
 import os
+import socket
+import subprocess
 import threading
 import time
 import traceback
@@ -140,6 +142,56 @@ _IN_USE: dict[str, int] = {}  # batches running on an instance (never evicted th
 _INST_LOCK = threading.Lock()
 
 
+class GpuMemoryShort(RuntimeError):
+    """The GPU Ray gave this task has less free memory than the step's resources.gpu_memory_gb."""
+
+
+def _gpus_seen() -> list[dict] | None:
+    """Free and total memory of each GPU this process may use (Ray sets CUDA_VISIBLE_DEVICES), read with nvidia-smi.
+    None: cannot be read here (no nvidia-smi, or it failed). Programs outside Ray count too: that is the point."""
+    cmd = ["nvidia-smi", "--query-gpu=index,name,memory.free,memory.total", "--format=csv,noheader,nounits"]
+    ids = os.environ.get("CUDA_VISIBLE_DEVICES")
+    if ids is not None:
+        if not ids.strip():
+            return []
+        cmd.append(f"--id={ids.strip()}")
+    try:
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=20, check=True).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    gpus = []
+    for line in out.strip().splitlines():
+        parts = [p.strip() for p in line.split(",")]
+        if len(parts) == 4:
+            try:
+                gpus.append({"index": parts[0], "name": parts[1], "free": float(parts[2]) / 1024, "total": float(parts[3]) / 1024})
+            except ValueError:
+                continue
+    return gpus
+
+
+def check_gpu_memory(step: dict) -> None:
+    """Before setup: a step with resources.gpu_memory_gb (and a GPU) needs that many GB free on each GPU it got.
+    Ray counts GPUs, not their memory: another program on the machine may be using the GPU it hands out."""
+    res = {**(step.get("operator_resources") or {}), **(step.get("resources") or {})}
+    need = float(res.get("gpu_memory_gb") or 0)
+    if need <= 0 or float(res.get("num_gpus") or 0) <= 0:
+        return
+    gpus = _gpus_seen()
+    node = os.environ.get("NODE_IP") or socket.gethostname()
+    if gpus is None:
+        log.warning("gpu_memory_gb: cannot read GPU memory on %s (no nvidia-smi): not checked", node)
+        return
+    if not gpus:
+        raise GpuMemoryShort(f"the step needs {need:g} GB of GPU memory (resources.gpu_memory_gb), but no GPU is visible on {node}")
+    for g in gpus:
+        if g["free"] < need:
+            raise GpuMemoryShort(
+                f"GPU {g['index']} ({g['name']}) on {node} has {g['free']:.1f} GB free of {g['total']:.1f} GB, "
+                f"but the step needs {need:g} GB (resources.gpu_memory_gb). Another program is using this GPU: "
+                "run again when it is free, or lower GPU memory")
+
+
 def _key(spec: dict) -> str:
     return f"{spec['run_id']}:{spec['step_id']}:{spec['step'].get('signature')}"
 
@@ -152,6 +204,7 @@ def get_operator(spec: dict, ctx: Context, fetch_package=None, hold: bool = Fals
         if key not in _INSTANCES:
             cls = load_class(step["operator"], fetch_package)
             inst = cls(**(step.get("params") or {}))
+            check_gpu_memory(step)
             inst.setup(ctx)
             _INSTANCES[key] = inst
         _INSTANCES.move_to_end(key)
@@ -345,6 +398,8 @@ class _LoadFailed:
 
 
 def _failed(item: Item, exc: BaseException) -> dict:
+    if isinstance(exc, GpuMemoryShort):  # a plain message for people: no traceback to read through
+        return {"key": item.key, "status": "failed", "error": str(exc)}
     return {"key": item.key, "status": "failed", "error": "".join(traceback.format_exception(exc))[-4000:]}
 
 
@@ -514,7 +569,12 @@ def ray_remotes():
             self.spec = spec
             self.api = _api()
             self.storage = Storage(spec["storage"], datasources=spec.get("datasources"))
-            get_operator(spec, Context(spec, self.storage, self.api), _fetcher(self.api))
+            try:
+                get_operator(spec, Context(spec, self.storage, self.api), _fetcher(self.api))
+            except GpuMemoryShort as exc:
+                # the replica stays: each batch checks again (run_batch sets up when it can) and, while the GPU
+                # is still short, fails its items with this plain message instead of "worker crashed"
+                log.warning("%s", exc)
 
         def ready(self):
             """Resolves once __init__ (operator setup) is done: the driver hands batches only to started replicas."""

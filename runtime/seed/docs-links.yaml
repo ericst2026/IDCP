@@ -1,0 +1,86 @@
+# Docs links of the operators and flows that ship with IDCP: the Docs button in their lists and on their pages.
+# Set once, where an operator or flow has no docs link yet; afterwards people change them on its page (or editor).
+# A link: /docs/<page>#<section>, the section as the docs page names its heading (lower case, spaces as -), or the
+# start of it (#text_embed finds "text_embed: a vector per row").
+
+operators:
+  aggregate_records: /docs/operators-explained#aggregate_records
+  asset_items: /docs/operators-explained#asset_items
+  chunk_score: /docs/operators-explained#pdf_tools
+  chunk_threshold: /docs/operators-explained#chunk_threshold
+  clean_text: /docs/operators-explained#clean_text
+  combine_records: /docs/operators-explained#combine_records
+  concat_text: /docs/operators-explained#concat_text
+  convert_records: /docs/operators-explained#convert_records
+  curator_text_add_id: /docs/operators-explained#curator_text_add_id
+  curator_text_exact_dedup: /docs/operators-explained#curator_text_exact_dedup
+  curator_text_filter: /docs/operators-explained#curator_text_filter
+  curator_text_join: /docs/operators-explained#curator_text_join
+  curator_text_modify: /docs/operators-explained#curator_text_modify
+  curator_text_split: /docs/operators-explained#curator_text_split
+  datasource_files: /docs/operators-explained#datasource_files
+  datasource_read: /docs/operators-explained#datasource_read
+  datasource_upload: /docs/operators-explained#datasource_upload
+  datasource_write: /docs/operators-explained#datasource_write
+  dedupe_records: /docs/operators-explained#dedupe_records
+  derive_fields: /docs/operators-explained#derive_fields
+  expand_list: /docs/operators-explained#expand_list
+  file_info: /docs/operators-explained#file_info
+  filter_records: /docs/operators-explained#filter_records
+  fix_ocr: /docs/operators-explained#pdf_tools
+  flatten_records: /docs/operators-explained#flatten_records
+  http_request: /docs/operators-explained#http_request
+  join_records: /docs/operators-explained#join_records
+  list_files: /docs/operators-explained#list_files
+  mask_fields: /docs/operators-explained#mask_fields
+  md_chunker: /docs/operators-explained#pdf_tools
+  merge_json: /docs/operators-explained#merge_json
+  merge_text: /docs/operators-explained#merge_text
+  parquet_plan: /docs/operators-explained#parquet_plan
+  parquet_slices: /docs/operators-explained#parquet_plan-and-parquet_slices-list-parquet-files-from-their-footers
+  pdf_text: /docs/operators-explained#pdf_tools
+  publish_files: /docs/operators-explained#publish_files
+  records_to_files: /docs/operators-explained#records_to_files
+  reshape_records: /docs/operators-explained#reshape_records
+  rows_to_items: /docs/operators-explained#rows_to_items
+  sample_records: /docs/operators-explained#sample_records
+  semantic_dedup: /docs/operators-explained#semantic_dedup
+  sort_records: /docs/operators-explained#sort_records
+  split_parquet: /docs/operators-explained#split_parquet
+  split_records: /docs/operators-explained#split_records
+  stage: /docs/operators-explained#stage
+  summarize_items: /docs/operators-explained#summarize_items
+  text_classify: /docs/operators-explained#text_classify
+  text_embed: /docs/operators-explained#text_embed
+  topic_classify: /docs/topic-classify#topic_classify
+  topic_tasks: /docs/topic-classify#topic_tasks
+  unzip_files: /docs/operators-explained#unzip_files
+  validate_records: /docs/operators-explained#validate_records
+  zip_files: /docs/operators-explained#zip_files
+
+flows:
+  doc-stats: /docs/standard-flows#doc-stats
+  example-asset-to-hot: /docs/standard-flows#example-asset-to-hot
+  example-chunk-threshold: /docs/standard-flows#example-chunk-threshold
+  example-curator-paragraphs: /docs/standard-flows#example-curator-paragraphs
+  example-curator-review: /docs/standard-flows#example-curator-review
+  example-db-to-db: /docs/standard-flows#example-db-to-db
+  example-fan-in: /docs/standard-flows#example-fan-in
+  example-files-to-hot: /docs/standard-flows#example-files-to-hot
+  example-gpu-check: /docs/standard-flows#example-gpu-check
+  example-gpu-text-models: /docs/standard-flows#example-gpu-text-models
+  example-http-request: /docs/standard-flows#example-http-request
+  example-incremental-read: /docs/standard-flows#example-incremental-read
+  example-join-databases: /docs/standard-flows#example-join-databases
+  example-lookup-join: /docs/standard-flows#example-lookup-join
+  example-make-test-parquet: /docs/standard-flows#example-make-test-parquet
+  example-parquet-slices: /docs/standard-flows#example-parquet-slices
+  example-split-parquet: /docs/standard-flows#example-split-parquet
+  example-topic-classify: /docs/topic-classify#running-the-example
+  example-training-dataset: /docs/standard-flows#example-training-dataset
+  inline-pdf-report: /docs/standard-flows#inline-pdf-report
+  nemotron-dag-test: /docs/standard-flows#nemotron-dag-test
+  nemotron-math-test: /docs/standard-flows#nemotron-math-test
+  orders-enrich: /docs/standard-flows#orders-enrich
+  pdf-ocr: /docs/standard-flows#pdf-ocr
+  pdf-ocr-loadtest: /docs/standard-flows#pdf-ocr-loadtest

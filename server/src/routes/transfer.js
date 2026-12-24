@@ -36,6 +36,7 @@ import { DOC_SECTIONS, slugOf } from './docs.js';
 import { storageDoc } from './platform.js';
 import { cronProblem } from '../services/maintenance.js';
 import { queueSearch } from '../services/searchOutbox.js';
+import { checkDocsLink } from '../services/docsLinks.js';
 
 const r = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 500 * 1024 * 1024 } });
@@ -168,7 +169,7 @@ export async function buildExport(b, user) {
     const working = workingCopies && f.draft?.spec ? { spec: f.draft.spec, layout: f.draft.layout || {}, saved_at: f.draft.saved_at || null } : null;
     if (!versions.length && !working) continue;
     const latest = versions.at(-1) || working;
-    files[`flows/${f.name}.yaml`] = YAML.stringify({ name: f.name, description: f.description || '', sensor: f.sensor || { enabled: false, asset: '' },
+    files[`flows/${f.name}.yaml`] = YAML.stringify({ name: f.name, description: f.description || '', docs_link: f.docs_link || '', sensor: f.sensor || { enabled: false, asset: '' },
       schedule: { enabled: false, cron: f.schedule?.cron || '' }, param_presets: f.param_presets || [], editors: f.editors || [],
       spec: latest.spec, layout: latest.layout || {}, // the latest, for readers of the first file format
       versions, working_copy: working }, { lineWidth: 0 });
@@ -225,7 +226,7 @@ export async function buildExport(b, user) {
     manifest.storage.push({ name: s.name, tier: s.tier, kind: s.kind });
   }
   for (const d of await docs().find({ slug: { $in: [...slugs] }, deleted: { $ne: true } }).toArray()) {
-    files[`docs/${d.slug}.yaml`] = YAML.stringify({ slug: d.slug, title: d.title, order: d.order ?? 100, section: d.section || 'more', draft: Boolean(d.draft), body: d.body || '' }, { lineWidth: 0 });
+    files[`docs/${d.slug}.yaml`] = YAML.stringify({ slug: d.slug, title: d.title, order: d.order ?? 100, section: d.section || 'more', draft: Boolean(d.draft), body: d.body || '', ...(d.translations && Object.keys(d.translations).length ? { translations: d.translations } : {}) }, { lineWidth: 0 });
     manifest.docs.push({ slug: d.slug, title: d.title });
   }
 
@@ -435,12 +436,26 @@ const policiesOf = (b) => ({ flows: b.flows === 'skip' ? 'skip' : 'version', dat
   working_copies: b.working_copies === 'replace' ? 'replace' : 'keep',
   storage: b.storage === 'replace' ? 'replace' : 'keep', docs: b.docs === 'replace' ? 'replace' : 'keep', datasets: b.datasets === 'replace' ? 'replace' : 'keep' });
 
+/** A flow file's docs link; one that is not a docs page or a web address is left out, not a failed import. */
+const linkOf = (d) => { try { return checkDocsLink(d.docs_link); } catch { return ''; } };
+/** A docs page's translations from an export file: {<lang>: {title, body, ...}}, only well-formed ones (null: none). */
+const translationsOf = (v) => {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const out = {};
+  for (const [lang, tr] of Object.entries(v)) {
+    if (!/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(lang) || lang === 'en' || !tr || typeof tr.body !== 'string' || !tr.body.trim()) continue;
+    out[lang] = { title: String(tr.title || '').slice(0, 200), body: tr.body, source_sha: String(tr.source_sha || ''), at: tr.at ? new Date(tr.at) : new Date(),
+      by: String(tr.by || ''), machine: Boolean(tr.machine), reviewed: Boolean(tr.reviewed), kept_english: Number(tr.kept_english) || 0 };
+  }
+  return Object.keys(out).length ? out : null;
+};
+
 /** Recreate a flow's versions with their own numbers (and its working copy): a new flow, or the missing later versions. */
 async function importFlowHistory(it, manifest, user, t) {
   const d = it.doc;
   let flow = await Flow.findOne({ name: d.name, deleted: { $ne: true } }).lean();
   if (!flow) {
-    flow = { _id: newId('f-'), name: d.name, description: d.description || '', owner: user, editors: await knownEditors(d.editors, user), latest_version: 0,
+    flow = { _id: newId('f-'), name: d.name, description: d.description || '', docs_link: linkOf(d), owner: user, editors: await knownEditors(d.editors, user), latest_version: 0,
       schedule: d.schedule || { enabled: false, cron: '' }, sensor: d.sensor || { enabled: false, asset: '' },
       param_presets: d.param_presets || [], watermarks: {}, created_at: t, updated_at: t };
     await Flow.collection.insertOne(flow);
@@ -549,7 +564,7 @@ r.post('/transfer/import', requireRole('admin'), upload.single('file'), async (r
         const d = it.doc;
         let flow = await Flow.findOne({ name: d.name, deleted: { $ne: true } }).lean();
         if (!flow) {
-          flow = { _id: newId('f-'), name: d.name, description: d.description || '', owner: req.user.email, editors: await knownEditors(d.editors, req.user.email), latest_version: 0,
+          flow = { _id: newId('f-'), name: d.name, description: d.description || '', docs_link: linkOf(d), owner: req.user.email, editors: await knownEditors(d.editors, req.user.email), latest_version: 0,
             schedule: d.schedule || { enabled: false, cron: '' }, sensor: d.sensor || { enabled: false, asset: '' },
             param_presets: d.param_presets || [], watermarks: {}, created_at: t, updated_at: t };
           await Flow.collection.insertOne(flow);
@@ -569,7 +584,7 @@ r.post('/transfer/import', requireRole('admin'), upload.single('file'), async (r
         d.slug = slugOf(d.slug);
         if (!d.slug || d.slug === '.' || d.slug === '..' || !String(d.title ?? '').trim()) throw new HttpError(400, 'a page needs a title and an address');
         await docs().updateOne({ slug: d.slug }, { $set: { slug: d.slug, title: String(d.title).trim().slice(0, 200), order: Number.isFinite(Number(d.order)) ? Number(d.order) : 100, section: DOC_SECTIONS.includes(d.section) ? d.section : 'more', draft: Boolean(d.draft), body: d.body || '',
-          deleted: false, updated_at: t, updated_by: req.user.email }, $setOnInsert: { created_at: t } }, { upsert: true });
+          deleted: false, updated_at: t, updated_by: req.user.email, ...(translationsOf(d.translations) ? { translations: translationsOf(d.translations) } : {}) }, $setOnInsert: { created_at: t } }, { upsert: true });
         out.result = it.action === 'add' ? 'added' : 'replaced';
       } else if (it.kind === 'check rule' && ['add', 'new versions'].includes(it.action)) {
         out.result = await importRule(it, req.user.email, t);

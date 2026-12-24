@@ -1019,7 +1019,7 @@
     }
   },
   "quality": {
-    "title": "Contrôles",
+    "title": "Résultats de contrôle",
     "intro": "Tous les contrôles de qualité en usage et leur dernier résultat : les contrôles des jeux de données (onglet Qualité d’un jeu de données), les contrôles des étapes de flux (dernière version publiée de chaque flux) et les règles de fraîcheur.",
     "summary_one": "{{count}} contrôle",
     "summary_other": "{{count}} contrôles",

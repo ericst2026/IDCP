@@ -8,6 +8,7 @@ import { escapeRegex, HttpError } from '../utils/util.js';
 import { importCurator } from '../services/curatorImport.js';
 import { createFromSource, inspectCode, installSeedVersion, nextVersion, operatorSource, replaceLatestVersion, setOfficial, setYanked, uploadPackage, versionInUse } from '../services/registry.js';
 import { checkRequirements } from '../services/requirements.js';
+import { checkDocsLink } from '../services/docsLinks.js';
 import { queueSearch } from '../services/searchOutbox.js';
 
 const r = Router();
@@ -85,7 +86,9 @@ r.post('/operators/:name/update-latest', requireRole('engineer'), async (req, re
 });
 
 r.post('/operators/create', requireRole('engineer'), async (req, res) => {
+  const link = req.body?.docs_link !== undefined ? checkDocsLink(req.body.docs_link) : undefined;
   const created = await createFromSource(req.body || {}, req.user);
+  if (link !== undefined) await Operator.collection.updateOne({ name: req.body.name, deleted: { $ne: true } }, { $set: { docs_link: link } });
   // a published version replaces the working copy it came from
   if (req.body?.from_draft) await Operator.collection.updateOne({ name: req.body.name, deleted: { $ne: true } }, { $unset: { draft: '' } });
   res.json({ created });
@@ -108,6 +111,19 @@ r.patch('/operators/:name/description', requireRole('engineer'), async (req, res
   await queueSearch('operator', name);
   await audit(req.user.email, 'operator.description', name);
   res.json({ description });
+});
+
+/** Edit an operator's docs link in place (like its description: information, not behaviour; no new version). */
+r.patch('/operators/:name/docs-link', requireRole('engineer'), async (req, res) => {
+  const { name } = req.params;
+  const op = await Operator.findOne({ name, deleted: { $ne: true } }).lean();
+  if (!op) throw new HttpError(404, `operator "${name}" not found`);
+  if (op.official && req.user.role !== 'admin') throw new HttpError(403, 'only an admin edits an official operator');
+  assertCanEdit(req.user, op, `operator "${name}"`);
+  const docs_link = checkDocsLink(req.body?.docs_link);
+  await Operator.collection.updateOne({ _id: op._id }, { $set: { docs_link, updated_at: new Date() } });
+  await audit(req.user.email, 'operator.docs_link', name);
+  res.json({ docs_link });
 });
 
 r.put('/operators/:name/draft', requireRole('engineer'), async (req, res) => {

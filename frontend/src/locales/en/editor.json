@@ -209,6 +209,8 @@
       "maxAttempts": "Max attempts per item",
       "cpus": "CPUs per task",
       "gpus": "GPUs per task",
+      "gpuMemory": "GPU memory per task (GB)",
+      "gpuMemoryHint": "Free GPU memory each task needs. Checked on the worker before the step starts: when another program uses the GPU and less is free, the task stops with a clear message instead of running out of memory later. Empty: not checked.",
       "localHelp": "local runs in the run's driver on the head node, without Ray: nothing is reserved, so CPUs and GPUs per task do not apply. A small thread pool shared by all local steps of the run limits how many batches run at once.",
       "cache": "Item cache (skip items computed before with the same input, code and params)",
       "cacheDefaultOn": "default (on)",

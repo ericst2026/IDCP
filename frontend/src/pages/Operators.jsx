@@ -4,7 +4,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { api, enc, fmtTime, operatorKind } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { impactLine } from './Impact.jsx';
-import { Badge, dialog, IconButton, OwnerCell, useAsync } from '../components.jsx';
+import { Badge, dialog, DocsButton, IconButton, OwnerCell, useAsync } from '../components.jsx';
 import { DataTable, optionsOf } from '../DataTable.jsx';
 import { summaryOf } from '../markdown.js';
 import CuratorImport from './CuratorImport.jsx';
@@ -78,9 +78,10 @@ export default function Operators() {
           { key: 'owner', label: t('common:columns.owner'), search: (o) => [o.owner, ...(o.editors || [])].map((e) => `${e} ${nameOf(e)}`).join(' '), sort: (o) => nameOf(o.owner), render: (o) => <OwnerCell owner={o.owner} editors={o.editors} /> },
           { key: 'updated_at', label: t('common:columns.updated'), className: 'small muted', sort: (o) => o.updated_at || o.created_at || '', render: (o) => fmtTime(o.updated_at || o.created_at) },
           { key: 'description', label: t('common:columns.description'), className: 'small', render: (o) => <div className="clamp2" title={summaryOf(o.description)}>{summaryOf(o.description)}</div> },
-          { key: 'actions', label: '', sortable: false, className: 'actions', render: (o) => mayDelete(o) && (
-            <IconButton icon="trash" danger label={t('operator.delete.title')} tip={t('operator.delete.tip')} onClick={(e) => { e.stopPropagation(); removeOp(o); }} />
-          ) },
+          { key: 'actions', label: '', sortable: false, className: 'actions', render: (o) => (<>
+            <DocsButton href={o.docs_link} />
+            {mayDelete(o) && <IconButton icon="trash" danger label={t('operator.delete.title')} tip={t('operator.delete.tip')} onClick={(e) => { e.stopPropagation(); removeOp(o); }} />}
+          </>) },
         ]}
         filters={[
           { key: 'kind', label: t('operators.filters.kind'), options: optionsOf(ops.data, KIND, (v) => t(`shared.kind.${v}`)), test: (o, v) => KIND(o) === v },

@@ -7,7 +7,7 @@ import { DataTable } from '../DataTable.jsx';
 import { ImportCard } from './Transfer.jsx';
 import { SearchSettings } from './AdminSearchSettings.jsx';
 import { TranslationSettings } from './AdminTranslation.jsx';
-import { BUILT_IN, currentLanguage, i18next, LANGUAGES, useLanguages } from '../i18n.js';
+import { currentLanguage, i18next, useLanguages } from '../i18n.js';
 import { useAuth } from '../auth.jsx';
 import { hereOffset, offsetLabel, UTC_OFFSETS } from '../tz.js';
 import { BrandLogo, FEATURES, LineIcon, TILE_ICONS } from '../Brand.jsx';
@@ -335,7 +335,7 @@ export default function AdminSettings() {
           <>
             <div className="row" style={{ marginBottom: 10 }}>
               <span>{t('settings.branding.textLanguage')}</span>
-              <div className="seg no-i18n">{LANGUAGES.filter(([code]) => BUILT_IN.includes(code)).map(([code, label]) => <button key={code} className={textLang === code ? 'on' : ''} onClick={() => setTextLang(code)}>{label}</button>)}</div>
+              <div className="seg no-i18n">{languages.map(([code, label]) => <button key={code} className={textLang === code ? 'on' : ''} onClick={() => setTextLang(code)}>{label}</button>)}</div>
               <span className="small muted">{t('settings.branding.textLanguageHelp')}</span>
             </div>
             <div className="settings-panels">

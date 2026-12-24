@@ -44,6 +44,8 @@ export default function OperatorEditor() {
   const [name, setName] = useState('');
   const [version, setVersion] = useState('0.1.0');
   const [description, setDescription] = useState('');
+  const [docsLink, setDocsLink] = useState(''); // like the description: applies at once, not part of a version
+  const [docsSaved, setDocsSaved] = useState('');
   const [requirements, setRequirements] = useState('');
   const [changelog, setChangelog] = useState('');
   const [code, setCode] = useState(TEMPLATES.map);
@@ -66,6 +68,7 @@ export default function OperatorEditor() {
   const loadFrom = async (useDraft) => {
     const op = await api(`/operators/${enc(from)}`);
     setLatest(op.latest_version);
+    if (!copy) { setDocsLink(op.docs_link || ''); setDocsSaved(op.docs_link || ''); }
     setLatestInUse(op.latest_in_use !== false);
     setDraft(op.draft || null);
     const wanted = query.get('version');
@@ -192,7 +195,7 @@ export default function OperatorEditor() {
       await api(inPlace ? `/operators/${enc(newVersionOf)}/update-latest` : '/operators/create', {
         method: 'POST',
         body: { name: name.trim(), version, description, code, class: cls || undefined, requirements: requirements.split('\n'), changelog,
-          from_draft: Boolean(newVersionOf) },
+          from_draft: Boolean(newVersionOf), ...(newVersionOf ? {} : { docs_link: docsLink.trim() }) },
       });
       navigate(`/operators/${enc(name.trim())}`);
     } catch (e) {
@@ -267,6 +270,18 @@ export default function OperatorEditor() {
           </label>
           <label className="field">{t('operatorEditor.fields.description')}
             <textarea className="prose" rows={4} value={description} onChange={(e) => setDescription(e.target.value)} />
+          </label>
+          <label className="field">{t('common:docsLink.field')}
+            <input value={docsLink} placeholder="/docs/<page>#<section>" onChange={(e) => setDocsLink(e.target.value)}
+              onBlur={async () => {
+                if (!newVersionOf || docsLink.trim() === docsSaved) return; // a new operator: saved with it
+                setError('');
+                try {
+                  const r = await api(`/operators/${enc(newVersionOf)}/docs-link`, { method: 'PATCH', body: { docs_link: docsLink.trim() } });
+                  setDocsSaved(r.docs_link);
+                } catch (e) { setError(e.message); }
+              }} />
+            <span className="help" style={{ fontWeight: 'normal' }}>{t('common:docsLink.help')}</span>
           </label>
           <label className="field">{t('operatorEditor.fields.requirements')}
             <textarea rows={3} value={requirements} onChange={(e) => { setRequirements(e.target.value); setReqCheck(null); }} />

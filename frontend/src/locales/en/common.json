@@ -36,7 +36,7 @@
     "lineage": "Lineage",
     "checkRules": "Check rules",
     "search": "Search",
-    "checks": "Checks",
+    "checks": "Check results",
     "qualityGroup": "Data quality"
   },
   "adminOnly": {
@@ -207,5 +207,11 @@
       "file": "from the file",
       "missing": "missing (English shown)"
     }
+  },
+  "docsLink": {
+    "label": "Docs",
+    "tip": "Read about it in the docs",
+    "field": "Docs link",
+    "help": "Where people read about it: a docs page (/docs/<page>#<section>) or a web address (https://…). The Docs button in the list and on the page opens it. Saved at once; not part of a version."
   }
 }

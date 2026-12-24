@@ -140,9 +140,11 @@ r.put('/admin/settings', admin, async (req, res) => {
   if ('max_runs_per_user' in b) patch.max_runs_per_user = num(b.max_runs_per_user, 0, 1000, 'max_runs_per_user');
   if ('upload_max_mb' in b) patch.upload_max_mb = num(b.upload_max_mb, 1, 5 * 1024 * 1024, 'upload_max_mb');
   if ('stuck_minutes' in b) patch.stuck_minutes = num(b.stuck_minutes, 5, 1440, 'stuck_minutes');
-  // texts an admin writes per language ({en, zh, fr, ja}); a plain string (older settings) counts as English
+  // texts an admin writes per language ({en, zh, fr, …}: every UI language, those of Settings → Translation too); a
+  // plain string (older settings) counts as English
   const txt = (v, max) => String(v ?? '').trim().slice(0, max);
-  const langs = (v, max) => Object.fromEntries(UI_LANGUAGES.map((l) => [l, v && typeof v === 'object' ? txt(v[l], max) : l === 'en' ? txt(v, max) : '']));
+  const textLanguages = [...new Set([...UI_LANGUAGES, ...(await allLanguages())])];
+  const langs = (v, max) => Object.fromEntries(textLanguages.map((l) => [l, v && typeof v === 'object' ? txt(v[l], max) : l === 'en' ? txt(v, max) : '']));
   // a picture uploaded in Branding & sign-in: a data: URL of at most 256 KB
   const picture = (v) => {
     const s = String(v || '');

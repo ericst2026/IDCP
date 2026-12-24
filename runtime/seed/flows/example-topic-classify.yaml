@@ -24,6 +24,9 @@ spec:
         backend: ${params.backend}
         prefix: ${params.prefix}
         target_rows: ${params.target_rows}
+        # the code metadata of the Nemotron sample has no text column: its task would fail
+        exclude:
+          - "**/Nemotron-Code-Metadata/**"
     topics:
       operator: topic_classify
       inputs:

@@ -61,13 +61,14 @@ export function paramRefs(value, out = new Set()) {
 }
 
 /** What is wrong with a step's execution resources (they go to Ray as they are): num_cpus and num_gpus are numbers
- *  of 0 or more, memory a positive whole number of bytes. Unset (empty) values are fine. */
+ *  of 0 or more, memory a positive whole number of bytes, gpu_memory_gb (free GPU memory checked on the worker
+ *  before setup; not a Ray resource) a number of 0 or more. Unset (empty) values are fine. */
 export function resourceErrors(res) {
   if (res === undefined || res === null) return [];
-  if (typeof res !== 'object' || Array.isArray(res)) return ['resources must be a mapping (num_cpus, num_gpus, memory)'];
+  if (typeof res !== 'object' || Array.isArray(res)) return ['resources must be a mapping (num_cpus, num_gpus, memory, gpu_memory_gb)'];
   const out = [];
   const set = (k) => res[k] !== undefined && res[k] !== null && res[k] !== '';
-  for (const k of ['num_cpus', 'num_gpus']) {
+  for (const k of ['num_cpus', 'num_gpus', 'gpu_memory_gb']) {
     if (set(k) && (typeof res[k] !== 'number' || !Number.isFinite(res[k]) || res[k] < 0)) out.push(`resources.${k} must be a number of 0 or more`);
   }
   if (set('memory') && (!Number.isInteger(res.memory) || res.memory <= 0)) out.push('resources.memory must be a positive whole number of bytes');

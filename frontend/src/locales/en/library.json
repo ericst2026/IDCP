@@ -275,6 +275,58 @@
     "sections": {
       "start": "Getting started",
       "more": "More"
+    },
+    "sectionLink": "Link to this section",
+    "tr": {
+      "button": "Translations",
+      "buttonTip": "This page in other languages: translate it with the model, check it, or delete a translation",
+      "editTip": "Edit the {{language}} translation of this page",
+      "shownInEnglish": "Shown in English.",
+      "showIn": "Show in {{language}}",
+      "showEnglish": "Show English",
+      "notTranslated": "This page has no {{language}} translation yet, so it is shown in English.",
+      "outdated": "The English page changed after this translation was made: some parts may be missing or out of date.",
+      "machine": "Translated by the translation model and not checked by a person yet.",
+      "keptEnglish_one": "{{count}} part stayed in English (the translation failed the checks).",
+      "keptEnglish_other": "{{count}} parts stayed in English (the translation failed the checks).",
+      "title": "Translations: {{title}}",
+      "help": "English is the source. A translation is shown to people whose UI language it is. Translate makes one with the model of Admin → Settings → Translation (code, links and section names stay as they are); Edit on the page corrects it. Translate all pages translates the pages without a translation and those whose English changed; a translation a person saved is never replaced there. Write files saves the translations into the source (runtime/seed/docs/<language>/), on a development server only.",
+      "language": "Language",
+      "thisPage": "This page",
+      "allPages": "All pages",
+      "translate": "Translate",
+      "translateAgain": "Translate again",
+      "translateTip": "Translate this page with the model now (a minute or two)",
+      "markReviewed": "Mark checked",
+      "reviewedTip": "A person read the translation and it is right: the note about the model goes",
+      "translateAll": "Translate all pages",
+      "allTip": "Translate every page that has no translation, or whose English changed since (not those a person saved)",
+      "stop": "Stop",
+      "write": "Write files",
+      "writeTip": "Save this language's translations into the source as runtime/seed/docs/<language>/*.md, to ship them (development server only)",
+      "written_one": "{{count}} file written to {{dir}}.",
+      "written_other": "{{count}} files written to {{dir}}.",
+      "replaceTitle": "Replace the translation",
+      "replaceMessage": "A person wrote or corrected this translation. Replace it with a new one from the model?",
+      "deleteTitle": "Delete the translation",
+      "deleteMessage": "Delete the {{language}} translation of \"{{title}}\"? Readers then see the English page.",
+      "editorHelp": "The {{language}} translation of \"{{title}}\": its title and text. Keep the headings in the same order and the same number of them, and keep code in backticks and link addresses as in English: section links use the English names.",
+      "state": {
+        "none": "not translated",
+        "machine": "by the model, not checked",
+        "machineReviewed": "by the model, checked",
+        "person": "by a person",
+        "outdated": "English changed since"
+      },
+      "job": {
+        "running": "translating {{done}} of {{total}} pages: {{page}}",
+        "done_one": "done: {{done}} page, {{errors}} failed",
+        "done_other": "done: {{done}} pages, {{errors}} failed",
+        "stopped": "stopped after {{done}} of {{total}} pages"
+      },
+      "editByHand": "Edit",
+      "writeByHand": "Write",
+      "editByHandTip": "Write or correct this page's translation yourself, in the docs editor (no translation yet: it starts from the English text)"
     }
   },
   "dashboard": {

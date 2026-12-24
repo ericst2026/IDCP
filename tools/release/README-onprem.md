@@ -43,8 +43,14 @@ the files this kit needs:
 
 (The files of IDCP's images also hold the tag `dev`: the same image.)
 
-**Which to bring:** with Docker or Kubernetes, all six. Without Docker, none. GPU machines of a Ray cluster also need
-`idcp-ray-gpu-@VERSION@.tar.gz`, when the release folder has it (`docs/install/ray-cluster.md`).
+**Which to bring:** with Docker or Kubernetes, all six. Without Docker, none. `idcp-ray` (1.2 GB) has no PyTorch or
+CUDA: it is for every flow without a GPU. GPU machines of a Ray cluster use the GPU image instead,
+`idcp-ray-gpu-ocrfix-1.3.1.tar.gz` (11.6 GB, with its `.sha256` file), for all GPU flows: it is made in the ocrfix
+project and put in the release folder's `images` next to the other files (`docs/install/ray-cluster.md`, step 4).
+
+**Models** are not in this kit or in the images. They are folders in the folder `models` next to the kit in the
+release folder (like `images`). For GPU flows, upload each folder to IDCP storage after the install (**Storage → cold
+→ models → Upload a folder**): `docs/install/ray-cluster.md`, step 9.5.
 
 **Where to put them:** copy the files, each with its `.sha256` file, into a folder `images` **next to the kit
 folder** (for example `/opt/images` next to `/opt/idcp-kit`, or `C:\images` next to `C:\idcp-kit`), or into a folder

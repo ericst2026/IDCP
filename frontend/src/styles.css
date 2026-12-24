@@ -222,7 +222,7 @@ th, td { text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--bo
 th { color: var(--muted); font-weight: 600; font-size: 12.5px; text-transform: none; letter-spacing: 0; white-space: nowrap; background: var(--head-bg, var(--panel)); }
 tr.clickable { cursor: pointer; }
 tr.clickable:hover td { background: var(--panel-2); }
-td.actions { width: 1%; white-space: nowrap; }
+td.actions { width: 1%; white-space: nowrap; text-align: right; }
 td.actions > .row { flex-wrap: nowrap; justify-content: flex-end; }
 td.num, th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .nowrap { white-space: nowrap; }
@@ -570,6 +570,9 @@ button.lp-submit { display: inline-flex; align-items: center; justify-content: c
 .doc-body h1 { font-size: 1.6rem; margin: 1.4em 0 0.5em; }
 .doc-body h2 { font-size: 1.3rem; margin: 1.6em 0 0.5em; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
 .doc-body h3 { font-size: 1.08rem; margin: 1.3em 0 0.4em; }
+.doc-body [data-section] { scroll-margin-top: 12px; }
+.doc-body .section-link { margin-left: 8px; color: var(--muted); text-decoration: none; font-weight: normal; opacity: 0; }
+.doc-body [data-section]:hover .section-link, .doc-body .section-link:focus { opacity: 1; }
 .doc-body p, .doc-body ul, .doc-body ol { margin: 0.6em 0; }
 .doc-body li { margin: 0.25em 0; }
 .doc-body code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }

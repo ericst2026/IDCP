@@ -5,7 +5,7 @@ import { api, enc, fmtTime, operatorKind } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { impactLine } from './Impact.jsx';
 import UsedBy, { UsedInRuns } from '../UsedBy.jsx';
-import { Badge, CoEditors, Crumbs, dialog, IconButton, Modal, SearchSelect, useAsync } from '../components.jsx';
+import { Badge, CoEditors, Crumbs, dialog, DocsButton, IconButton, Modal, SearchSelect, useAsync } from '../components.jsx';
 import RequirementsCheck from './RequirementsCheck.jsx';
 import { renderMarkdown } from '../markdown.js';
 import CodeMirror from '@uiw/react-codemirror';
@@ -71,6 +71,7 @@ export default function OperatorDetail() {
         <span className={`shape shape-${op.data.shape}`}>{op.data.shape}</span>
         <span className="spacer" />
         <div className="icon-row">
+        <DocsButton href={op.data.docs_link} side="bottom" />
         <IconButton icon="usedBy" side="bottom" label={t('operatorDetail.usedBy.label')} tip={t('operatorDetail.usedBy.tip')} onClick={() => setUsage(true)} />
         <IconButton icon="runs" side="bottom" label={t('operatorDetail.usedInRuns.label')} tip={t('operatorDetail.usedInRuns.tip')} onClick={() => setRuns(true)} />
         {mayEdit && (

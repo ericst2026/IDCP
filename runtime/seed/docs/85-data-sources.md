@@ -208,7 +208,7 @@ Passwords, keys, tokens, private keys and connection strings are **secrets**:
   type new ones. **Test connection** with hidden secrets uses the saved values;
 - admins can press **Show** to see them; every look is recorded in the Audit log (`datasource.reveal`);
 - they are stored encrypted when the server has a master key (`IDFP_SECRET_KEY`); see
-  [Administration](/docs/administration);
+  [Settings → Stored secrets](/docs/settings#stored-secrets-the-master-key);
 - a run's workers receive the settings, secrets included, only while the run runs, and only of the data sources its
   flow **names**: a step's `datasource` (also when it comes from a run parameter such as `${params.source}`) and each
   step's `uses` list.

@@ -142,7 +142,7 @@ docker build -f docker/offline-update.Dockerfile --build-arg TAG=$V --target api
 docker build -f docker/offline-update.Dockerfile --build-arg TAG=$V --target ray -t idcp-ray:$V .      # head and workers
 ```
 
-(A GPU cluster: also `--target ray-gpu -t idcp-ray-gpu:$V`, on a machine that has the image `idcp-ray-gpu:$V`.)
+(A GPU cluster: its image `idcp-ray-gpu-ocrfix` is not updated this way. It is made in the ocrfix project; for new code, it is built again there with its `build.sh` and IDCP's new `runtime/idfp` and `runtime/flowsdk`, on a Ray machine that has the old image, without downloading anything. For a test, the containers can also get the new run code mounted: [ray-cluster.md](ray-cluster.md), step 9.0.)
 
 For the web app, build its pages first. With Node.js on the machine: `npm run build` in `frontend/`. Without it, use the dev image (it is in the development kit):
 

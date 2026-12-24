@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import i18next from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { api, dayPattern, dayToIso, getDateFormat, isoToDay } from './api.js';
@@ -69,6 +69,7 @@ const ICONS = {
   storage: 'M1.8 9.5h12.4v4H1.8zM3.5 9.5L5 3h6l1.5 6.5M11.5 11.5h.01',
   datasources: 'M2.5 4.5c0-1.2 2.5-2 5.5-2s5.5.8 5.5 2-2.5 2-5.5 2-5.5-.8-5.5-2zM2.5 4.5v7c0 1.2 2.5 2 5.5 2s5.5-.8 5.5-2v-7M2.5 8c0 1.2 2.5 2 5.5 2s5.5-.8 5.5-2',
   docs: 'M4 1.8h5.5l3 3v9.4H4zM9.5 1.8v3h3M6 8h4.5M6 10.5h4.5',
+  translate: 'M1.8 3.5h7M5.3 2v1.5M3.3 3.5c.6 2.4 2.4 4.3 4.5 5M7.3 3.5c-.6 2.6-2.6 4.6-5.3 5.7M8.6 14l2.9-7 2.9 7M9.6 11.6h3.8', // two scripts (translations)
   users: 'M8 2.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 1 0 0-5zM3 13.5c.6-2.6 2.6-4 5-4s4.4 1.4 5 4',
   sidebar: 'M2 2.8h12v10.4H2zM6.2 2.8v10.4',
   search: 'M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 1 0 0-9zM10.3 10.3l3.2 3.2',
@@ -128,6 +129,20 @@ export function IconButton({ icon, label, tip, onClick, danger = false, disabled
       <Icon name={icon} />
     </button>
   );
+}
+
+/** The Docs button of an operator or flow (its docs_link): a docs page opens in the app, a web page in a new tab.
+ *  Nothing without a link. */
+export function DocsButton({ href, side = 'left' }) {
+  const { t } = useTranslation('common');
+  const navigate = useNavigate();
+  if (!href) return null;
+  const open = (e) => {
+    e.stopPropagation();
+    if (href.startsWith('/') && !href.startsWith('//')) navigate(href);
+    else window.open(href, '_blank', 'noopener,noreferrer');
+  };
+  return <IconButton icon="docs" side={side} label={t('docsLink.label')} tip={t('docsLink.tip')} onClick={open} />;
 }
 
 /** The close (×) icon of dialogs and panels. */

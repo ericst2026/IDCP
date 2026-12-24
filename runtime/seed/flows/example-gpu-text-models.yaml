@@ -1,5 +1,5 @@
 name: example-gpu-text-models
-description: "GPU recipe: Nemotron web text in cold:/nemotron → a quality score per row (text_classify) → an embedding per row (text_embed) → near-duplicates removed across all files (semantic_dedup) → rows with a score of at least min_score. The model steps run as ray_actors with 1 GPU per actor: needs GPU Ray workers with the GPU images (idcp-ray-*-gpu) and the models in cold:/models (install/ray-cluster.md, GPU operators)."
+description: "GPU recipe: Nemotron web text in cold:/nemotron → a quality score per row (text_classify) → an embedding per row (text_embed) → near-duplicates removed across all files (semantic_dedup) → rows with a score of at least min_score. The model steps run as ray_actors with 1 GPU per actor: needs GPU Ray workers with the GPU image (idcp-ray-gpu-ocrfix) and the models in cold:/models (install/ray-cluster.md, GPU operators)."
 sensor:
   enabled: false
   asset: ""

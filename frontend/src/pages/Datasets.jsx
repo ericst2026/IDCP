@@ -168,7 +168,7 @@ export function DatasetPage() {
   const [params, setParams] = useSearchParams();
   const d = useAsync(() => api(`/datasets/${enc(urn)}`), [urn]);
   const [desc, setDesc] = useState(null); // editing the description
-  const tab = DATASET_TABS.includes(params.get('tab')) ? params.get('tab') : 'overview'; // ?tab=quality: from the Checks page
+  const tab = DATASET_TABS.includes(params.get('tab')) ? params.get('tab') : 'overview'; // ?tab=quality: from the Check results page
   const setTab = (k) => setParams(k === 'overview' ? {} : { tab: k }, { replace: true });
   if (d.error) return <p className="error">{d.error.message || String(d.error)}</p>;
   if (!d.data) return <p className="muted">{t('common:loading')}</p>;

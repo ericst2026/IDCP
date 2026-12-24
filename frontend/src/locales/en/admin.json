@@ -227,7 +227,7 @@
     "backup": {
       "schedule": "Schedule",
       "automatic": "Automatic backup",
-      "what": "an export of all flows, operators, data sources, storage backends and docs",
+      "what": "an export of all flows, operators, data sources, storage backends, docs, catalog datasets (what people set on them) and check rules",
       "where": "Where",
       "dateTime": "date-time",
       "keep": {

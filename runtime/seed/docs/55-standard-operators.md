@@ -9,7 +9,7 @@ How to read this page:
 - **At a glance** lists every operator by shape, with its parameters.
 - **Every standard operator: parameters** gives each operator's parameters with their exact defaults, an example and what to watch out for.
 - **NeMo Curator text operators** covers the six `curator_text_*` operators.
-- **GPU model operators** covers `text_embed`, `text_classify` and `semantic_dedup` (package `text_models`): models on GPU workers.
+- **GPU model operators** covers `text_embed`, `text_classify` and `semantic_dedup` (package `text_models`), and `topic_tasks` and `topic_classify` (package `topic_classify`): models on GPU workers.
 - How each operator works inside, with its Python code explained step by step: [Standard operators: how they work](/docs/operators-explained).
 
 Things most operators share:
@@ -445,7 +445,7 @@ To start training automatically, tick **When this dataset gets a new version** i
 | [`clean_text`](/operators/clean_text) | Normalise text: Unicode form, whitespace, control characters, case. | `unicode_form`, `collapse_spaces`, `max_blank_lines`, `strip_control`, `lowercase`, `ext` |
 | [`convert_records`](/operators/convert_records) | Convert a table between CSV, JSON, JSON Lines and Parquet. | `format` |
 | [`curator_text_add_id`](/operators/curator_text_add_id) | A stable ID for every row of a table. | `id_field`, `prefix`, `overwrite`, `format` |
-| [`curator_text_filter`](/operators/curator_text_filter) | Keep or drop rows with NeMo Curator's text filters (33 filters). | `filters`, `text_field`, `mode`, `add_scores`, `format` |
+| [`curator_text_filter`](/operators/curator_text_filter) | Keep or drop rows with NeMo Curator's text filters (35 in Curator 1.5.0). | `filters`, `text_field`, `mode`, `add_scores`, `format` |
 | [`curator_text_join`](/operators/curator_text_join) | Join the parts made by `curator_text_split` back into one row per document. | `document_id_field`, `separator`, `text_field`, `segment_id_field`, `format` |
 | [`curator_text_modify`](/operators/curator_text_modify) | Rewrite each row's text with NeMo Curator's modifiers. | `modifiers`, `text_field`, `output_field`, `format` |
 | [`text_classify`](/operators/text_classify) | *GPU.* Add a classifier's label and score for a text field to each row (Hugging Face model). | `field`, `model`, `label_field`, `score_field`, `scores_field`, `max_length`, `batch_size`, `device`, `format` |
@@ -457,7 +457,7 @@ To start training automatically, tick **When this dataset gets a new version** i
 | [`filter_records`](/operators/filter_records) | Keep the rows matching a condition, e.g. amount > 100 and status == 'paid'. | `where`, `keep`, `format` |
 | [`fix_ocr`](/operators/fix_ocr) | *Example (custom).* Correct common OCR errors in a chunk's text. | `dictionary` |
 | [`flatten_records`](/operators/flatten_records) | Flatten nested objects into a.b columns; explode list fields into rows. | `explode`, `separator`, `format` |
-| [`http_request`](/operators/http_request) | Call an HTTP API once per item (URL and body from the item's JSON fields). | `url`, `method`, `headers`, `body`, `body_field`, `timeout_s`, `fail_on_status` |
+| [`http_request`](/operators/http_request) | Call an HTTP API for every item: the item's values in the URL, query and body; retries, a rate limit, requests at once; the answer added to the item. | `url`, `method`, `query`, `headers`, `body`, `body_field`, `body_template`, `response_field`, `output`, `out_field`, `fail_on_status`, `retries`, `backoff_s`, `rate_per_s`, `concurrency`, `timeout_s`, `verify_tls` |
 | [`join_records`](/operators/join_records) | Join each row with the matching rows of another step's table (the step's lookup, match all): inner or left join. | `on`, `left_on`, `right_on`, `how`, `columns`, `suffix`, `format` |
 | [`mask_fields`](/operators/mask_fields) | Hide personal data: hash, redact or keep the last 4 characters. | `fields`, `method`, `salt`, `format` |
 | [`pdf_text`](/operators/pdf_text) | *Example (custom).* Extract the text layer of a PDF as Markdown, one section per page. | `page_marker` |
@@ -477,8 +477,8 @@ To start training automatically, tick **When this dataset gets a new version** i
 | [`rows_to_items`](/operators/rows_to_items) | Make one item per row (as JSON), e.g. one request per customer. | `key_field` |
 | [`split_records`](/operators/split_records) | Split a table into items: chunks of N rows, or one item per value of a field. | `rows_per_item`, `by`, `format` |
 | [`split_parquet`](/operators/split_parquet) | Split large Parquet files into smaller Parquet files, so the cluster shares the work. After `parquet_plan`: numbered as one table. | `target_mb`, `rows_per_piece`, `compression`, `keep_small` |
-| [`parquet_plan`](/operators/parquet_plan) (source) | List Parquet files with a split plan from their footers, for `split_parquet` to number the pieces as one table. | `backend`, `prefix`, `include`, `exclude`, `target_mb`, `rows_per_piece` |
-| [`parquet_slices`](/operators/parquet_slices) (source) | Virtual split: one item per run of whole row groups of about `target_mb`. Nothing is copied. | `backend`, `prefix`, `include`, `exclude`, `target_mb` |
+| [`parquet_plan`](/operators/parquet_plan) (source) | List Parquet files with a split plan from their footers, for `split_parquet` to number the pieces as one table. | `backend`, `prefix`, `include`, `exclude`, `target_mb`, `rows_per_piece`, `threads` |
+| [`parquet_slices`](/operators/parquet_slices) (source) | Virtual split: one item per run of whole row groups of about `target_mb`. Nothing is copied. | `backend`, `prefix`, `include`, `exclude`, `target_mb`, `threads` |
 | [`unzip_files`](/operators/unzip_files) | Unpack .zip archives: one item per file inside. | `include`, `max_mb`, `strip_ext` |
 
 ## At a glance: merge (children back into one)
@@ -497,7 +497,7 @@ To start training automatically, tick **When this dataset gets a new version** i
 | [`combine_records`](/operators/combine_records) | Union the rows of all items into one table (optionally sorted). Any size: runs in parallel slices. | `sort_by`, `descending`, `source_field`, `format` | yes |
 | [`concat_text`](/operators/concat_text) | Join the text of all items into one file, in key order. Any size: runs in parallel slices. | `separator`, `header`, `field`, `ext` | yes |
 | [`curator_text_exact_dedup`](/operators/curator_text_exact_dedup) | Remove rows whose text is exactly the same as another row's, across all items. | `text_field`, `keep`, `add_hash`, `format` | yes |
-| [`dedupe_records`](/operators/dedupe_records) | Remove duplicate rows across all items (by key fields or whole rows). Any size: runs in parallel slices. | `by`, `keep`, `format` | yes |
+| [`dedupe_records`](/operators/dedupe_records) | Remove duplicate rows across all items (by key fields or whole rows). Any size: runs in parallel slices. | `by`, `keep`, `keep_empty`, `format` | yes |
 | [`semantic_dedup`](/operators/semantic_dedup) | *GPU.* Remove (or mark) near-duplicate rows across all items by the cosine similarity of their vectors. | `field`, `threshold`, `action`, `duplicate_field`, `similarity_field`, `drop_vectors`, `block_rows`, `device`, `format` | slices gather, one task compares |
 | [`summarize_items`](/operators/summarize_items) | One summary of the items: count, total size, and the totals of their numeric fields. Runs in parallel slices. | `fields` | yes |
 | [`zip_files`](/operators/zip_files) | Bundle all items into one .zip (paths = item keys). Streamed: files of any size. | `max_mb` |  |
@@ -507,8 +507,8 @@ To start training automatically, tick **When this dataset gets a new version** i
 | Operator | What it does | Parameters |
 |---|---|---|
 | [`datasource_upload`](/operators/datasource_upload) | Upload each input file to a file data source (S3, SFTP, SMB, WebDAV, Hugging Face, ...). | `datasource`, `path`, `run_folder`, `ext` |
-| [`datasource_write`](/operators/datasource_write) | Write rows to any data source: insert or upsert by key (databases, indexes, vector stores), publish (topics, queues), files. | `datasource`, `target`, `mode`, `key`, `row_number_field`, `batch`, `create_if_missing`, `vector_field`, `format`, `options` |
-| [`publish_files`](/operators/publish_files) | Publish each input file to <backend>/<path>/<run id>/<key><ext> (a versioned result folder). | `backend`, `path`, `ext` |
+| [`datasource_write`](/operators/datasource_write) | Write rows to any data source: insert or upsert by key (databases, indexes, vector stores), publish (topics, queues), files. | `datasource`, `target`, `mode`, `key`, `row_number_field`, `item_field`, `batch`, `create_if_missing`, `vector_field`, `format`, `options` |
+| [`publish_files`](/operators/publish_files) | Publish each input file to <backend>/<path>/<run id>/<key><ext> (a versioned result folder). | `backend`, `path`, `ext`, `layout` |
 
 ## Every standard operator: parameters
 
@@ -696,22 +696,64 @@ First the `explode` fields, in order, then the flattening. An empty list or a va
 
 #### http_request
 
-Call an HTTP API once per item (URL and body from the item's JSON fields). *(reads `json`, writes `.json`; never cached)*
+Call an HTTP API for every item: the item's values in the URL, query and body; retries, a rate limit, requests at once; the answer added to the item. *(reads `json`, writes `.json`; never cached; version 2.0.0)*
 
 | Parameter | Default | Meaning |
 |---|---|---|
-| `url` |  | URL; {field} inserts a value from the item, e.g. https://api/x/{id}. |
+| `url` |  | The address; `{field}` inserts an item value (URL-encoded; `a.b` for a nested one), `{idcp_api}` the IDCP API as the workers reach it. |
 | `method` | `GET` | HTTP method. One of: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`. |
-| `headers` | `{}` | Extra headers; {secret:NAME} inserts a platform secret. |
-| `body` | `item` | Body for POST/PUT/PATCH: the whole item, one field of it, or none. One of: `item`, `field`, `none`. |
-| `body_field` |  | Field used as the body when body = field. |
-| `timeout_s` | `30` | Seconds before giving up. |
-| `fail_on_status` | `true` | Fail the item on HTTP 4xx/5xx. |
+| `query` | `{}` | Query parameters, `{name: value}`; values may hold `{field}`. |
+| `headers` | `{}` | Extra headers, `{name: value}`; `{secret:NAME}` inserts a platform secret, `{field}` an item value. |
+| `body` | `item` | What POST/PUT/PATCH send: the whole item, one field of it, a template, or nothing. One of: `item`, `field`, `template`, `none`. |
+| `body_field` |  | The field sent when `body` = `field`. |
+| `body_template` | `{}` | The JSON sent when `body` = `template`; `"{field}"` alone puts the value as it is (a number stays a number), inside a longer text it is inserted as text. |
+| `response_field` |  | Keep only this part of a JSON answer (dotted path, e.g. `data.score` or `choices.0.message.content`; empty: all of it). |
+| `output` | `merge` | `merge`: the item with the answer added in `out_field`; `response`: only `{status, url, response}`. One of: `merge`, `response`. |
+| `out_field` | `response` | The field the answer goes into (`output` = `merge`). |
+| `fail_on_status` | `true` | Fail the item on HTTP 4xx/5xx or no answer (after the retries); off: the item keeps `status` and `error`. |
+| `retries` | `3` | Tries more on no answer, HTTP 429 and 5xx (waiting `backoff_s`, doubled each time; `Retry-After` is followed). |
+| `backoff_s` | `1.0` | Seconds before the first retry. |
+| `rate_per_s` | `0.0` | At most this many requests per second from each worker (0: no limit). |
+| `concurrency` | `4` | Requests at once in each worker (the items of a batch go in parallel). |
+| `timeout_s` | `30` | Seconds before one request gives up. |
+| `verify_tls` | `true` | Check the server's HTTPS certificate (off only for a company server with its own certificate). |
 
-Each item is one request; make one item per row first with `rows_to_items`. Values put into the URL are URL-encoded. The body is sent as JSON (`Content-Type: application/json` unless you set another), or as it is when it is text. GET and DELETE never send a body. The output is `{"status": 200, "url": "…", "response": …}` (the response parsed when it is JSON); `status` becomes a field.
+Each item is one request; make one item per row first with `rows_to_items`.
 
-- **Example:** `url: https://api.example.com/v1/customers/{id}`, `headers: {"Authorization": "Bearer {secret:CRM_TOKEN}"}`.
-- **Watch out:** `{field}` reads **top-level** fields only; a missing field leaves the place empty. With `fail_on_status: false`, a 404 is a finished item with `status: 404`: filter later with `when: status < 400`. The step is never cached: every run calls the API again. There is no built-in rate limit: lower the step's **max in flight** for a fragile API.
+**Values from the item.** `{field}` works in `url`, `query`, `headers` and `body_template`. A dotted name reads a nested value (`customer.id`) or a list position (`lines.0.sku`). A missing field gives empty text; an object or a list is inserted as JSON text. In `url` the value is URL-encoded; `query` values are encoded when they are added to the URL (after a `?`, or with `&` when the URL already has one). `{secret:NAME}` inserts a platform secret, `{idcp_api}` the address of the IDCP API as the workers reach it (empty when the workers were not given one).
+
+**The body** is sent only by POST, PUT and PATCH (GET and DELETE never send one):
+
+| `body` | Sends |
+|---|---|
+| `item` | the whole item, as JSON |
+| `field` | the value of `body_field` (a dotted name works too) |
+| `template` | `body_template` with the item's values filled in. A text that is exactly `"{field}"` becomes the value itself (a number stays a number, a list stays a list, a missing field becomes `null`); a longer text such as `"Summarise: {text}"` gets the value as text |
+| `none` | no body |
+
+A body that is text is sent as `text/plain; charset=utf-8`, anything else as JSON (`application/json`), unless `headers` sets `Content-Type`.
+
+**The answer** is read as JSON when the server says so (`Content-Type`) or when it starts with `{` or `[`; otherwise it is kept as text. `response_field` keeps one part of a JSON answer (a path that is not there gives `null`); a text answer is kept whole.
+
+| `output` | The item's output |
+|---|---|
+| `merge` (default) | the item's own fields, plus `out_field` (the answer) and `status` (the HTTP status). A field of the item with the same name is replaced |
+| `response` | `{"status": 200, "url": "…", "response": …}`, as in version 1.0.0 (`url` is the address that was called) |
+
+When a request failed and the item was kept (`fail_on_status: false`), the output also has `error`, e.g. `HTTP 404` or `no answer: timed out`; `status` is `0` when no answer came. `status` becomes an item field, so a later step can use `when: status < 400`.
+
+**Retries.** No answer (no connection, a timeout), HTTP 429 and 5xx are tried again, up to `retries` more times: first after `backoff_s` seconds, then twice as long each time. When the server sends `Retry-After` in seconds, that wait is used instead (at most 300 seconds). Other answers (2xx, 3xx, 4xx except 429) are not retried. Each retry writes a line to the step's log.
+
+**Speed.** The platform hands a worker the step's **batch size** of items at once (8 by default); `concurrency` of them are sent at the same time. `rate_per_s` spaces the requests of one worker; with several workers on the step, the total is up to `rate_per_s` times the number of workers.
+
+- **Example: a lookup.** `url: https://api.example.com/v1/customers/{id}`, `headers: {"Authorization": "Bearer {secret:CRM_TOKEN}"}`, `response_field: data`, `out_field: customer`: every item gets a `customer` field.
+- **Example: a model server.** `method: POST`, `url: https://llm.example.com/v1/chat/completions`, `body: template`, `body_template: {"model": "my-model", "messages": [{"role": "user", "content": "{text}"}]}`, `response_field: choices.0.message.content`, `out_field: answer`, `rate_per_s: 5`.
+- **Watch out:**
+  - **From 1.0.0:** the default output is now `merge`. A flow that read `response` and `status` still finds them; one that needs `url` sets `output: response`.
+  - **One failing item repeats the others.** When one item of a batch fails (with `fail_on_status: true`), the platform runs the batch's items again one at a time to find the failing one, so the requests of the other items are sent a second time. For an API where a repeated call does harm (an order, a payment), set the step's **batch size** to 1, or `fail_on_status: false` and filter later.
+  - The step is never cached: every run calls the API again.
+  - Put tokens in `headers` as `{secret:NAME}`, not in `url`: the URL is written to the log on a retry, into the error message, and into the output with `output: response`.
+  - The whole answer is held in memory: this is for API answers, not for downloading big files.
 
 #### join_records
 
@@ -1185,8 +1227,9 @@ Publish each input file to <backend>/<path>/<run id>/<key><ext> (a versioned res
 | `backend` | `hot` | Target storage backend. |
 | `path` | `published` | Folder inside the target backend. |
 | `ext` |  | Extension to use (empty: keep the input's). |
+| `layout` | `tree` | `tree`: keep the folders of the item keys (`a/b` → `a/b.parquet`); `flat`: every file in one folder, the key's `/` written as `-` (`a/b` → `a-b.parquet`), e.g. the pieces of one table from `split_parquet`. One of: `tree`, `flat`. |
 
-The copy is streamed (any size). Field: `published`.
+The copy is streamed (any size). Field: `published`. Which layout to choose: *Files* above.
 
 - **Example:** `backend: hot`, `path: examples/joined-orders`.
 - **Watch out:** cached like any step: see the note under *Files* above.
@@ -1240,14 +1283,14 @@ Item fields: `rows`, `dropped`, and `dropped_<Filter>` for each filter (how many
 | NonAlphaNumericFilter | `max_non_alpha_numeric_to_text_ratio=0.25` | more than 25% of characters are not letters or digits |
 | SymbolsToWordsFilter | `max_symbol_to_word_ratio=0.1`, `lang` | too many `#` or `…` per word |
 | NumbersFilter | `max_number_to_text_ratio=0.15` | more than 15% is digits |
-| UrlsFilter | `max_url_to_text_ratio=0.2` | more than 20% of the text is URLs |
-| PornographicUrlsFilter | | a URL in it points to pornography |
+| UrlsFilter | `max_url_to_text_ratio=0.2`, `url_regex` (your own URL pattern; empty: Curator's) | more than 20% of the text is URLs |
+| PornographicUrlsFilter | `url_regex` (as for UrlsFilter) | a URL in it points to pornography |
 | BulletsFilter | `max_bullet_lines_ratio=0.9` | more than 90% of lines start with a bullet |
 | WhiteSpaceFilter | `max_white_space_ratio=0.25` | more than 25% is white space |
 | ParenthesesFilter | `max_parentheses_ratio=0.1` | more than 10% is in parentheses |
 | PunctuationFilter | `max_num_sentences_without_endmark_ratio=0.85` | 85% of sentences have no end mark (. ! ?) |
 | EllipsisFilter | `max_num_lines_ending_with_ellipsis_ratio=0.3` | 30% of lines end with "…" |
-| CommonEnglishWordsFilter | `min_num_common_words=2` | it has fewer than 2 common English words (the, and, …) |
+| CommonEnglishWordsFilter | `min_num_common_words=2`, `stop_at_false=True` (stop counting once there are enough, so the score is at most `min_num_common_words`) | it has fewer than 2 common English words (the, and, …) |
 | WordsWithoutAlphabetsFilter | `min_words_with_alphabets=0.8`, `lang` | fewer than 80% of words contain a letter |
 | BoilerPlateStringFilter | `max_boilerplate_string_ratio=0.4` (it also accepts `remove_if_at_top_or_bottom`, which has no effect here) | 40% of paragraphs are boilerplate ("terms of use", "privacy policy"), or it contains "lorem ipsum" |
 | SubstringFilter | `substring`, `position` (`prefix`, `suffix` or `any`) | it does **not** contain the substring there (a keep rule) |
@@ -1257,6 +1300,8 @@ Item fields: `rows`, `dropped`, and `dropped_<Filter>` for each filter (how many
 | RepeatedParagraphsByCharFilter | `max_repeated_paragraphs_char_ratio=0.8` | duplicate paragraphs make up over 20% of the characters |
 | RepeatingTopNGramsFilter | `n=2`, `max_repeating_ngram_ratio=0.2`, `lang` | the most frequent n-word phrase covers over 20% of the text |
 | RepeatingDuplicateNGramsFilter | `n=2`, `max_repeating_duplicate_ngram_ratio=0.2`, `lang` | repeated n-word phrases cover over 20% of the text |
+| HistogramFilter | `lang='en'`, `threshold=0.8`, `cache_dir`, `threshold_char=']'` | fewer than 80% of its characters are in the character histogram file for `lang`. The filter downloads its histogram files from the internet when the step starts, unless `cache_dir` already holds them: on workers without internet, put them there first |
+| TokenCountFilter | `hf_model_name`, `min_tokens=0`, `max_tokens` | it has fewer or more tokens than the range. Needs the `transformers` library: on workers without it the step fails with *cannot run on this worker*. Where it is installed it still fails: `curator_text_filter` does not load this filter's tokenizer (it only loads the model of the fastText filters), so do not use it yet |
 
 `lang` changes how words are split: `en` (default) and most languages split on spaces; `zh` and `ja` need extra libraries (jieba, MeCab) that are not installed.
 
@@ -1265,7 +1310,7 @@ Item fields: `rows`, `dropped`, and `dropped_<Filter>` for each filter (how many
 | Filter | Arguments | Does |
 |---|---|---|
 | FastTextLangId | `model_path`, `min_langid_score=0.3`, `lang` | detects the language (fastText's `lid.176.bin`, 176 languages); drops rows whose best guess is below the score, or (with `lang: "en"`) not that language. The score column holds the confidence and the language |
-| FastTextQualityFilter | `model_path`, `label='__label__hq'`, `alpha=3` | scores quality with a fastText classifier you trained (high-quality vs. low-quality text) |
+| FastTextQualityFilter | `model_path`, `label='__label__hq'`, `alpha=3`, `seed=42` | scores quality with a fastText classifier you trained (high-quality vs. low-quality text) |
 
 **Code filters** (for source-code files as rows; from StarCoder's data preparation):
 
@@ -1299,9 +1344,10 @@ Item fields: `rows` and `changed` (how many rows have a different text after the
 | NewlineNormalizer | | 3 or more newlines in a row become 2 |
 | UrlRemover | | removes every URL |
 | QuotationRemover | | removes quotation marks wrapping the whole text |
-| MarkdownRemover | | removes Markdown formatting: bold, italic, underline, links (keeps the link text) |
+| MarkdownRemover | `markdown_bold_regex`, `markdown_italic_regex`, `markdown_underline_regex`, `markdown_link_regex` (your own patterns; each match is replaced by its first group; empty: Curator's) | removes Markdown formatting: bold, italic, underline, links (keeps the link text) |
 | LineRemover | `patterns` (a list of strings) | removes lines that are exactly one of the patterns (e.g. `["Advertisement", "Share this"]`) |
 | BoilerPlateStringModifier | `remove_if_at_top_or_bottom=True` | removes boilerplate paragraphs ("privacy policy", "cookies") at the top or bottom |
+| FastTextLabelModifier | `label` | puts `label` and a space before the text, writes newlines as spaces and removes `__label__` from the text: the line format for training a fastText classifier |
 | Slicer | `left=0`, `right=None` (the end), `include_left=True`, `include_right=True`, `strip=True` | keeps only part of the text: between two positions (numbers), or from the first `left` marker to the last `right` marker (text). A marker that is not found makes the text **empty** |
 
 Example: `["UnicodeReformatter", "UrlRemover", {"name": "LineRemover", "args": {"patterns": ["Advertisement"]}}, "NewlineNormalizer"]`.
@@ -1501,8 +1547,8 @@ One official package, `text_models` (version 1.0.2), with three operators that r
 
 **What they need:**
 
-- **GPU workers with the GPU image** (`idcp-ray-gpu`, one image for the head and the workers): it contains PyTorch (CUDA 12.8) and sentence-transformers, so nothing is installed when a run starts. On the CPU image `idcp-ray`, the package's *Requirements* (`torch`, `sentence-transformers`) would be installed from the package server, which needs one the workers can reach. See [Running on Ray](/docs/running-on-ray), *GPU workers*.
-- **The model in IDCP storage.** `model` is a folder in storage, by default `idfp://cold/models/<name>`: the folder as Hugging Face has it (`config.json`, the weights `*.safetensors`, the tokenizer files). Each worker machine copies the folder **once** into its model cache the first time a step there needs it; later steps and runs use the copy until the files in storage change. So the workers need no internet. Upload a model with **Storage → cold → Upload** (a folder), or from the release kit's `models/` folder. A model name such as `sentence-transformers/all-MiniLM-L6-v2` also works where the workers can reach Hugging Face.
+- **GPU workers with the GPU image** (`idcp-ray-gpu-ocrfix:1.3.1`, one image for the head and the workers, for all GPU flows): it contains PyTorch (CUDA 12.8) and sentence-transformers, so nothing is installed when a run starts. It needs NVIDIA driver 580 or newer on the machine. On the CPU image `idcp-ray`, the package's *Requirements* (`torch`, `sentence-transformers`) would be installed from the package server, which needs one the workers can reach. See [Running on Ray](/docs/running-on-ray), *GPU workers*.
+- **The model in IDCP storage.** `model` is a folder in storage, by default `idfp://cold/models/<name>`: the folder as Hugging Face has it (`config.json`, the weights `*.safetensors`, the tokenizer files). Each worker machine copies the folder **once** into its model cache the first time a step there needs it; later steps and runs use the copy until the files in storage change. So the workers need no internet. Upload a model with **Storage → cold → models → Upload a folder**; the release has its models (not in the images, not in the kit) in a `models/` folder next to the kit. A model name such as `sentence-transformers/all-MiniLM-L6-v2` also works where the workers can reach Hugging Face.
 - **1 GPU per task** (their default `resources`), and for the two map operators strategy **`ray_actors`**: each actor loads the model once onto its GPU and keeps it for every batch. **Replicas** = how many GPUs should work at once; **batch size** 1 (one file per call; the operator itself sends the file's rows to the GPU in batches of `batch_size`).
 
 **Where the models are.** A model has two places: its folder in IDCP storage (what you upload, and what the `model` parameter names) and a copy on each worker machine (made by the operator; you never manage it).
@@ -1515,7 +1561,7 @@ One official package, `text_models` (version 1.0.2), with three operators that r
 | `topic_classify` | `idfp://cold/models/topic-classifier-nourl` | WebOrganizer TopicClassifier-NoURL: one of 24 topics per web text (gte-base backbone) | 550 MB |
 
 - `idfp://cold/models/fineweb-edu-classifier` is an **IDCP storage address**, not a path on the Ray machines: the backend `cold` (Storage page), folder `models/fineweb-edu-classifier`. You see the files in **Storage → cold → Folders → models**.
-- The **copy on a worker** is in the Ray container, in `/home/ray/.cache/idfp/models/cold__models__fineweb-edu-classifier-<code>` (`<code>` changes when the files in storage change; older copies are removed). It is made the first time a step on that machine needs the model, and the step's log says so. It goes when the container is recreated, and is copied again by the next run; to keep it, mount a folder there (`-v ~/idcp-models:/home/ray/.cache/idfp/models` on `docker run`), or set another place with the environment variable `IDFP_MODEL_CACHE`.
+- The **copy on a worker** is in the Ray container, in `/home/ray/.cache/idfp/models/cold__models__fineweb-edu-classifier-<code>` (`<code>` changes when the files in storage change; older copies are removed). It is made the first time a step on that machine needs the model, and the step's log says so. It goes when the container is recreated, and is copied again by the next run; to keep it, mount a folder there (`-v ~/idcp-models:/home/ray/.cache/idfp/models` on `docker run`), or set another place with the environment variable `IDFP_MODEL_CACHE`. A Ray image may also have the model inside, in `/opt/idcp-models/cold__models__fineweb-edu-classifier/`: that copy is used, and nothing is copied, while it has the same files as the model in storage (another folder: `IDFP_MODELS_BUILT_IN`). The images of a release hold no models.
 - **Another model:** upload its folder (for example to `cold:/models/<name>`) and give `idfp://cold/models/<name>` in the step's `model`. A path on the workers (`/data/models/<name>`) is used as it is, so it must exist on every worker machine.
 
 `device` is `auto` everywhere: the GPU Ray gave the step, or the CPU when the step reserved no GPU (slow, but fine for a small test on a CPU cluster: set *GPUs per task* to 0).
@@ -1572,9 +1618,11 @@ How it scales: the slices only gather the rows; the comparison is **one task** t
 
 ### topic_tasks and topic_classify: the topic_classify program on Ray
 
-*Package `topic_classify` (version 2.0.0).* Gives every row of Parquet tables its **topic**: the two most likely of 24 (Adult, Art & Design, Software Dev., …, Travel) with their probabilities, from WebOrganizer/TopicClassifier-NoURL.
+*Package `topic_classify` (version 2.0.0), two official operators.* An introduction for new users, with the example flow, speed and troubleshooting, is the page [Topic classify](/docs/topic-classify). Gives every row of a set of Parquet (or JSON Lines) files its **topic**: the two most likely of 24 (Adult, Art & Design, Software Dev., …, Travel) with their probabilities, from the model WebOrganizer/TopicClassifier-NoURL.
 
-The package **is the topic_classify program** (made to classify terabytes of web text on many GPUs), run as an IDCP flow on Ray. Its data handling is the program's own code, unchanged: how files are cut into tasks, the tokenizer processes, the batches, the model with xformers, the output files. So a flow gives **the same result files** as the program. Only three things differ:
+**What the topic_classify program is.** A stand-alone program, made to classify terabytes of web text on many GPUs. It has two parts: `make_tasks.py` cuts the input files into **tasks** (runs of whole row groups, about 100,000 rows each) and puts them in a Redis queue; one **GPU worker** per GPU takes tasks from the queue, reads their text, tokenizes it in several CPU processes, runs the model and writes one Parquet file of results per task.
+
+**How IDCP runs it.** The package **is** that program, as two operators. Its data handling is the program's own code, unchanged: how files are cut into tasks, the tokenizer processes, the batches, the model with xformers, the output files. So a flow gives **the same result files** as the program. Only three things differ:
 
 | | The program | In IDCP |
 |---|---|---|
@@ -1582,47 +1630,179 @@ The package **is the topic_classify program** (made to classify terabytes of web
 | Where files are | a shared folder (`--data-root`, `--output`) | IDCP storage: the input folder, and the step's output folder |
 | Which tasks run again | outputs that exist are skipped | the run's cache (an unchanged task is not classified again); retries and progress are the run's |
 
-**The two steps:**
+```
+topic_tasks (source, CPU)            topic_classify (map, one Ray actor per GPU)
+ lists the files, reads footers  ─▶   tokenizer processes ─▶ GPU loop ─▶ writer ─▶ one Parquet file per task
+ one item per task                    (CPU)                   (model)
+```
 
-1. **`topic_tasks`** (source) lists the Parquet files under `backend`/`prefix` and cuts each into **tasks** of whole row groups of about `target_rows` rows (100,000; a task ends at the first row group that reaches it). Only the files' footers are read. One item per task, for example `part-00000/rg00000-00002` = row groups 0 and 1 of `part-00000.parquet`. A JSON Lines file (`include: ["**/*.jsonl"]`) is one task.
-2. **`topic_classify`** runs the program's GPU worker in a Ray actor with one GPU:
-   - `tok_workers` **tokenizer processes** (6) take tasks, read the text column of the task's row groups, cut each text to `max_len × chars_per_token` characters, tokenize `pool_size` texts at a time, sort them by length and cut **batches** of at most `token_budget` tokens;
-   - the **GPU loop** runs the model in bfloat16 with **xformers unpadding** (no work on padding), and copies the results back while the next batch runs;
-   - a **writer** puts each task's results together and stores one Parquet file per task.
+#### What it reads
 
-**The result:** one Parquet file per task, `<file>/rgAAAAA-BBBBB.parquet` in the step's folder (zstd), without the text, as the program writes it:
+- **Parquet files** under `backend`/`prefix` (and every sub-folder), chosen by `include` and `exclude`. JSON Lines files work too (`include: ["**/*.jsonl"]`; also `.json`, which must hold one object per line, and the compressed `.jsonl.gz` and `.json.gz`; `.jsonl.zst` needs the `zstandard` library on the workers): such a file is one task, because it cannot be read from the middle.
+- A **text column**, `text_col` (default `text`), that holds text; an empty or null value is classified as empty text.
+- Optionally other columns to copy into the result, `keep_cols` (default `id`); a column a file does not have is left out.
 
-| Column | Type | |
+Only the text column and the kept columns are read; the other columns of the files are never loaded.
+
+#### topic_tasks: the tasks
+
+| Parameter | Default | Meaning |
 |---|---|---|
-| *the `keep_cols` columns* | as in the source | `id` by default |
-| `row_idx` | int64 | the row's number in its **source file**: join back by (file, `row_idx`) |
-| `topic_id`, `topic` | int8, text | the most likely topic |
-| `topic_prob` | float32 | its probability |
-| `topic2_id`, `topic2_prob` | int8, float32 | the second most likely |
-| `probs` | 24 × float32 | only with `save_probs` |
+| `backend` | `cold` | the storage backend |
+| `prefix` | *(empty)* | the folder inside the backend; its sub-folders are listed too |
+| `include` | `["**/*.parquet"]` | glob patterns of the files, relative to `prefix` (`**` = any depth); for JSON Lines: `**/*.jsonl` |
+| `exclude` | `[]` | glob patterns of files to leave out |
+| `target_rows` | `100000` | rows per task. A task is made of whole row groups: it ends at the first row group that brings it to `target_rows` or more, so a task may be a little larger, and is never smaller than one row group. The last task of a file holds what is left |
+| `threads` | `32` | files whose footers are read at once |
+
+Only each Parquet file's **footer** is read: the row count of every row group. Nothing is copied. Each task becomes one item:
+
+- **key:** the file's path below `prefix` without its extension, then the row groups: `part-00000/rg00000-00002` is row groups 0 and 1 of `part-00000.parquet` (the end number is not included). A JSON Lines file `docs/a.jsonl` gives the key `docs/a`.
+- **field `rows`:** the task's rows (`-1` for a JSON Lines file: its rows are not counted when listing).
+- **meta `task`:** the file, the row groups and where the task's first row is in the file.
+- **fingerprint:** made from the file's fingerprint, the task and `target_rows`. While a file and `target_rows` stay the same, its tasks keep their fingerprints, so a second run reuses their results. A changed `target_rows` makes new tasks, and everything is classified again.
+
+The step's log says how many tasks it made from how many files.
+
+#### topic_classify: the topics
 
 The parameters are the program's command-line options, with its defaults:
 
 | Parameter | Default | Meaning |
 |---|---|---|
-| `model` | `idfp://cold/models/topic-classifier-nourl` | the model folder in IDCP storage: the weights, the tokenizer files, and the model's own code (`modeling.py`, `configuration.py`) |
+| `model` | `idfp://cold/models/topic-classifier-nourl` | the model folder in IDCP storage (see *The model* below); a folder path on the workers is used as it is |
 | `text_col` | `text` | the text column |
-| `keep_cols` | `id` | columns copied into the result (comma list) |
-| `max_len` | `512` | tokens of each text the model reads (the first ones). **The biggest speed knob** |
-| `token_budget` | `131072` | tokens per GPU batch; lower it if the GPU runs out of memory |
+| `keep_cols` | `id` | columns copied into the result, as one comma-separated text (`id,url`); a column a file does not have is left out |
+| `max_len` | `512` | tokens of each text the model reads (the first ones; the model takes up to 8192). **The biggest speed knob**; with a smaller value a long text is judged by a shorter beginning |
+| `chars_per_token` | `10` | before tokenizing, each text is cut to `max_len × chars_per_token` characters (5,120 by default), so text that would be cut anyway is never tokenized |
+| `token_budget` | `131072` | tokens per GPU batch, padding included; lower it if the GPU runs out of memory |
 | `max_bs` | `4096` | texts per GPU batch at most |
-| `pool_size` | `16384` | texts tokenized and sorted by length together |
-| `tok_workers`, `tok_threads` | `6`, `2` | tokenizer processes per GPU, threads each |
-| `prefetch` | `64` | batches waiting for the GPU at most |
-| `save_probs` | `false` | also store all 24 probabilities |
-| `no_mem_eff`, `attn_budget` | `false`, `1073741824` | without xformers (much slower); then batches are also limited by `attn_budget` |
-| `compile`, `log_every`, `verbose` | `false`, `30`, `false` | `torch.compile`; seconds between throughput lines in the log; a log line per task |
+| `pool_size` | `16384` | texts tokenized together and sorted by length, so that each batch holds texts of about the same length and wastes little on padding |
+| `tok_workers` | `6` | tokenizer processes per GPU |
+| `tok_threads` | `2` | threads of each tokenizer process |
+| `prefetch` | `64` | batches that may wait for the GPU at most (memory for tokenized batches) |
+| `save_probs` | `false` | also store all 24 probabilities, in the column `probs` |
+| `no_mem_eff` | `false` | switch off xformers unpadding even when xformers is there (much slower) |
+| `attn_budget` | `1073741824` | only without xformers: batches are also limited to texts × length × length ≤ this |
+| `compile` | `false` | `torch.compile` the model (with dynamic shapes) |
+| `log_every` | `30` | seconds between throughput lines in the step's log |
+| `verbose` | `false` | a log line per task (rows, batches, seconds) |
 
-**How to run it:** `topic_classify` with strategy `ray_actors`, **replicas** = the number of GPUs, `resources: {num_gpus: 1, num_cpus: 16}` (the CPUs are for the tokenizer processes). **Batch size** = tasks one actor gets at a time (4 in the example): they are worked on together, so the GPU keeps busy from one task to the next. Every 30 seconds the step's log shows the program's throughput line: `docs/s`, `tok/s`, `pad_eff`, `prefetch` and `gpu_busy` (near 1 means the tokenizer processes keep up).
+Inside one actor (one GPU):
 
-- **Example:** `example-topic-classify`: `topic_tasks` → `topic_classify` (4 GPUs, output folder `cold:tables/topics`) → `aggregate_records` (documents and average probability per topic).
-- **What it needs:** the GPU image `idcp-ray-gpu` (it has PyTorch, transformers, tokenizers and xformers: nothing is installed when a run starts), and the model folder in IDCP storage.
-- **transformers 5:** the model's code was written for transformers 4. The program refused transformers 5; the package instead rebuilds the few model tables transformers 5 leaves empty when loading (the rotary position tables), exactly as transformers 4 builds them.
+1. `tok_workers` **tokenizer processes** each take one whole task at a time: read the text column of its row groups, cut each text to `max_len × chars_per_token` characters, tokenize `pool_size` texts at a time, sort them by length and cut **batches** of at most `token_budget` tokens and `max_bs` texts.
+2. The **GPU loop** runs the model in bfloat16 with **xformers unpadding** (padding tokens cost no work) and copies the results back while the next batch runs.
+3. A **writer** puts each task's results together, writes one Parquet file and stores it in the step's folder.
+
+#### What it writes
+
+One Parquet file per task (zstd), without the text, exactly as the program writes it:
+
+| Column | Type | |
+|---|---|---|
+| *the `keep_cols` columns* | as in the source | `id` by default |
+| `row_idx` | int64 | the row's number in its **source file** (from 0): join back by (file, `row_idx`) |
+| `topic_id`, `topic` | int8, text | the most likely topic: its number and its name |
+| `topic_prob` | float32 | its probability |
+| `topic2_id`, `topic2_prob` | int8, float32 | the second most likely topic |
+| `probs` | 24 × float32 | only with `save_probs` |
+
+The rows are in the task's order: row `n` of the result file is row `row_idx` of the source file. The file is `<file>/rgAAAAA-BBBBB.parquet` (the task's key plus `.parquet`) in the step's folder: with an output folder on the step (**Output** tab), `<backend>:<path>/<run id>/<file>/rg00000-00002.parquet`, kept after the run; without one, in the run's work area. A JSON Lines task gives `<file>.parquet`. Each result item has the field `rows`.
+
+#### The model
+
+`model` names a folder in IDCP storage, by default `idfp://cold/models/topic-classifier-nourl` (backend `cold`, folder `models/topic-classifier-nourl`; you see it under **Storage → cold → Folders → models**). The folder must hold the model as Hugging Face has it: `config.json`, the weights, the tokenizer files (`tokenizer_config.json`, …) and the model's own code (`modeling.py`, `configuration.py`). The release has it in its `models/topic-classifier-nourl` folder; upload it with **Storage → cold → models → Upload a folder**. The model and its code are always loaded from that folder, never from the internet, so the workers need no internet.
+
+Where each GPU machine finds it, in this order:
+
+1. **A copy built into the Ray image**, `/opt/idcp-models/cold__models__topic-classifier-nourl/` (another folder: the environment variable `IDFP_MODELS_BUILT_IN`). It is used, and nothing is copied, when it holds the same files as the folder in storage; also when the folder in storage is empty or missing.
+2. **The machine's model cache**, `~/.cache/idfp/models/cold__models__topic-classifier-nourl-<code>` (in the Ray container `/home/ray/.cache/idfp/models/…`; another place: `IDFP_MODEL_CACHE`). The first actor on a machine that needs the model copies the folder there (the log says so); the other actors of that machine wait for it and use the same copy. `<code>` changes when the files in storage change: the next run copies the new files and removes the old copy.
+
+With no files in storage and no built-in copy, the step fails with *model …: no files there*.
+
+#### GPUs, CPUs and batch sizes
+
+- **A GPU is required.** The operator always runs the model on the GPU Ray gave the actor; it has no CPU mode and no `device` parameter.
+- **Strategy `ray_actors`**: each actor starts its tokenizer processes and loads the model once, then works on task after task. **Replicas** = how many GPUs work at once (one actor per GPU).
+- **Resources** (the operator's defaults): `num_gpus: 1, num_cpus: 16`. The CPUs are for the tokenizer processes: `tok_workers × tok_threads` = 12 threads by default, plus the actor's own threads. If you change `tok_workers` or `tok_threads`, change `num_cpus` with them, so that Ray does not put more work on a machine than it has cores.
+- **Batch size** (step, **Execution** tab) = the tasks one actor gets at a time. They go into the actor's queue and are worked on together, so the GPU keeps busy from one task to the next. The actor gets new tasks only when every task of the batch is written. Each tokenizer process works on one task at a time, so with a batch size smaller than `tok_workers`, some tokenizer processes wait: with 4 (as in the example) and 6 processes, two have nothing to do. A batch size at least `tok_workers` keeps all of them busy.
+- **Memory of a worker:** each busy tokenizer process holds the text of its task (up to about `target_rows` texts), plus up to `prefetch` tokenized batches waiting for the GPU. If a worker runs out of memory, lower `target_rows`, `tok_workers` or `prefetch`.
+- **GPU memory:** a batch is at most `token_budget` tokens; lower it (or `max_bs`) if the GPU runs out of memory.
+
+Every `log_every` seconds (30) the step's log shows the program's throughput line: `docs/s`, `tok/s`, `total_docs`, `tasks`, `pad_eff` (real tokens / tokens with padding), `prefetch` (batches waiting) and `gpu_busy` (near 1 means the tokenizer processes keep up; clearly below 1 means the GPU waits for them: more `tok_workers`, a larger batch size, or a smaller `max_len`).
+
+#### How to size a run
+
+1. **Count the tasks.** About the total rows ÷ `target_rows`, worked out per file: every file with rows gives at least one task, and a task is never smaller than one row group. Example: 40 files of 1,000,000 rows in row groups of 100,000 rows give 400 tasks; the same files written as one row group each give 40 tasks of 1,000,000 rows (smaller tasks need smaller row groups; see `split_parquet`).
+2. **Choose the GPUs.** Replicas = the free GPUs of the cluster (fewer start if fewer are free). There should be clearly more tasks than replicas × batch size, so that no GPU waits at the end while another works on a large last batch.
+3. **Choose the batch size**: at least `tok_workers` (6), as above.
+4. **Try a small run first.** Point `prefix` (or `include`) at one or two files and look at the log's `docs/s` and `gpu_busy`. Total rows ÷ (`docs/s` × GPUs) gives a rough time for the full run.
+
+#### Files without the text column
+
+`topic_tasks` reads only footers and does not look at the columns, so a file without the column `text_col` becomes tasks like any other. When `topic_classify` reads such a task, the tokenizer process stops with *KeyError: text column 'text' not in [...]* (the columns it found), and the item of that task fails; the other tasks go on and are written. A retry fails the same way. A task also fails (with another message) for a JSON Lines file in which no row has the field, for a text column that holds numbers instead of text, and for a file that `include` matches but that is neither Parquet nor JSON Lines (it is read as JSON Lines).
+
+To avoid it:
+
+- **Choose the files** with `include` and `exclude` on `topic_tasks`, so that only files with the text column are listed (for example `include: ["web/**/*.parquet"]`, `exclude: ["**/stats/**"]`).
+- **Name the column**: set `text_col` to the column the files really have (`content`, `body`, …).
+- **Files with different column names** need different steps: two `topic_tasks` steps with different `include`, each followed by its own `topic_classify` with its own `text_col`.
+- **Check first:** `list_files` → `file_info` on the same folder shows each Parquet file's columns in `table.schema` (read from the footer only).
+
+#### Worked example: example-topic-classify
+
+The flow **`example-topic-classify`** (under **Flows**) classifies every Parquet file under `cold:/nemotron` and counts the documents per topic. It needs GPU Ray workers with the GPU image and the model in `cold:/models/topic-classifier-nourl`.
+
+```
+tasks       topic_tasks        cold:/nemotron, tasks of about 100,000 rows
+   │
+topics      topic_classify     4 GPUs (ray_actors, 4 replicas), 4 tasks per call; output folder cold:tables/topics
+   │
+per_topic   aggregate_records  documents and average probability per topic
+```
+
+```yaml
+params:
+  backend: cold
+  prefix: nemotron
+  target_rows: 100000
+  out_backend: cold
+  out_folder: tables/topics
+steps:
+  tasks:
+    operator: topic_tasks
+    params:
+      backend: ${params.backend}
+      prefix: ${params.prefix}
+      target_rows: ${params.target_rows}
+      exclude: ["**/Nemotron-Code-Metadata/**"]   # no text column there
+  topics:
+    operator: topic_classify
+    inputs: [tasks]
+    strategy: ray_actors
+    replicas: 4                       # one actor per GPU
+    batch_size: 4                     # tasks per call
+    resources: {num_gpus: 1, num_cpus: 16}
+    params: {max_len: 512, keep_cols: id}
+    output:
+      backend: ${params.out_backend}
+      path: ${params.out_folder}
+  per_topic:
+    operator: aggregate_records
+    inputs: [topics]
+    params:
+      by: [topic]
+      metrics: {docs: count, avg_prob: "avg:topic_prob"}
+```
+
+1. **`tasks`** lists every `*.parquet` file under `cold:/nemotron` and makes one item per task. Its run parameters are the flow's: the preset *benchmark: 12 files in cold:/nemotron-bench* sets `prefix: nemotron-bench` and `out_folder: tables/topics-bench`.
+2. **`topics`** starts 4 actors, one per GPU. Each copies the model once per machine (or uses the image's copy), starts 6 tokenizer processes and gets 4 tasks at a time. Each task gives `cold:tables/topics/<run id>/<file>/rgAAAAA-BBBBB.parquet` with `id`, `row_idx`, `topic_id`, `topic`, `topic_prob`, `topic2_id` and `topic2_prob`.
+3. **`per_topic`** reads all result files and writes one row per topic: `docs` (how many documents) and `avg_prob` (their average `topic_prob`).
+
+To put the topics next to the texts, join a result file with its source file on `row_idx`: row `row_idx` of the source file (counted from 0). With `keep_cols: id`, joining on `id` works too.
+
+- **transformers 5:** the model's code was written for transformers 4. The program refused transformers 5; the package instead rebuilds the few model tables transformers 5 leaves empty when loading (the rotary position tables and the position numbers), exactly as transformers 4 builds them.
+- **What it needs:** the GPU image `idcp-ray-gpu-ocrfix:1.3.1` (it has PyTorch, transformers, tokenizers and xformers: nothing is installed when a run starts). Without xformers the step still runs, much slower; its log then warns *xformers unpadding disabled*.
 
 ### Example flow: example-gpu-text-models
 

@@ -599,51 +599,119 @@ steps:
     params: { max_mb: 1024 }
 ```
 
-### http_request: call a web API once per item
-*Map* · `http_request/ops.py`
+### http_request: call a web API for every item
+*Map, batch* · `http_request/ops.py` · version 2.0.0
 
-For each JSON item, sends one HTTP request and saves the answer (status, final URL and response) as the item's output JSON.
+For each JSON item, sends one HTTP request (with the item's values in the URL, query, headers and body), tries again
+when the server is busy or does not answer, and adds the answer to the item.
 
 **The code**
 ```python
+PLACE = re.compile(r"\{(secret:\w+|idcp_api|[\w.-]+)\}")       # {secret:NAME}, {idcp_api}, {field} or {a.b}
+
 class HttpRequest(Operator):
     input_kind = "json"
     output_ext = ".json"
-    deterministic = False                                  # web answers change: no cache
+    deterministic = False                                     # web answers change: no cache
 
-    def process(self, value, ctx):
+    def _value(self, name, row, ctx):                         # what one {...} becomes
+        if name == "idcp_api":
+            return (os.environ.get("IDFP_API_URL") or "").rstrip("/")
+        if name.startswith("secret:"):
+            return ctx.secret(name[7:])
+        v = get_path(row, name, "")                           # a.b and lines.0.sku work; missing: ""
+        return v if isinstance(v, str) else json.dumps(v) if isinstance(v, (dict, list)) else str(v)
+
+    def _call(self, value, ctx):
         row = value if isinstance(value, dict) else {"value": value}
-        url = re.sub(r"\{([\w.]+)\}", lambda m: quote(str(row.get(m.group(1), "")), safe=""), self.p["url"])   # {field} -> item value
-        headers = {k: re.sub(r"\{secret:(\w+)\}", lambda m: ctx.secret(m.group(1)), str(v))
-                   for k, v in (self.p["headers"] or {}).items()}                                           # {secret:NAME}
-        data = None
+        url = self._text(self.p["url"], row, ctx, encode=True)                   # values URL-encoded
+        query = {k: self._text(v, row, ctx) for k, v in (self.p["query"] or {}).items()}
+        if query:
+            url += ("&" if "?" in url else "?") + urlencode(query)
+        headers = {k: self._text(v, row, ctx) for k, v in (self.p["headers"] or {}).items()}
         if self.p["method"] not in ("GET", "DELETE") and self.p["body"] != "none":
-            payload = row if self.p["body"] == "item" else row.get(self.p["body_field"])
+            payload = ...                                     # item, field, or template (see below)
             data = payload.encode() if isinstance(payload, str) else json.dumps(payload, default=str).encode()
-            headers.setdefault("Content-Type", "application/json")
-        req = urllib.request.Request(url, data=data, method=self.p["method"], headers=headers)
-        try:
-            with urllib.request.urlopen(req, timeout=self.p["timeout_s"]) as resp:
-                status, body, ctype = resp.status, resp.read(), resp.headers.get("Content-Type", "")
-        except urllib.error.HTTPError as exc:
-            status, body, ctype = exc.code, exc.read(), exc.headers.get("Content-Type", "")
-        if status >= 400 and self.p["fail_on_status"]:
-            raise RuntimeError(f"HTTP {status} from {url}: {body[:300]!r}")
-        # ... parsed = JSON if it looks like JSON, else text
-        return {"status": status, "url": url, "response": parsed}
+            headers.setdefault("Content-Type", "application/json" if not isinstance(payload, str) else "text/plain; charset=utf-8")
+        tries, wait = int(self.p["retries"]) + 1, float(self.p["backoff_s"])
+        for attempt in range(tries):
+            self._wait_turn()                                 # rate_per_s
+            try:
+                with urllib.request.urlopen(req, timeout=self.p["timeout_s"], context=self._tls) as resp:
+                    status, body, ctype, error = resp.status, resp.read(), ..., None
+            except urllib.error.HTTPError as exc:             # 4xx and 5xx
+                status, body, error = exc.code, exc.read(), f"HTTP {exc.code}"
+                retry_after = exc.headers.get("Retry-After")
+            except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                status, body, error = 0, b"", f"no answer: {...}"
+            if (status == 0 or status == 429 or status >= 500) and attempt < tries - 1:
+                pause = float(retry_after) if retry_after and str(retry_after).isdigit() else wait
+                time.sleep(min(pause, 300))                   # Retry-After wins; at most 5 minutes
+                wait *= 2                                     # 1 s, 2 s, 4 s, ...
+                continue
+            break
+        if (status == 0 or status >= 400) and self.p["fail_on_status"]:
+            raise RuntimeError(f"{error} from {url}: {body[:300]!r}")
+        parsed = ...                                          # JSON when it looks like JSON, else text
+        if self.p["response_field"] and isinstance(parsed, (dict, list)):
+            parsed = get_path(parsed, self.p["response_field"])
+        if self.p["output"] == "response":
+            out = {"status": status, "url": url, "response": parsed}
+        else:                                                 # merge (default)
+            out = {**row, self.p["out_field"] or "response": parsed, "status": status}
+        ...                                                   # + "error" when the request failed
+        return out
+
+    def process_batch(self, values, ctx):                     # the items of a batch, several at once
+        n = max(1, int(self.p["concurrency"] or 1))
+        if n == 1 or len(values) == 1:
+            return [self._call(v, ctx) for v in values]
+        with ThreadPoolExecutor(max_workers=min(n, len(values))) as pool:
+            return list(pool.map(lambda v: self._call(v, ctx), values))
 ```
 
-Because `input_kind = "json"`, the platform has already read the item's file and parsed it, so `value` is a dict. The operator fills `{field}` in the URL from the item (values are URL-encoded), fills `{secret:NAME}` in the headers, and builds the body for POST, PUT and PATCH. The request is made with Python's standard `urllib`, with the worker's own network access. The returned dict is saved as `<key>.json`.
+**How it works**
+1. Because `input_kind = "json"`, the platform has already read each item's file and parsed it, so `value` is a dict.
+   The class has `process_batch`, not `process`: the platform hands it the step's **batch size** of items (8 by
+   default), and it sends up to `concurrency` (4) requests at the same time in threads. The results come back in
+   the items' order.
+2. `_text` replaces every `{...}` in a text by `_value`. `{field}` reads the item with `get_path`, so `customer.id`
+   reaches into an object and `lines.0.sku` into a list. A missing field becomes `""`; an object or a list becomes
+   JSON text. In the URL each value is URL-encoded (except `{idcp_api}`); query values are encoded by `urlencode`.
+3. The body: `item` sends the row, `field` the value of `body_field`, `template` the result of `_fill`. `_fill` walks
+   `body_template`: a text that is exactly `"{field}"` becomes the value itself (`get_path`, so a number stays a
+   number and a missing field becomes `null`); any other text goes through `_text`. A text payload is sent as
+   `text/plain`, everything else as JSON, unless `headers` already has `Content-Type`.
+4. The retry loop: no answer (status 0), 429 and 5xx are tried again after `wait`, which starts at `backoff_s` and
+   doubles; a `Retry-After` header in whole seconds replaces the wait. Each retry prints a line, which shows in the
+   step's log. Other statuses end the loop at once.
+5. `_wait_turn` keeps `rate_per_s`: a lock shared by the threads of this worker hands out the next allowed moment
+   (`1 / rate_per_s` seconds after the last one), and each thread sleeps until its moment.
+6. After the loop: with `fail_on_status`, a 4xx, 5xx or no answer raises, and the item fails. Otherwise the answer is
+   parsed (JSON when `Content-Type` says JSON or the body starts with `{` or `[`), cut to `response_field`, and
+   either added to the item (`merge`) or returned alone (`response`). A failed request that is kept also gets
+   `error`. The platform stores the dict as `<key>.json`; its small values, such as `status`, become item fields.
 
 **Where the data comes from / goes**
-There is no call to the IDCP server. The request goes straight from the worker to the URL. `ctx.secret(NAME)` reads the environment variable `IDFP_SECRET_<NAME>` of the worker process and raises `KeyError` if the step has no such secret. The platform's own services are not involved, so the worker must be able to reach the target address from where it runs.
+There is no call to the IDCP server, except to the address you build with `{idcp_api}` (the API address the workers
+were given, `IDFP_API_URL`). The request goes straight from the worker to the URL, so the worker must be able to reach
+it. `ctx.secret(NAME)` reads the environment variable `IDFP_SECRET_<NAME>` of the worker process and raises `KeyError`
+if the step has no such secret. With `verify_tls: false`, the server's HTTPS certificate is not checked
+(`ssl._create_unverified_context()`).
 
 **In practice**
-- With the default `fail_on_status: true`, an HTTP 4xx or 5xx raises an error and the item fails (the message has the first 300 bytes of the answer). Set it to `false` to keep the answer and decide in a later step.
-- Network errors (no connection, timeout) also fail the item; the platform retries failed items according to the step's attempts.
-- `deterministic = False`: the cache is off, so every run sends every request again. Be careful with APIs that charge or have rate limits.
-- Put tokens in `headers` as `{secret:NAME}`, never in the flow text.
-- The whole response is held in memory, so this is for API answers, not for downloading big files.
+- With the default `fail_on_status: true`, an HTTP 4xx or 5xx (after the retries) or no answer raises an error and the
+  item fails; the message has the first 300 bytes of the answer. Set it to `false` to keep the answer (`status`,
+  `error`) and decide in a later step, e.g. `when: status < 400`.
+- **A failing item repeats its batch.** If `process_batch` raises for one item, the platform calls it again for each
+  item of the batch alone, to find the bad one (`run_batch` in `idfp/runtime/host.py`). So the other items' requests
+  are sent twice. For an API where a repeated call does harm, use step **batch size** 1, or `fail_on_status: false`.
+- `deterministic = False`: the cache is off, so every run sends every request again. Be careful with APIs that charge
+  or have rate limits: `rate_per_s` counts per worker, so the total grows with the number of workers.
+- Put tokens in `headers` as `{secret:NAME}`, never in the flow text, and not in `url`: the URL is printed on a retry,
+  is part of the error message, and is stored with `output: response`.
+- `merge` overwrites a field of the item named like `out_field` or `status`.
+- The whole answer is held in memory, so this is for API answers, not for downloading big files.
 
 ```yaml
 steps:
@@ -653,7 +721,20 @@ steps:
     params:
       url: "https://api.example.com/items/{id}"
       headers: { Authorization: "Bearer {secret:API_TOKEN}" }
+      response_field: data
+      out_field: item
       timeout_s: 20
+  ask:
+    operator: http_request
+    inputs: [docs]
+    params:
+      method: POST
+      url: "https://llm.example.com/v1/chat/completions"
+      body: template
+      body_template: { model: my-model, messages: [{ role: user, content: "Summarise: {text}" }] }
+      response_field: choices.0.message.content
+      out_field: summary
+      rate_per_s: 5
 ```
 
 ## Table operators
@@ -1992,6 +2073,351 @@ steps:
       factor: 0.9
 ```
 
+## NeMo Curator text operators
+
+The six `curator_text_*` operators are one package, `curator_text`. Unlike the other operators on this page they are
+not in the platform's seed folder: an admin **imports** them from a NVIDIA NeMo Curator release (**Operators → Import
+NeMo Curator**; see *Updating them* in [Standard operators](/docs/standard-operators)), and each import publishes a new
+version of the package, numbered like the Curator release. The code here is that of version 1.5.0 (Curator 1.5.0).
+
+The package has two kinds of code:
+
+- **Curator's own filters and modifiers**, copied from the release into `curator_text/_curator/` (Apache 2.0, with
+  NVIDIA's headers). The import only rewrites their imports and replaces Curator's logging library. Version 1.5.0
+  has 35 filters and 9 modifiers; `_curator/catalog.json` lists them with their arguments and the libraries they need.
+- **IDCP's operator files**: `filter.py`, `modify.py`, `add_id.py`, `split.py`, `join.py` and `exact_dedup.py`. They
+  read and write tables like the table operators above (`iter_rows`, `TableWriter`), and call Curator's classes for
+  the text work.
+
+**How a filter or modifier is found by its name** (`_support.py`):
+```python
+def load_classes(package, modules, base):
+    found, missing = {}, {}
+    for m in modules:                                     # e.g. "filters.heuristic.string"
+        try:
+            module = importlib.import_module(f"{package}._curator.{m}")
+        except Exception as e:                            # a library this module needs is not installed here
+            missing[m] = f"{type(e).__name__}: {e}"
+            continue
+        for name, cls in vars(module).items():
+            if inspect.isclass(cls) and issubclass(cls, base) and cls is not base and not inspect.isabstract(cls) ...:
+                found.setdefault(name, cls)               # "WordCountFilter" -> the class
+    return found, missing
+```
+
+Every module the import listed is imported on the worker, and every finished filter class (a subclass of Curator's
+`DocumentFilter`) or modifier class (`DocumentModifier`) is kept under its class name. A module that cannot be
+imported is remembered with its error. When a step names a class that is not loaded, `unavailable()` looks it up in
+`catalog.json`: a known class whose module failed gives *cannot run on this worker (…). It needs: …*, any other name
+*unknown filter "…". Available: …* with the list of names.
+
+### curator_text_filter: keep or drop rows with Curator's filters
+*Map* · `curator_text/filter.py`
+
+**The code**
+```python
+FILTERS, _MISSING = load_classes(__package__, FILTER_MODULES, DocumentFilter)   # once, when the module loads
+
+class CuratorFilter(Operator):
+    input_kind = "file"
+
+    def setup(self, ctx):                                 # once per worker
+        self.filters = []
+        for name, args in _specs(self.p["filters"]):      # "Name" or {"name": ..., "args": {...}}
+            f = FILTERS[name](**_local_model(args, ctx))  # an idfp:// model_path is copied to the worker first
+            if hasattr(f, "load_model"):
+                f.load_model()                            # fastText filters load their model once
+            self.filters.append((name, f))
+
+    def process(self, item, ctx):
+        annotate = self.p["mode"] == "annotate"
+        scores_too = annotate or bool(self.p["add_scores"])
+        counts = {"rows": 0, "dropped": 0, **{f"dropped_{name}": 0 for name, _ in self.filters}}
+
+        def rows():
+            for r in iter_rows(item, ctx):
+                counts["rows"] += 1
+                text = "" if r.get(field) is None else str(r.get(field))
+                rejected_by = None
+                for name, f in self.filters:
+                    score = f.score_document(text)        # Curator: a number (or a list)
+                    if scores_too:
+                        r[f"{name}_score"] = _score(score)
+                    if not f.keep_document(score):        # Curator: keep or not
+                        rejected_by = rejected_by or name
+                        if not annotate:
+                            break                         # dropped: the later filters need not run
+                if rejected_by:
+                    counts["dropped"] += 1
+                    counts[f"dropped_{rejected_by}"] += 1
+                if annotate:
+                    r["kept"] = rejected_by is None
+                    r["rejected_by"] = rejected_by or ""
+                    yield r
+                elif rejected_by is None:
+                    yield r
+
+        w = TableWriter(fmt)
+        w.write_all(rows())                               # (error handling cut: the temp file is discarded)
+        return w.store(ctx, ctx.output_uri(item.key, EXT[fmt]), **counts)
+```
+
+**How it works**
+1. `setup` turns the `filters` parameter into filter objects, once per worker: a name alone uses Curator's default
+   arguments, `{"name": ..., "args": {...}}` passes the arguments to the class. A wrong name fails the step here,
+   before any row is read.
+2. A `model_path` that starts with `idfp://` (the fastText filters) is copied from IDCP storage to the worker's disk
+   once (`$IDFP_CACHE_DIR/models`, by default `/tmp/idfp/models`), and the filter gets the local path.
+3. For every row, each filter computes its score with `score_document` and decides with `keep_document`: exactly
+   Curator's code. A missing text is scored as empty text; a value that is not text is turned into text first.
+4. In `drop` mode the first filter that rejects a row ends its work: the row is left out and the later filters do not
+   run. In `annotate` mode every filter runs on every row, every row is kept, and the row gets `<Filter>_score`,
+   `kept` and `rejected_by` (the first filter that rejected it, or empty).
+5. A score that is not a number (some filters give a list) is written as text, so every table format can hold it.
+6. The counts become item fields: `rows`, `dropped` and `dropped_<Filter>` for each filter.
+
+**In practice**
+- `rows` here counts the rows **read**, not the rows written (the counts replace the writer's own `rows`). Rows kept
+  = `rows` − `dropped`.
+- Order the filters so that those that reject most come first: in `drop` mode they save the work of the others.
+- `annotate` costs more, because every filter runs on every row; use it on a sample to choose the limits.
+- Filter arguments are Curator's (`min_words`, `max_url_to_text_ratio`, …): the tables in Standard operators list
+  them with their defaults.
+- A filter whose module needs a missing library fails the step with *cannot run on this worker … It needs: …*. Two
+  filters need more than a library: `HistogramFilter` downloads its histogram files from the internet when it starts
+  (unless its `cache_dir` holds them), and `TokenCountFilter` is not usable yet, because `setup` loads only the
+  fastText filters' models (`load_model`), not its tokenizer.
+
+```yaml
+steps:
+  filter:
+    operator: curator_text_filter
+    inputs: [clean]
+    params:
+      filters:
+        - {name: WordCountFilter, args: {min_words: 50}}
+        - RepeatedLinesFilter
+        - UrlsFilter
+      mode: drop
+```
+
+### curator_text_modify: rewrite the text with Curator's modifiers
+*Map* · `curator_text/modify.py`
+
+**The code**
+```python
+class CuratorModify(Operator):
+    def setup(self, ctx):
+        known, missing = load_classes(__package__, MODIFIER_MODULES, DocumentModifier)
+        self.modifiers = [(name, known[name](**args)) for name, args in _specs(self.p["modifiers"], known, missing)]
+
+    def process(self, item, ctx):
+        field = self.p["text_field"]
+        out_field = self.p["output_field"] or field       # empty: replace the text
+        counts = {"rows": 0, "changed": 0}
+
+        def rows():
+            for r in iter_rows(item, ctx):
+                counts["rows"] += 1
+                before = r.get(field)
+                text = original = "" if before is None else str(before)
+                for _, m in self.modifiers:
+                    text = m.modify_document(text)        # each gets the result of the one before
+                if text != original:
+                    counts["changed"] += 1
+                r[out_field] = text
+                yield r
+        ...                                               # written with TableWriter, like curator_text_filter
+```
+
+**How it works**
+1. `setup` builds the modifier objects once per worker, from names or `{"name": ..., "args": {...}}`.
+2. For every row, the text goes through the modifiers in order; each one's `modify_document` is Curator's code.
+3. The result goes into `output_field`, or back into `text_field` when `output_field` is empty. Every other column
+   stays as it was.
+4. `changed` counts the rows whose text differs after all modifiers.
+
+**In practice**
+- With `output_field` set (e.g. `clean_text`), each row shows the text before and after: a good way to check what the
+  modifiers do.
+- A missing or null text becomes empty text in the output; a number in the text column comes out as text (`17` →
+  `"17"`), because the result is always text.
+- The order matters: each modifier works on the text the one before it produced.
+- A `Slicer` whose marker text is not found makes the text empty (Curator's behaviour); check `changed` and the output.
+- Memory stays small: rows are streamed, one at a time.
+
+```yaml
+steps:
+  clean:
+    operator: curator_text_modify
+    inputs: [files]
+    params:
+      modifiers: [UnicodeReformatter, UrlRemover, NewlineNormalizer]
+      output_field: clean_text
+```
+
+### curator_text_add_id: a stable ID for every row
+*Map* · `curator_text/add_id.py`
+
+**The code**
+```python
+class AddId(Operator):
+    def process(self, item, ctx):
+        f, pre = self.p["id_field"], self.p["prefix"]
+
+        def rows():
+            for n, r in enumerate(iter_rows(item, ctx)):  # n: the row's position in this item, from 0
+                if self.p["overwrite"] or r.get(f) in (None, ""):
+                    r[f] = f"{pre}{item.key}-{n}"         # e.g. web-2024/part_0001-17
+                yield r
+
+        return store(ctx, item.key, self.p["format"], rows())
+```
+
+**How it works**
+Every row gets `<prefix><item key>-<row number>` in `id_field`. Without `overwrite`, a row that already has a
+non-empty value there keeps it, and only the others get an ID. Nothing else changes. The item field is `rows`.
+
+**In practice**
+- The ID depends only on the item key and the row's position, so the same file read the same way gives the same IDs
+  on every run, and the cache can reuse later steps.
+- The ID changes when the key changes (another `prefix` on `list_files`, `strip_ext`), or when rows are added or
+  removed **before** a row in its file: add IDs as early as possible, on the files as they arrive.
+- The ID is text, also when the item key looks like a number.
+- `curator_text_join` needs it: put `curator_text_add_id` before `curator_text_split`.
+
+### curator_text_split: one row per part of a text
+*Map* · `curator_text/split.py`
+
+**The code**
+```python
+class Split(Operator):
+    def process(self, item, ctx):
+        sep, tf, sf = self.p["separator"], self.p["text_field"], self.p["segment_id_field"]
+        counts = {"documents": 0, "segments": 0}
+
+        def rows():
+            for r in iter_rows(item, ctx):
+                counts["documents"] += 1
+                for i, part in enumerate(str(r.get(tf) or "").split(sep)):
+                    counts["segments"] += 1
+                    yield {**r, tf: part, sf: i}          # all other columns copied, the part numbered
+
+        return store(ctx, item.key, self.p["format"], rows(), counts)
+```
+
+**How it works**
+The text is cut with Python's `str.split` at every place where `separator` appears (plain text, not a pattern). Each
+part becomes a row: a copy of the original row with the part as its text and its number (0, 1, 2, …) in
+`segment_id_field`. The counts are read after all rows are written, so the item fields `documents` (rows read) and
+`segments` (rows written; also `rows`) are complete.
+
+**In practice**
+- The default separator `\n\n` (a blank line) makes paragraphs. For text with one paragraph per line, use `"\n"`.
+- Two separators in a row, or one at the end, give an empty part, which is still a row: drop such rows with a filter
+  (for example `WordCountFilter` with a small `min_words`).
+- A row without text gives one row with empty text.
+- The output has many more rows than the input, each with all the other columns: large columns are copied into every
+  part. Drop them first with `reshape_records` if they are not needed until later.
+- Every part keeps the row's other columns, including its ID, which is how `curator_text_join` finds the parts of one
+  document.
+
+### curator_text_join: the parts back into one row
+*Map* · `curator_text/join.py`
+
+**The code**
+```python
+class Join(Operator):
+    def process(self, item, ctx):
+        did, tf, sf = self.p["document_id_field"], self.p["text_field"], self.p["segment_id_field"]
+        docs = {}                                         # document id -> [(segment id, row)]
+        for r in iter_rows(item, ctx):
+            if r.get(did) is None or r.get(did) == "":
+                docs[object()] = r                        # no document ID: passes through as its own row
+            else:
+                docs.setdefault(r.get(did), []).append((int(r.get(sf) or 0), r))
+
+        def rows():
+            for parts in docs.values():
+                if isinstance(parts, dict):
+                    yield parts
+                    continue
+                parts.sort(key=lambda p: p[0])            # in segment order
+                first = {k: v for k, v in parts[0][1].items() if k != sf}
+                first[tf] = self.p["separator"].join(str(p[1].get(tf) or "") for p in parts)
+                yield first
+
+        return store(ctx, item.key, self.p["format"], rows(), documents=len(docs))
+```
+
+**How it works**
+1. All rows of the item are read into a dictionary first, grouped by `document_id_field`. This is the one
+   `curator_text_*` operator that holds a whole item in memory.
+2. For each document the parts are sorted by `segment_id_field`, and their texts are joined with `separator`. The
+   other columns come from the part with the lowest number; the segment column is removed.
+3. Documents come out in the order their first part appeared. Rows without a document ID come out unchanged, each as
+   its own row.
+4. The item field `documents` counts the rows written (documents plus rows without an ID).
+
+**In practice**
+- Parts dropped by a filter in between are simply missing; a document whose parts were all dropped disappears.
+- One item must fit in memory.
+- `curator_text_split` puts all parts of a document into the same item, and map steps in between keep it that way
+  (one output per item), so their parts meet again here.
+- A missing segment number counts as 0; one that cannot be read as a whole number (a text such as `"a"`) fails the
+  item.
+- IDs are compared exactly: the number `7` and the text `"7"` are two documents.
+- Only parts within the same item are joined; parts of one document in two items stay two rows.
+
+### curator_text_exact_dedup: remove identical texts across all items
+*Aggregate (parallel)* · `curator_text/exact_dedup.py`
+
+**The code**
+```python
+class ExactDedup(Operator):
+    shape = "aggregate"
+
+    def _rows(self, group, ctx):
+        for it in group.items():
+            for r in iter_rows(it, ctx):
+                r["_hash"] = hashlib.md5(str(r.get(tf) or "").encode("utf-8")).hexdigest()   # the text's MD5
+                yield r
+
+    def partial(self, group, ctx):                        # one slice: remove copies inside it
+        spill = RowSpill().write_all(dedupe_rows(self._rows(group, ctx), lambda r: r["_hash"], self.p["keep"], stats))
+        return spill.store(ctx, ctx.output_uri(group.key, SPILL_EXT), duplicates=stats.get("rows", 0) - spill.rows)
+
+    def combine(self, parts, ctx):                        # all slices: remove copies between them
+        rows = dedupe_rows((r for s in states for r in read_spill(s)), lambda r: r["_hash"], self.p["keep"], stats)
+        w = TableWriter(self.p["format"])
+        w.write_all(r if keep_hash else {k: v for k, v in r.items() if k != "_hash"} for r in rows)
+        return w.store(ctx, ..., duplicates=before + stats.get("rows", 0) - w.rows)
+```
+
+**How it works**
+1. Every row gets the MD5 of its text in `_hash`. Two rows are copies when their hashes are equal, which means their
+   texts are equal to the character.
+2. It works like `dedupe_records` with `_hash` as the only `by` field: `partial` removes the copies inside its slice
+   with `dedupe_rows` (bounded memory, spill files on local disk), `combine` runs the same over the survivors of all
+   slices, in member order. The result equals one pass over all items.
+3. `keep: first` keeps the first copy in item key order, `keep: last` the last. The kept rows stay in their order.
+4. `_hash` is removed before writing, unless `add_hash` is on. The item field `duplicates` counts the removed rows.
+
+**In practice**
+- Any size works: only hashes are held in memory, and rows go through spill files.
+- Rows whose text is missing or empty all have the same hash (that of empty text), so only one of them is kept.
+- An input column named `_hash` is replaced by the new hash (and removed without `add_hash`).
+- A space or a case difference makes two texts different: run `curator_text_modify` first.
+- With **Group by** on the step, copies are only looked for within each group.
+
+```yaml
+steps:
+  dedupe:
+    operator: curator_text_exact_dedup
+    inputs: [filter]
+    params: {keep: first, add_hash: true, format: parquet}
+```
+
 ## Documents: the PDF example operators
 
 ### pdf_tools: four small operators for a PDF flow
@@ -2146,10 +2572,11 @@ steps:
     inputs: [fix]
 ```
 
-## Models on GPUs: the text_models operators
+## Models on GPUs: the text_models and topic_classify operators
 
 One package, `text_models`, with three operators that run models (`text_models/ops.py`). They share two helpers from
-IDCP's runtime, `idfp/models.py`, which every worker image has:
+IDCP's runtime, `idfp/models.py`, which every worker image has (the package `topic_classify`, at the end of this part,
+uses the first):
 
 **Where the model comes from: `local_model(ctx, ref)`**
 ```python
@@ -2312,4 +2739,227 @@ steps:
     operator: semantic_dedup
     inputs: [embed]
     params: {threshold: 0.95, action: mark}
+```
+
+### topic_tasks and topic_classify: topics for web text on GPUs
+*Source + Map, batch* · `topic_classify/ops.py` (and `data.py`, `producer.py`, `worker.py`, `model.py`) · 1 GPU per actor
+
+One package, `topic_classify`, that **is** the topic_classify program: a stand-alone program made to classify very
+large amounts of web text with the model WebOrganizer/TopicClassifier-NoURL (24 topics) on many GPUs. In the program,
+`make_tasks.py` cuts the files into tasks and fills a Redis queue, and one GPU worker per GPU takes tasks from it. In
+IDCP, `topic_tasks` makes the tasks (one item each), and `topic_classify` runs the program's GPU worker inside a Ray
+actor with one GPU. The files `data.py`, `producer.py`, `worker.py`, `model.py` and `metrics.py` are the program's own
+code; the places IDCP changed are marked `IDCP:` in them. The parameters, the result columns and how to size a run are
+in [Standard operators](/docs/standard-operators), *topic_tasks and topic_classify*; how to use them, in [Topic classify](/docs/topic-classify).
+
+#### topic_tasks: cut the files into tasks
+
+**The code**
+```python
+def file_tasks(root, path, target_rows, storage=None, uri=None, size=None):   # data.py: one file -> its tasks
+    base = strip_ext(rel)
+    if detect_format(path) == "parquet":
+        with storage.open(uri, "rb", block_size=256 * 1024) as fh:     # the footer only
+            md = pq.ParquetFile(fh).metadata
+        tasks, start, rows, offset = [], 0, 0, 0
+        for i in range(md.num_row_groups):
+            rows += md.row_group(i).num_rows
+            if rows >= target_rows or i == md.num_row_groups - 1:       # enough rows, or the last row group
+                tasks.append(dict(id=f"{rel}:{start}-{i + 1}", path=rel, fmt="parquet", rg=[start, i + 1],
+                                  row_offset=offset, rows=rows, out=f"{base}/rg{start:05d}-{i + 1:05d}.parquet", uri=uri))
+                offset += rows
+                start, rows = i + 1, 0
+        return tasks
+    return [dict(id=rel, path=rel, fmt="jsonl", rg=None, row_offset=0, rows=-1, out=f"{base}.parquet", uri=uri, ...)]
+
+class TopicTasks(SourceOperator):
+    def list(self, partition, ctx):
+        files = ctx.storage.find(root, self.p["include"], self.p["exclude"] or None)
+        target = max(1, int(self.p["target_rows"]))
+        with ThreadPoolExecutor(max(1, int(self.p["threads"]))) as pool:     # footers read in parallel
+            listed = list(pool.map(tasks, files))
+        for f, ts in listed:
+            for t in ts:
+                yield NewItem(key=strip_ext(t["out"]), uri=f["uri"], meta={"task": t},
+                              fingerprint=_id(f.get("fingerprint"), t["id"], target), fields={"rows": t["rows"]})
+```
+
+1. `find` lists the files below `backend`/`prefix` that match `include` and not `exclude`. Up to `threads` files at a
+   time, `file_tasks` opens a file and reads only its footer (`ParquetFile(...).metadata`), which says how many rows
+   each row group has.
+2. It adds row groups to the current task until the task has `target_rows` rows or more, then starts a new task. So a
+   task is always whole row groups, and `row_offset` remembers where its first row is in the file.
+3. Anything that is not `.parquet` is treated as JSON Lines, one task for the whole file, with `rows: -1` (unknown).
+4. Each task becomes a `NewItem`. Its `uri` is the source file itself: nothing is copied. The task description rides
+   along in `meta`, and the fingerprint is a hash of the file's fingerprint, the task and `target_rows`.
+
+**In practice**
+- Listing is fast: it costs one footer read per file, not the data.
+- The fingerprint makes the cache work per task: an unchanged file with the same `target_rows` gives the same tasks
+  with the same fingerprints, so `topic_classify` reuses their results.
+- The columns are not looked at here. A file without the text column is listed like any other and fails later, in
+  `topic_classify` (see below).
+- There is no `partitions()`, so the whole listing is one task.
+
+#### topic_classify: one GPU actor runs the program's worker
+
+**The code**
+```python
+class TopicClassify(Operator):
+    input_kind = "file"
+    output_ext = ".parquet"
+    resources = {"num_gpus": 1, "num_cpus": 16}
+
+    def setup(self, ctx):                                       # once per actor
+        args = parse_args(["--queue", "idcp", "--output", "idcp"])   # the program's options, with its defaults
+        for k, v in self.p.items():
+            setattr(args, k, v)                                 # ... replaced by the step's parameters
+        args.model = local_model(ctx, self.p["model"])          # the model folder, copied once per machine
+        self._done = {}
+        self.engine = GpuWorker(args, ctx.storage.backends, self._upload, log=ctx.log.info)
+
+    def _upload(self, task, path):                              # the writer calls this for each finished file
+        rows = pq.ParquetFile(path).metadata.num_rows
+        uri = ctx.output_uri(strip_ext(task["out"]), ".parquet")    # <step folder>/<file>/rgAAAAA-BBBBB.parquet
+        return Written(uri=uri, sha=ctx.storage.write_file_atomic(uri, path), fields={"rows": rows})
+
+    def process_batch(self, items, ctx):                        # the step's batch size of tasks
+        tasks = [it.meta["task"] for it in items]
+        todo = [t for t in tasks if t["id"] not in self._done]
+        for t, r in zip(todo, self.engine.run(todo)):           # wait until every task is written or failed
+            self._done[t["id"]] = r
+        results = [self._done[t["id"]] for t in tasks]
+        bad = [r for r in results if isinstance(r, BaseException)]
+        if bad and len(items) > 1:
+            raise bad[0]                                        # the platform asks again item by item
+        for t in tasks:
+            self._done.pop(t["id"], None)
+        if bad:
+            raise bad[0]
+        return results
+```
+
+`GpuWorker` (`worker.py`) is the program's `main()` turned into an object that lives as long as the actor. When it
+starts, it:
+
+1. starts `tok_workers` **tokenizer processes** (`producer.tokenizer_main`), each with its own copy of the tokenizer;
+2. loads the model onto the actor's GPU (`model.load_model`: bfloat16, xformers unpadding when xformers can be
+   imported and `no_mem_eff` is off);
+3. starts four threads: one that notes which tokenizer process took which task, a **pin** thread that moves the
+   tokenized batches into pinned memory (fast to copy to the GPU), the **GPU loop**, and a **writer**.
+
+`run(tasks)` puts the tasks into the actor's own queue (`taskqueue.LocalTaskQueue`, in place of Redis) and waits
+until each one is written or has failed.
+
+**A tokenizer process** (`producer.py`, shortened):
+```python
+while True:
+    task = queue.claim(worker)                                  # the next task from the actor's queue
+    tbl = read_task(task, columns, None, storage)               # only text_col + keep_cols, only the task's row groups
+    if text_col not in tbl.column_names:
+        raise KeyError(f"text column {text_col!r} not in {tbl.column_names}")
+    text = tbl.column(text_col)
+    for start in range(0, tbl.num_rows, pool):                  # pool_size texts at a time
+        texts = [t[:max_chars] if t else "" for t in text.slice(start, pool).to_pylist()]   # max_len * chars_per_token
+        encs = backend.encode_batch(texts)                      # Rust tokenizer, tok_threads threads
+        lens = np.fromiter((len(e.ids) for e in encs), dtype=np.int32, count=len(encs))
+        for idx, lp in make_batches(lens, token_budget, max_bs, attn_budget):
+            ...out_q.put(("batch", tid, row numbers, token ids, lengths))
+    out_q.put(("end", task, number of batches, the keep_cols columns, number of rows))
+
+def make_batches(lens, token_budget, max_bs, attn_budget, pad_multiple=8):
+    order = np.argsort(-lens, kind="stable")                    # longest first
+    while i < n:
+        lp = _round_up(int(lens[order[i]]), pad_multiple)       # the batch's length: its longest text
+        bs = max(1, token_budget // lp)                         # as many texts as fit in token_budget
+        if attn_budget:
+            bs = min(bs, max(1, attn_budget // (lp * lp)))      # only without xformers
+        bs = min(bs, max_bs, n - i)
+        yield order[i : i + bs], lp
+```
+
+- Each process takes **one whole task** and reads only the text column and the kept columns of the task's row groups.
+- Texts are cut to `max_len × chars_per_token` characters before tokenizing (cheap), then the tokenizer cuts them to
+  `max_len` tokens.
+- Sorting by length means a batch holds texts of about the same length, so little is padding. Long texts give small
+  batches and short texts large ones, always about `token_budget` tokens.
+- Each batch carries the row numbers of its texts, so the order can be restored later.
+- If anything fails (a missing column, a damaged file), the process reports the task as failed and takes the next one.
+  A process that dies is started again by the pin thread, and its task fails.
+
+**The GPU loop** (`worker.py`, shortened):
+```python
+with torch.inference_mode():
+    while True:
+        msg = tq.get(...)                                       # the next pinned batch
+        ids = ids_cpu.to(dev, non_blocking=True).long()
+        mask = (arange_cache[:seq][None, :] < lens[:, None]).to(torch.long)
+        probs = torch.softmax(model(input_ids=ids, attention_mask=mask).logits.float(), dim=-1)
+        out = torch.empty(probs.shape, dtype=torch.float32, pin_memory=True)
+        out.copy_(probs, non_blocking=True)                     # copied back while the next batch runs
+        if prev is not None:
+            finalize(prev)                                      # the batch before: its results into its task
+        prev = (tid, rows, out, ev, msg)
+```
+
+The loop never waits for a copy: it starts the next batch first and collects the previous batch's results after.
+When the last batch of a task is in (`"end"` says how many to expect), the task goes to the **writer**:
+
+```python
+def write_output(path, st, labels, save_probs):
+    probs = np.zeros((n, c), dtype=np.float32)
+    for rows, p in st.parts:
+        probs[rows] = p                                         # each batch's results back at their row numbers
+    top2 = np.argsort(-probs, axis=1)[:, :2]
+    cols = {name: st.meta.column(name) for name in st.meta.column_names}     # the keep_cols columns
+    cols["row_idx"] = pa.array(np.arange(n, dtype=np.int64) + int(st.task.get("row_offset", 0)))
+    cols["topic_id"], cols["topic"], cols["topic_prob"] = ..., ..., probs[ar, top2[:, 0]]
+    cols["topic2_id"], cols["topic2_prob"] = ..., probs[ar, top2[:, 1]]
+    pq.write_table(pa.table(cols), tmp, compression="zstd", row_group_size=1 << 20)
+```
+
+The writer puts every batch's probabilities back at its rows, takes the two most likely topics per row, adds
+`row_idx` (the row's number in the source file: the task's `row_offset` plus its place in the task) and writes one
+Parquet file in a temporary folder. `_upload` then stores it in the step's folder with `write_file_atomic` (a reader
+never sees half a file) and gives back a `Written` with the field `rows`.
+
+**Where the data comes from / goes**
+- The tasks' files are read by the tokenizer processes through IDCP storage (`Storage(cfg["storage"])`, the same
+  backends as the step), so any backend works.
+- The model folder comes from `idfp.models.local_model`: a copy built into the image (`/opt/idcp-models/<name>`) when
+  it matches the files in storage, else one copy per machine in the model cache (`~/.cache/idfp/models`, or
+  `IDFP_MODEL_CACHE`), made by the first actor while the others on that machine wait. `model.py` loads it with
+  `local_files_only=True` and `trust_remote_code=True`: the model's code is the `modeling.py` in that folder, and
+  nothing is downloaded.
+- Results go to the step's folder: its output folder when the flow sets one, else the run's work area.
+
+**In practice**
+- **A failed task fails only its item.** `run` returns an exception for that task and the written results for the
+  others. With more than one item, `process_batch` raises, and the platform calls it again one item at a time: the
+  written tasks come from `_done` and are not classified again; the failed task gives its error again, and its item
+  fails (and is retried like any failed item).
+- **A file without the text column** fails every one of its tasks with *KeyError: text column 'text' not in [...]*.
+  Choose the files with `include`/`exclude` on `topic_tasks`, or set `text_col` to the real column name.
+- **The batch size matters.** `run` waits for all tasks of a call, and each tokenizer process takes one task, so with
+  a batch size below `tok_workers` some processes have nothing to do. The log's `gpu_busy` (every `log_every`
+  seconds) shows whether the GPU waits for them.
+- **A GPU is needed**: `GpuWorker` always uses `cuda` device 0, the GPU Ray gave the actor.
+- **transformers 5**: `model.restore_buffers` rebuilds the rotary position tables and position numbers that
+  transformers 5 leaves empty when it loads this model's code, exactly as transformers 4 builds them; under
+  transformers 4 it does nothing.
+
+```yaml
+steps:
+  tasks:
+    operator: topic_tasks
+    params: {backend: cold, prefix: nemotron, target_rows: 100000}
+  topics:
+    operator: topic_classify
+    inputs: [tasks]
+    strategy: ray_actors
+    replicas: 4
+    batch_size: 6                 # at least tok_workers (6): every tokenizer process gets a task
+    resources: {num_gpus: 1, num_cpus: 16}
+    params: {max_len: 512, keep_cols: id}
+    output: {backend: cold, path: tables/topics}
 ```

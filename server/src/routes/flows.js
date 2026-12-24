@@ -12,6 +12,7 @@ import { langOf, translate } from '../utils/i18n.js';
 import { cronProblem } from '../services/maintenance.js';
 import { queueSearch } from '../services/searchOutbox.js';
 import { dropContent } from '../services/contentIndex.js';
+import { checkDocsLink } from '../services/docsLinks.js';
 
 const r = Router();
 
@@ -48,11 +49,19 @@ r.post('/flows', requireRole('engineer'), async (req, res) => {
     if (v.errors.length) throw new HttpError(422, 'the flow has errors', v);
   }
   const flow = {
-    _id: newId('f-'), name, description: req.body?.description || '', owner: req.user.email, latest_version: 0,
+    _id: newId('f-'), name, description: req.body?.description || '', docs_link: checkDocsLink(req.body?.docs_link), owner: req.user.email, latest_version: 0,
     schedule: { enabled: false, cron: '' }, sensor: { enabled: false, asset: '' }, watermarks: {}, created_at: new Date(), updated_at: new Date(),
   };
   await Flow.collection.insertOne(flow);
-  if (req.body?.spec) await saveFlowVersion(flow._id, req.body.spec, req.body.layout, 'initial version', req.user.email);
+  // a first version refused here (e.g. its export is another flow's dataset) takes the new flow with it: no empty flow left
+  if (req.body?.spec) {
+    try {
+      await saveFlowVersion(flow._id, req.body.spec, req.body.layout, 'initial version', req.user.email);
+    } catch (e) {
+      await Flow.collection.deleteOne({ _id: flow._id });
+      throw e;
+    }
+  }
   await queueSearch('flow', flow._id);
   await audit(req.user.email, 'flow.create', name);
   res.json(await Flow.findById(flow._id).lean());
@@ -71,6 +80,7 @@ r.put('/flows/:id', requireRole('engineer'), async (req, res) => {
   const upd = { updated_at: new Date() };
   for (const k of ['description', 'schedule', 'sensor']) if (k in (req.body || {})) upd[k] = req.body[k];
   if ('description' in upd) upd.description = String(upd.description ?? '').slice(0, 5000);
+  if ('docs_link' in (req.body || {})) upd.docs_link = checkDocsLink(req.body.docs_link);
   // a schedule that could never fire (or fire every second) is refused, not saved to be skipped without a word
   if ('schedule' in upd) {
     const sc = upd.schedule && typeof upd.schedule === 'object' ? upd.schedule : {};

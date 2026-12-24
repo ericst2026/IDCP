@@ -228,6 +228,7 @@ How the step's work is spread over the cluster. Every field has a default; leave
 | **Max attempts per item** | 3 | how often an item is tried before it is marked **failed** |
 | **CPUs per task** | the operator's value, else 1 | CPUs Ray reserves for each task or actor |
 | **GPUs per task** | the operator's value, else 0 | GPUs reserved; `0.5` lets two workers share one GPU |
+| **GPU memory per task (GB)** | the operator's value, else none | free GPU memory the step needs: checked before it starts, so a GPU busy with another program stops it with a clear message ([Running on Ray](/docs/running-on-ray)) |
 | **Item cache** | on (off for operators marked non-deterministic) | reuse results computed before (see below) |
 
 The three strategies:
@@ -259,7 +260,7 @@ If one exists, in any earlier run, the item is **reused**: it is not computed ag
 
 Changing **Execution** settings (strategy, batch size, resources) does **not** recompute anything: they are not part of the cache key. To recompute once without changing the flow, use **Recompute from** or **Cache: ignore the cache** in the run dialog (see [Runs](/docs/runs)).
 
-In YAML a step can also reserve memory: `resources: {memory: 4000000000}` (bytes). The values are checked when you save or run: `num_cpus` and `num_gpus` must be numbers of 0 or more, `memory` a positive whole number of bytes.
+In YAML a step can also reserve memory: `resources: {memory: 4000000000}` (bytes). The values are checked when you save or run: `num_cpus`, `num_gpus` and `gpu_memory_gb` must be numbers of 0 or more, `memory` a positive whole number of bytes.
 
 ### Output
 
@@ -528,6 +529,7 @@ Click an empty spot on the canvas: the right panel shows **Flow settings**, ever
 | **Owner** | the person responsible for the flow; others open it read-only (with **Save as my copy**). **Change owner** is for admins | at once |
 | **Co-editors** | people who may edit, save, publish and run the flow besides its owner (see **Owner and co-editors** below). Set by the owner or an admin | at once |
 | **Name**, **Description** | how the flow is listed and found in search | at once, when you leave the field |
+| **Docs link** | where people read about the flow: a docs page (`/docs/<page>#<section>`) or a web address (`https://…`). The **Docs** button in the Flows list and in the editor's toolbar opens it; the flows that ship with IDCP have one | at once, when you leave the field |
 | **Run parameters** | named values that steps use as `${params.name}`; each run may change them | with **Save** (part of the flow version) |
 | **Work storage** | where this flow's runs write their step outputs (`runs/<run id>/`) | with **Save** (part of the flow version) |
 | **Tolerated failed items** | the share of a step's items (0 to 50 %) that may fail without failing the whole run | with **Save** (part of the flow version) |
@@ -581,7 +583,7 @@ Good to know: with a tolerance, an **aggregate** step runs on the items that suc
 
 A run can succeed and still produce bad data: an empty table, missing values, a sudden drop in rows. **Quality
 checks** catch that. They are **optional**: a step without checks works exactly as before. You find them on a step's
-**Checks** tab. **Data quality → Checks** lists every check in use with its latest result.
+**Checks** tab. **Data quality → Check results** lists every check in use with its latest result.
 
 **How they work.**
 
@@ -603,8 +605,8 @@ To add one: **Checks → Add a check**. It starts as *At least N rows* (Min 1, s
 Rules with a number (rows, a share, Min/Max) also have a small optional **warn at** box next to the limit: fill it in to
 warn early and fail only past the limit, in one check (for example fail below 1 row, warn below 1000). The kind select
 also lists the team's **check rules** (grouped *Official rules* and *Custom rules*): presets and conditions made on
-**Data quality → Check rules**. See [Data quality → A warning limit and an error limit in one check](/docs/data-quality) and
-*Check rules: presets and expression rules* there.
+**Data quality → Check rules**. See [Check rules → A warning limit and an error limit in one check](/docs/check-rules#a-warning-limit-and-an-error-limit-in-one-check) and
+[Check rules: presets and expression rules](/docs/check-rules#check-rules-presets-and-expression-rules).
 
 **The checks.**
 
@@ -630,7 +632,7 @@ Good to know:
 - Test runs (working copy) run the checks too, so you can try them; only published runs count in the data's quality
   history.
 
-Every rule is explained in detail, with examples and when to use it, in [Data quality → Quality check rules](/docs/data-quality).
+Every rule is explained in detail, with examples and when to use it, in [Check rules](/docs/check-rules).
 
 **Choosing severity.** *Error* stops bad data: the run fails and its exported datasets get no new version. *Warning* only
 tells you. A good start: *error* for things the next step cannot survive (empty output, missing ids, broken chat
@@ -779,7 +781,7 @@ The keys of a step, and the panel field each one matches:
 | `uses` | Inputs → Data sources this step's code opens | `[orders-db]` |
 | `params` | Params | `{dpi: "${params.dpi}"}` |
 | `strategy`, `replicas`, `batch_size`, `max_in_flight`, `max_attempts` | Execution | `strategy: ray_actors` |
-| `resources` | Execution → CPUs, GPUs (and `memory`, in bytes) | `{num_cpus: 2, num_gpus: 1}` |
+| `resources` | Execution → CPUs, GPUs, GPU memory (and `memory`, in bytes) | `{num_cpus: 2, num_gpus: 1, gpu_memory_gb: 16}` |
 | `cache` | Execution → Item cache | `false` |
 | `checks` | Checks | see *Quality checks* |
 

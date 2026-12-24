@@ -270,7 +270,8 @@ async function checkResources(lock) {
   const num = (v, dflt) => (typeof v === 'number' && Number.isFinite(v) ? v : dflt);
   const asks = Object.entries(lock.steps).map(([sid, st]) => {
     const r = st.resources || {};
-    return { sid, st, cpus: num(r.num_cpus, 1), gpus: num(r.num_gpus, 0), memory: num(r.memory, 0) };
+    const gpus = num(r.num_gpus, 0);
+    return { sid, st, cpus: num(r.num_cpus, 1), gpus, memory: num(r.memory, 0), gpuMem: gpus > 0 ? num(r.gpu_memory_gb, 0) : 0 };
   }).filter((a) => (a.st.shape === 'source' || a.st.strategy !== 'local') && (a.gpus > 0 || a.cpus > 1 || a.memory > 0));
   if (!asks.length) return;
   const { reachable, nodes } = await clusterStatus();
@@ -284,6 +285,16 @@ async function checkResources(lock) {
     const big = alive.reduce((x, n) => (n.cpus + n.gpus > x.cpus + x.gpus ? n : x));
     const has = [`${big.cpus} CPU`, `${big.gpus} GPU`, ...(a.memory && Number.isFinite(memOf(big)) ? [gb(memOf(big))] : [])].join(', ');
     throw new HttpError(422, `${a.sid}: asks for ${want}, but no node of the cluster has that much (the largest has ${has}): lower the step's resources`);
+  }
+  // gpu_memory_gb is checked on the worker against the GPU's free memory; refused here only when no GPU of the
+  // cluster has that much in total (it could never run). Free memory changes: it is not judged at run start.
+  for (const a of asks.filter((x) => x.gpuMem > 0)) {
+    const sizes = alive.filter((n) => n.gpus >= a.gpus).flatMap((n) => (n.gpu_list || []).map((g) => g.mem_total)).filter((m) => m != null);
+    if (!sizes.length) continue; // GPU memory not reported: the worker still checks
+    const most = Math.max(...sizes) / 1024 ** 3;
+    if (most + 1e-6 < a.gpuMem) {
+      throw new HttpError(422, `${a.sid}: asks for ${a.gpuMem} GB of GPU memory, but the largest GPU of the cluster has ${most.toFixed(1)} GB: lower the step's GPU memory`);
+    }
   }
 }
 

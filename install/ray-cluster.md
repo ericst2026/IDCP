@@ -39,8 +39,10 @@ Contents:
 - **Workers**: one per machine. Each says how many CPUs (and GPUs) it offers.
 - IDCP has **one** Ray image for the head and the workers: `idcp-ray`, with Ray (2.49.2), Python (3.12) and IDCP's
   libraries. Its start script picks the role: a container started with `RAY_ADDRESS` (the head's address) is a
-  worker, one without it is the head (or say it with `-e RAY_ROLE=head` or `-e RAY_ROLE=worker`). GPU machines use
-  the GPU image `idcp-ray-gpu`: the same, plus PyTorch with CUDA for the GPU operators (step 4).
+  worker, one without it is the head (or say it with `-e RAY_ROLE=head` or `-e RAY_ROLE=worker`). `idcp-ray` has no
+  PyTorch and no CUDA: it is for every flow without a GPU. GPU machines use the GPU image `idcp-ray-gpu-ocrfix`: the
+  same start script, plus PyTorch with CUDA for all GPU flows, the ocrfix flows included (step 4). These two are the
+  only Ray images of a release.
 
 The addresses `10.0.0.20`, `10.0.0.21`, `10.0.0.22` are examples: use your machines' addresses everywhere below. The
 commands are for **Ubuntu** (22.04 or 24.04); for CentOS see the notes in step 2.
@@ -81,17 +83,18 @@ on Windows).
 | 11 | each worker | start the worker | 7 |
 | 12 | head | `ray status`, the GPU test on every GPU | 8 |
 | 13 | IDCP server and servers | same IDCP run code, `.env` settings, firewall, storage addresses | 9 |
-| 14 | IDCP | upload the models for the GPU operators to `cold:/models/`; run `example-gpu-text-models` | 9.5 |
+| 14 | IDCP | upload the models for the GPU operators (the release folder's `models/`) to `cold:/models/`; run `example-gpu-text-models` | 9.5 |
 
 ## 1. What you need
 
 | What | Where to get it |
 |---|---|
 | 2 or more machines with Ubuntu, 64-bit (x86_64), that can reach each other on the network | — |
-| on each: a user that may use `sudo`, and 30 GB free disk | — |
-| `idcp-ray-1.1.0.tar.gz` and its `.sha256` file (for every machine: the head and the workers) | the release folder: `images/` |
-| GPU machines: `idcp-ray-gpu-1.1.0.tar.gz` and its `.sha256` file, in place of the one above | the release folder: `images/` (when the release was made with the GPU image) |
-| GPU machines: an NVIDIA GPU | — |
+| on each: a user that may use `sudo`, and 30 GB free disk (a GPU machine: 80 GB, for the 24 GB GPU image, its 11.6 GB file while loading, and the models it copies) | — |
+| `idcp-ray-1.1.0.tar.gz` (1.2 GB) and its `.sha256` file (for every machine: the head and the workers) | the release folder: `images/` |
+| GPU machines: `idcp-ray-gpu-ocrfix-1.3.1.tar.gz` (11.6 GB) and its `.sha256` file, in place of the one above | the release folder: `images/` (it is made in the ocrfix project and put there next to the other image files) |
+| GPU machines: an NVIDIA GPU, with NVIDIA driver 580 or newer | — (step 3) |
+| the model folders for the GPU operators | the release folder: `models/`, next to the kit (step 9.5) |
 
 **Find a machine's address**: `hostname -I` prints it (the first number, e.g. `10.0.0.21`). Write down the address of
 every machine; you need them in steps 5 to 9.
@@ -215,8 +218,9 @@ machines without a GPU, and on a head that only coordinates (6a).
 A container can use the GPU only when two things are on the machine itself: the **NVIDIA driver**, and the **NVIDIA
 Container Toolkit**, which hands the GPU to containers. The images do not need to contain anything for this.
 
-**3.1 The driver.** Check: `nvidia-smi` prints a table with your GPU(s) and a *Driver Version*. If it does, go to
-3.2. If the command is missing (or says *couldn't communicate with the NVIDIA driver*), install the driver.
+**3.1 The driver.** Check: `nvidia-smi` prints a table with your GPU(s) and a *Driver Version*. The GPU image
+(step 4) needs driver **580 or newer**. If the version is 580 or higher, go to 3.2. If the command is missing (or says
+*couldn't communicate with the NVIDIA driver*), or the version is lower, install the driver.
 
 **With internet:**
 
@@ -248,6 +252,9 @@ Run `uname -r` on **every** GPU server: if two kernels differ, download the driv
 | Turing or newer: RTX 20xx/30xx/40xx/50xx, T4, A10, A30, A40, A100, L4, L40, H100, H200, B200 and newer | the newest number in the list below | `-open` |
 | Maxwell, Pascal or Volta: GTX 9xx/10xx, Titan X/Xp/V, P4, P40, P100, V100 | `580` (the last branch for these GPUs) | empty |
 | Kepler or older (GTX 7xx, K80) | not supported by these packages | — |
+
+The GPU image's vLLM (the ocrfix flows) is built for CUDA 13, which no longer supports Maxwell, Pascal or Volta GPUs:
+for the ocrfix flows the Ray machines need a Turing or newer GPU.
 
 To list the branches (on the computer with internet; use `podman` instead of `docker` if that is what it has; on
 CentOS `sudo dnf install -y podman` installs it):
@@ -339,7 +346,7 @@ that restart. (Containers with `--restart unless-stopped` start again by themsel
 **Check** (after step 4, when the image is loaded):
 
 ```bash
-docker run --rm --gpus all idcp-ray-gpu:1.1.0 nvidia-smi
+docker run --rm --gpus all idcp-ray-gpu-ocrfix:1.3.1 nvidia-smi
 ```
 
 It must print the same GPU table as on the machine. If it says *could not select device driver*, the toolkit is
@@ -376,22 +383,26 @@ Loading takes a minute or two.
 
 **Check:** `docker images | grep idcp-ray` lists the image with the tag `1.1.0`.
 
-**GPU machines: load the GPU image instead.** The GPU operators (`text_embed`, `text_classify`, `semantic_dedup`) need
-PyTorch with CUDA. It is in the GPU image `idcp-ray-gpu`, again one image for the head and the workers: the plain
-image's packages, plus PyTorch 2.11 for CUDA 12.8 (RTX 20xx to RTX 50xx, driver 570 or newer), sentence-transformers
-and transformers. Its file is `idcp-ray-gpu-1.1.0.tar.gz` (about 5 GB; about 16 GB once loaded), in the release
-folder's `images/`. Copy it to every GPU machine, the head included if it also works (6b):
+**GPU machines: load the GPU image instead.** Every GPU flow needs PyTorch with CUDA: IDCP's `topic_classify`,
+`text_embed`, `text_classify` and `semantic_dedup`, and the ocrfix flows. All of them run on the GPU image
+`idcp-ray-gpu-ocrfix:1.3.1`, again one image for the head and the workers, with the same start script and settings
+as `idcp-ray`. It holds the plain image's packages, plus PyTorch 2.11 for CUDA 12.8 (RTX 20xx to RTX 50xx),
+xformers and sentence-transformers for IDCP's GPU operators, and a second Python environment, `/opt/ocrfix-env`
+(vLLM 0.35 with PyTorch 2.14 for CUDA 13), for the ocrfix flows. It needs NVIDIA driver **580 or newer** and the NVIDIA
+Container Toolkit on the machine (step 3: they are installed on the machine, not in the image). It holds **no
+models** (step 9.5). Its file is `idcp-ray-gpu-ocrfix-1.3.1.tar.gz` (11.6 GB), in the release folder's `images/`.
+Copy it to every GPU machine, the head included if it also works (6b):
 
 ```bash
-scp idcp-ray-gpu-1.1.0.tar.gz idcp-ray-gpu-1.1.0.tar.gz.sha256 user@10.0.0.21:~/
+scp idcp-ray-gpu-ocrfix-1.3.1.tar.gz idcp-ray-gpu-ocrfix-1.3.1.tar.gz.sha256 user@10.0.0.21:~/
 ```
 
 On each GPU machine:
 
 ```bash
-sha256sum -c idcp-ray-gpu-1.1.0.tar.gz.sha256   # OK
-docker load -i idcp-ray-gpu-1.1.0.tar.gz        # Loaded image: idcp-ray-gpu:1.1.0 (and idcp-ray-gpu:dev)
-rm idcp-ray-gpu-1.1.0.tar.gz                    # optional: frees 5 GB
+sha256sum -c idcp-ray-gpu-ocrfix-1.3.1.tar.gz.sha256   # OK
+docker load -i idcp-ray-gpu-ocrfix-1.3.1.tar.gz        # Loaded image: idcp-ray-gpu-ocrfix:1.3.1
+rm idcp-ray-gpu-ocrfix-1.3.1.tar.gz                    # optional: frees 11.6 GB
 ```
 
 A machine without a GPU keeps the plain image. GPU steps then run only on the GPU machines: Ray places a step that
@@ -430,6 +441,7 @@ On the head machine (10.0.0.20). Make the shared folder first (step 9 explains i
 
 ```bash
 sudo mkdir -p /data/hot && sudo chown 1000:100 /data/hot       # the containers run as user 1000 ("ray")
+mkdir -p ~/idcp-models && sudo chown 1000:100 ~/idcp-models   # 6b only: the machine's copies of the models (step 9.5)
 ```
 
 Then start the head, in **one** of the two ways you chose in *Plan first*.
@@ -455,7 +467,8 @@ docker run -d --name ray-head --restart unless-stopped \
   -e NUM_CPUS=$(( $(nproc) - 2 )) \
   -e NUM_GPUS=$(nvidia-smi -L | wc -l) \
   -v /data/hot:/data/hot \
-  idcp-ray-gpu:1.1.0
+  -v ~/idcp-models:/home/ray/.cache/idfp/models \
+  idcp-ray-gpu-ocrfix:1.3.1
 ```
 
 (A head without a GPU that also works: the plain image `idcp-ray:1.1.0` with `-e NUM_CPUS=...`, without
@@ -474,6 +487,8 @@ What each part means:
 | `-v /data/hot:/data/hot` | the shared folder (step 9) |
 | `idcp-ray:1.1.0` | the image; without `RAY_ADDRESS` it starts as the head (`ray start --head ...`) by itself, with no CPUs offered unless `NUM_CPUS` is set (6a) |
 | `--gpus all`, `NUM_CPUS`, `NUM_GPUS` (6b) | give the machine's GPUs to the container, and offer its CPUs and GPUs to Ray |
+| `-v ~/idcp-models:/home/ray/.cache/idfp/models` (6b) | the machine's copies of the models, kept when the container is recreated (step 9.5) |
+| `idcp-ray-gpu-ocrfix:1.3.1` (6b) | the GPU image (step 4); it starts as the head in the same way |
 
 **Check** (wait 20 seconds):
 
@@ -495,6 +510,7 @@ First the shared folder, as on the head:
 
 ```bash
 sudo mkdir -p /data/hot && sudo chown 1000:100 /data/hot
+mkdir -p ~/idcp-models && sudo chown 1000:100 ~/idcp-models   # 7b only: the machine's copies of the models (step 9.5)
 ```
 
 **7a. A worker without GPU:**
@@ -520,7 +536,8 @@ docker run -d --name ray-worker --restart unless-stopped \
   -e NUM_GPUS=$(nvidia-smi -L | wc -l) \
   -e NODE_IP=$MY_IP \
   -v /data/hot:/data/hot \
-  idcp-ray-gpu:1.1.0
+  -v ~/idcp-models:/home/ray/.cache/idfp/models \
+  idcp-ray-gpu-ocrfix:1.3.1
 ```
 
 (To offer fewer CPUs than the machine has, write a number in place of `$(nproc)`, e.g. `-e NUM_CPUS=8`.)
@@ -531,6 +548,7 @@ docker run -d --name ray-worker --restart unless-stopped \
 | `NUM_CPUS` / `--num-cpus` | how many tasks (IDCP: steps) this machine runs at once; usually its number of cores (`nproc` prints it) |
 | `NUM_GPUS` | how many GPUs this machine offers to Ray |
 | `--gpus all` | gives the machine's GPUs to the container (step 3) |
+| `-v ~/idcp-models:...` | the machine's copies of the models, kept when the container is recreated (step 9.5) |
 | `--shm-size` | shared memory for Ray's object store: about 30 % of the machine's memory (`free -g` shows it) |
 | `NODE_IP` / `--node-ip-address` | **this** machine's address |
 
@@ -628,23 +646,24 @@ From a Windows IDCP server, in PowerShell in IDCP's folder (servers `server01`�
 foreach ($n in 1..4) { $s = "server0$n"; ssh "$s@10.0.0.20${n}" "mkdir -p idcp-runtime"; scp -r runtime\idfp runtime\flowsdk "$s@10.0.0.20${n}:~/idcp-runtime/" }
 ```
 
-Then, e.g. on a GPU worker:
+Then, e.g. on a worker without GPU:
 
 ```bash
 docker rm -f ray-worker
-docker run -d --name ray-worker --restart unless-stopped --network host --shm-size=16g --gpus all \
+docker run -d --name ray-worker --restart unless-stopped --network host --shm-size=8g \
   -v /data/hot:/data/hot \
   -v ~/idcp-runtime/idfp:/app/runtime/idfp:ro -v ~/idcp-runtime/flowsdk:/app/runtime/flowsdk:ro \
   idcp-ray:1.1.0 \
-  /bin/bash -c "exec ray start --address=$HEAD_IP:6379 --num-cpus=$(nproc) --num-gpus=$(nvidia-smi -L | wc -l) --node-ip-address=$MY_IP --block"
+  /bin/bash -c "exec ray start --address=$HEAD_IP:6379 --num-cpus=$(nproc) --node-ip-address=$MY_IP --block"
 ```
 
 Check on the head: `docker exec ray-head ls /app/runtime/idfp/runtime/` now lists `requirements.py` too. After each
 IDCP update, copy the two folders again and `docker restart ray-head` / `docker restart ray-worker`.
 
-Images built from the same IDCP version as the server (for example the GPU image `1.1.0` of step 4) already hold the
-current run code: start them **without** these two `-v ~/idcp-runtime/...` mounts, or the older copied folders hide
-the image's newer code (an operator then fails with *No module named idfp.models*).
+Images built from the same IDCP version as the server (the images of step 4 from the server's release, such as the
+GPU image `idcp-ray-gpu-ocrfix:1.3.1`) already hold the current run code: start them **without** these two
+`-v ~/idcp-runtime/...` mounts, or the older copied folders hide the image's newer code (an operator then fails with
+*No module named idfp.models*).
 
 After the containers are started again, the Ray dashboard lists the old ones as **DEAD** until the head restarts
 (each start gets a new node id, and after a while Ray forgets the old one's address); IDCP's dashboard hides such
@@ -713,19 +732,28 @@ that use only MinIO storage work.
 to the `docker run` commands of steps 6 and 7.
 
 **9.5 Models for the GPU operators.** The GPU operators read their model from IDCP storage and copy it once to each
-machine; no Ray machine downloads anything. The release kit has the two models of the example flow
-(`example-gpu-text-models`) in its `models/` folder: `all-MiniLM-L6-v2` (92 MB, for `text_embed`) and
-`fineweb-edu-classifier` (439 MB, for `text_classify`). Upload both folders into `cold:/models/`: IDCP → **Storage → cold**, **New folder**
+machine; no Ray machine downloads anything. The models are **not** in the images and not in the kit: they are
+folders in the release folder's `models/`, next to the kit (like `images/`): `all-MiniLM-L6-v2` (92 MB, for
+`text_embed`), `fineweb-edu-classifier` (439 MB, for `text_classify`) and `topic-classifier-nourl` (550 MB, for
+`topic_classify`). Upload each folder into `cold:/models/`: IDCP → **Storage → cold**, **New folder**
 `models`, open it, then **Upload a folder** for each model folder (its files and subfolders go along as they are), so
-you get `cold:/models/all-MiniLM-L6-v2/...` and `cold:/models/fineweb-edu-classifier/...`.
+you get `cold:/models/all-MiniLM-L6-v2/...`, `cold:/models/fineweb-edu-classifier/...` and
+`cold:/models/topic-classifier-nourl/...`.
 The operators' defaults point there (`idfp://cold/models/all-MiniLM-L6-v2`): an address in IDCP storage, not a path on
-the Ray machines. Each machine copies the folder once into its Ray container (`/home/ray/.cache/idfp/models/`); to keep
-the copies when the container is recreated, add `-v ~/idcp-models:/home/ray/.cache/idfp/models` to the `docker run` of
-steps 6 and 7 (after `mkdir -p ~/idcp-models && sudo chown 1000:100 ~/idcp-models`). A container started without it
+the Ray machines. Each machine copies a model once into its Ray container (`/home/ray/.cache/idfp/models/`), the first
+time a step there needs it. The `docker run` commands of 6b and 7b mount `~/idcp-models` there, so the copies stay on the
+machine when the container is recreated (for a CPU machine that runs model steps, add the same
+`-v ~/idcp-models:/home/ray/.cache/idfp/models` to 6a or 7a, after `mkdir -p ~/idcp-models && sudo chown 1000:100 ~/idcp-models`). A container started without it
 keeps its copies inside: before you remove it (a new image, a new setting), take them out once, so that nothing is
 copied again: `docker cp ray-worker:/home/ray/.cache/idfp/models/. ~/idcp-models/` (`ray-head` on the head). Another model: download its folder on
 a PC with internet (`tools/offline/pack.ps1 -Only Models`), copy it to the IDCP server, upload it the same way, and
-give its `idfp://...` path in the step's *model* parameter.
+give its `idfp://...` path in the step's *model* parameter. Large language models such as Qwen3-8B (for the ocrfix
+flows) are not in the release: upload your own copy into storage (for example `big:/models/Qwen3-8B`, step 9.6) and
+give it as the flows' `model` parameter.
+A Ray image can also hold models itself, in `/opt/idcp-models/<name>/`. The images of a release hold none; the ocrfix
+image can be built with models inside (the `MODELS` option of its `build.sh`, in the ocrfix project): a step then
+uses that copy and copies nothing, as long as it has the same files as the model in IDCP storage (or storage has no
+such model). When a newer model is uploaded to storage, each machine copies the new one as usual.
 
 **9.6 Large data on the cluster's own disks (optional).** When the IDCP server's disk is too small for test or work
 data, run one more MinIO on a Ray machine with a large disk and add it in IDCP as a storage backend. On the machine,
@@ -749,7 +777,8 @@ yet*: publish it, or run its working copy from the editor.)
 
 **9.7 Operators that need their own Python environment (optional).** Some operator packages run a program that
 needs other versions of the same libraries than the GPU image has: for example a language-model server (vLLM)
-with its own PyTorch. Such an environment is made once as a separate Python environment (a *venv*) at a fixed path,
+with its own PyTorch. The GPU image `idcp-ray-gpu-ocrfix` is made this way: the ocrfix flows' environment is already
+inside (`/opt/ocrfix-env`), so they need nothing of this step. For another such package, the environment is made once as a separate Python environment (a *venv*) at a fixed path,
 on the GPU image's own Python, and given to the containers in one of two ways:
 
 - **mounted:** the environment is a folder on each Ray machine, e.g. `~/myenv`, and steps 6 and 7 add
@@ -758,13 +787,13 @@ on the GPU image's own Python, and given to the containers in one of two ways:
   inside, so a Ray machine needs only that image. Its `Dockerfile` takes three lines more than the GPU image:
 
   ```dockerfile
-  FROM idcp-ray-gpu:1.1.0
+  FROM idcp-ray-gpu-ocrfix:1.3.1
   COPY --chown=ray:users myenv /opt/myenv
   ENV TZ=UTC
   ```
 
   The start script comes with the GPU image, so the new image too starts as the head or as a worker (with
-  `RAY_ADDRESS`), like `idcp-ray-gpu`. Build it **on a Ray
+  `RAY_ADDRESS`), like `idcp-ray-gpu-ocrfix`. Build it **on a Ray
   machine that has the GPU image and the folder**: nothing is downloaded. An operator package may come with such a
   `Dockerfile` and a `build.sh`; then follow its instructions.
 
@@ -780,39 +809,39 @@ Then copy the new image to the other Ray machines and switch the cluster to it (
 | restart the whole cluster | restart the head first (`docker restart ray-head`), then every worker (`docker restart ray-worker`) |
 | change a setting (e.g. more CPUs) | remove the container and start it again with the new setting: `docker rm -f ray-worker`, then step 7 |
 | install a newer version | load the new image file (step 4), `docker rm -f ray-worker` (or `ray-head`), start it again with the new tag; the head and all workers must have the **same version** (step 10.1, step by step) |
-| remove Ray from a machine | `docker rm -f ray-worker` (or `ray-head`) and `docker rmi idcp-ray:1.1.0` |
+| remove Ray from a machine | `docker rm -f ray-worker` (or `ray-head`) and `docker rmi idcp-ray:1.1.0` (GPU machines: `docker rmi idcp-ray-gpu-ocrfix:1.3.1`) |
 
 ### 10.1 Switching the cluster to another image
 
 For a new IDCP release or an image of your own (step 9.7). The example: the head on `10.0.0.20`, a GPU worker on
-`10.0.0.21`, the new image `idcp-ray-gpu:1.2.0` (one image: the head and the worker both start from it).
+`10.0.0.21`, the new image `idcp-ray-gpu-ocrfix:1.3.1` (one image: the head and the worker both start from it).
 
 1. **No runs are going on.** In IDCP, **Runs**: nothing *running* or *queued*. Switching restarts Ray, which stops
    every run on the cluster.
-2. **Every machine has the new image.** With an image file (`idcp-ray-gpu-1.2.0.tar.gz`): step 4. From a machine
+2. **Every machine has the new image.** With an image file (`idcp-ray-gpu-ocrfix-1.3.1.tar.gz`): step 4. From a machine
    that already has it, copy it over the local network without a file in between (from a PC that reaches both;
-   about 16 GB take a few minutes):
+   it takes some minutes):
 
    ```bash
-   ssh user@10.0.0.20 docker save idcp-ray-gpu:1.2.0 | ssh user@10.0.0.21 docker load
+   ssh user@10.0.0.20 docker save idcp-ray-gpu-ocrfix:1.3.1 | ssh user@10.0.0.21 docker load
    ```
 
-   To keep a file of it on the PC as well: `ssh user@10.0.0.20 docker save idcp-ray-gpu:1.2.0 | gzip > idcp-ray-gpu-1.2.0.tar.gz`
+   To keep a file of it on the PC as well: `ssh user@10.0.0.20 docker save idcp-ray-gpu-ocrfix:1.3.1 | gzip > idcp-ray-gpu-ocrfix-1.3.1.tar.gz`
    (`docker load -i` reads it as it is).
 3. **The model copies stay** (step 9.5): if the containers were started without `-v ~/idcp-models:...`, take the
    copies out first, on each machine: `mkdir -p ~/idcp-models && docker cp ray-worker:/home/ray/.cache/idfp/models/. ~/idcp-models/`.
 4. **Note the current settings**, to start the new container the same way:
    `docker inspect ray-worker --format '{{json .Config.Env}} {{json .HostConfig.Binds}}'`.
-5. **The head first:** `docker rm -f ray-head`, then the `docker run` of step 6 with the new image `idcp-ray-gpu:1.2.0` (and
+5. **The head first:** `docker rm -f ray-head`, then the `docker run` of step 6 with the new image `idcp-ray-gpu-ocrfix:1.3.1` (and
    `-v ~/idcp-models:/home/ray/.cache/idfp/models`; without mounts the new image already holds, e.g. `~/idcp-runtime`
-   or a mounted environment).
+   or a mounted environment such as `~/ocrfix-env`).
 6. **Then every worker:** `docker rm -f ray-worker`, then the `docker run` of step 7 with the same image
-   `idcp-ray-gpu:1.2.0` (its `RAY_ADDRESS` makes it a worker).
+   `idcp-ray-gpu-ocrfix:1.3.1` (its `RAY_ADDRESS` makes it a worker).
 7. **Check:** `docker exec ray-head ray status` lists every machine with its CPUs and GPUs (step 8), and a small flow
    runs (for GPU operators: a small run of one GPU flow).
 
 To go back, the same with the old tag: the old image stays on the machines until you remove it
-(`docker rmi idcp-ray-gpu:<old version>`).
+(`docker rmi <old image>:<old version>`).
 
 ## 11. Problems
 
@@ -837,7 +866,7 @@ To go back, the same with the old tag: the old image stays on the machines until
 | PowerShell: *Variable reference is not valid. ':' was not followed by a valid variable name character* | `"$n:"` in a PowerShell string | write `${n}:` (step 2.3) |
 | the Ray dashboard lists old nodes as **DEAD** | containers were started again; Ray keeps the old node ids until the head restarts | nothing to do; `docker restart ray-head` clears them (then restart the workers) |
 | IDCP runs or operator checks fail with *No module named idfp.runtime...* | the Ray image holds another IDCP version than the IDCP server | step 9.0 |
-| a GPU step fails with *No module named 'torch'*, or the operator page shows *install* for `torch` in the requirements check | the head or a worker runs the plain image | step 4, *GPU image*; start the GPU machines and the head with `idcp-ray-gpu` (6b, 7b), then open the operator page again |
+| a GPU step fails with *No module named 'torch'*, or the operator page shows *install* for `torch` in the requirements check | the head or a worker runs the plain image | step 4, *GPU image*; start the GPU machines and the head with `idcp-ray-gpu-ocrfix:1.3.1` (6b, 7b), then open the operator page again |
 | a GPU step is refused: *no node of the cluster has that much* (1 GPU) | the GPU machines were started without `--gpus all` or `NUM_GPUS` | 6b / 7b; `ray status` must show `0.0/N GPU` |
 | *No module named idfp.models* | the containers mount an older copy of IDCP's run code | step 9.0: start the GPU image without the `-v ~/idcp-runtime/...` mounts |
 | a model step fails: *model idfp://cold/models/...: no files there* | the model is not in IDCP storage | step 9.5 |

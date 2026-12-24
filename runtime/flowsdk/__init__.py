@@ -72,7 +72,8 @@ class Operator:
                   "json"   the input parsed as JSON (dict or list)
                   "records" a list of dicts (JSON list / JSONL / a database partition)
       output_ext  extension of the stored output (".json", ".md", ".pdf", ...)
-      resources   e.g. {"num_cpus": 1, "num_gpus": 1} — the flow step can override
+      resources   e.g. {"num_cpus": 1, "num_gpus": 1} — the flow step can override; "gpu_memory_gb": 16
+                  checks the GPU has that much free before setup() (it may be shared with other programs)
       params      {"name": param(default, description=...)} — the flow step sets values
       deterministic  False for steps whose output varies run to run (LLMs); the cache is then off
                      unless the flow step says `cache: true`

@@ -7,7 +7,7 @@
 #   scripts/load-images.sh --containerd            into k3s's containerd on this machine (run it on every node)
 #   scripts/load-images.sh <registry>[/<path>]     into Docker, then pushed to your registry
 #                                                  (for example registry.example.internal/idcp; log in first)
-#   ... <file>...                                  only these image files (e.g. idcp-ray-gpu-1.1.0.tar.gz on a GPU node)
+#   ... <file>...                                  only these image files (e.g. idcp-ray-gpu-ocrfix-1.3.1.tar.gz on a GPU node)
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$HERE/release-lib.sh"
 TARGET=${1:-}

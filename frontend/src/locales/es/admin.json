@@ -1,1 +1,1047 @@
-{}
+{
+  "settings": {
+    "title": "Configure",
+    "save": "Save",
+    "tabs": {
+      "general": "General",
+      "runs": "Ejecuciones y almacenamiento",
+      "notify": "Notificaciones",
+      "accounts": "Cuentas",
+      "backup": "Copias de seguridad",
+      "cleanup": "Limpieza",
+      "search": "Búsqueda",
+      "signin": "Marca de agua y inicio de sesión",
+      "translation": "Traducción"
+    },
+    "saved": "{{time}} guardado.",
+    "on": "en",
+    "lastChanged": "Último cambio por {{by}}, {{time}}.",
+    "general": {
+      "timezone": {
+        "label": "Zona horaria (desplazamiento UTC)",
+        "useHere": "Usar esta computadora's ({{zone}})",
+        "help": "Cada programación se ejecuta en este desplazamiento desde UTC: programaciones de flujos, la copia de seguridad automática y la limpieza. Es un desplazamiento fijo: el horario de verano no lo cambia, así que ajuste usted mismo si sus relojes cambian."
+      },
+      "language": {
+        "label": "Idioma predeterminado",
+        "help": "Para las personas que no han elegido un idioma (Cuenta → Preferencias, o la página de inicio de sesión)."
+      },
+      "registration": {
+        "label": "Registro",
+        "check": "las personas pueden solicitar una cuenta en la página de inicio de sesión (un administrador la aprueba)"
+      },
+      "workStorage": {
+        "label": "Almacenamiento de trabajo predeterminado",
+        "help": "Donde se escriben las salidas de los pasos, a menos que un flujo elija otro (Configuración del flujo)."
+      },
+      "passwordLength": {
+        "label": "Longitud de la contraseña",
+        "text": "<value/> <muted>caracteres al menos (contraseñas nuevas y modificadas)</muted>"
+      },
+      "runsPerPerson": {
+        "label": "Ejecuciones por persona",
+        "text": "<value/> <muted>ejecutándose o en cola al mismo tiempo (0: sin límite; las programaciones y sensores no tienen límite)</muted>"
+      },
+      "stuckAfter": {
+        "label": "Bloqueado después de",
+        "text": "<value/> <muted>minutos sin un elemento terminado: la ejecución se marca como bloqueada (Página de ejecuciones; una notificación)</muted>"
+      },
+      "tableSearches": {
+        "label": "Búsquedas en tablas",
+        "text": "<value/> <muted>minutos recordados por defecto (cada persona puede cambiarlo en su página de Cuenta)</muted>"
+      },
+      "storageChecks": {
+        "label": "Comprobaciones de almacenamiento",
+        "text": "cada <check/> minutos; el uso se mide cada <measure/> horas"
+      },
+      "secrets": {
+        "label": "Secretos almacenados",
+        "on": "encriptado",
+        "off": "no encriptado",
+        "keyId": "clave principal id {{id}}",
+        "helpOn": "Las contraseñas y claves de las fuentes de datos y almacenamiento se almacenan cifradas con la clave maestra IDFP_SECRET_KEY (en el entorno del servidor, nunca en la base de datos). Guarda la clave con seguridad y apartada de las copias de seguridad: sin ella, las secretos almacenados no pueden leerse. Reveal aún muestra el texto original.",
+        "helpOff": "IDFP_SECRET_KEY no está establecido: las contraseñas y claves de las fuentes de datos y almacenamiento se almacenan en texto plano en la base de datos. Establece (32 bytes aleatorios, p. ej. `openssl rand -base64 32`) en el entorno del servidor y reinicia: los secretos existentes se cifran inmediatamente."
+      },
+      "upload": {
+        "label": "Límite de subida",
+        "help": "El archivo más grande que las personas pueden subir en Almacenamiento → Explorar. Archivos hasta 5 GB en almacenamiento S3."
+      },
+      "dateFormat": {
+        "label": "Formato de fecha y hora",
+        "help": "Para todos aquellos que no han elegido su propio en Cuenta → Preferencias. Los tiempos usan un reloj de 24 horas, en el horario de cada persona."
+      }
+    },
+    "backups": {
+      "lastError": "último error: {{error}}",
+      "backingUp": "Haciendo copia de seguridad…",
+      "now": "Hacer copia de seguridad ahora",
+      "empty": "Aún no hay copias de seguridad aquí. <b>Hacer copia de seguridad ahora</b> crea la primera; con el horario programado, se crea una en cada momento del horario de copia de seguridad (cron).",
+      "emptyTable": "Aún no hay copias de seguridad en este lugar.",
+      "fields": {
+        "made": "Hecho",
+        "size": "Tamaño",
+        "file": "Archivo"
+      },
+      "download": "Descargar",
+      "downloadTip": "Descargar esta copia de seguridad",
+      "restore": "Restaurar…",
+      "restoring": "Restaurando <file>{{file}}</file>: elige qué pasa con las cosas que existen, presiona <b>Previsualizar</b>, luego <b>Importar</b>. Nada se borra.",
+      "closeRestore": "cerrar",
+      "title": "Respaldos almacenados",
+      "last": "último {{time}}",
+      "noneYet": "ninguno hecho aún"
+    },
+    "cleanupRun": {
+      "title": "Lo que las reglas guardadas eliminan ahora",
+      "now": "Limpiar ahora",
+      "confirm": "Eliminar archivos",
+      "never": "nunca ejecutar",
+      "cleaning": "Limpiando…",
+      "previewNote": "(guarda primero las reglas cambiadas para ver su efecto aquí)",
+      "empty": "No hay nada que limpiar con estas reglas.",
+      "fields": {
+        "run": "Ejecutar",
+        "flow": "Flujo",
+        "started": "Iniciado",
+        "files": "Archivos"
+      },
+      "message_one": "Eliminar los archivos de {{count}} ejecución ({{size}})? Su historial se mantiene. Se utilizan las reglas guardadas.",
+      "message_many": "Eliminar los archivos de {{count}} ejecuciones ({{size}})? Su historial se mantiene. Se utilizan las reglas guardadas.",
+      "message_other": "Eliminar los archivos de {{count}} ejecuciones ({{size}})? Su historial se mantiene. Se utilizan las reglas guardadas.",
+      "last_one": "última limpieza {{time}}: {{count}} ejecución, {{size}}",
+      "last_many": "última limpieza {{time}}: {{count}} ejecuciones, {{size}}",
+      "last_other": "última limpieza {{time}}: {{count}} ejecuciones, {{size}}",
+      "done_one": "Se eliminaron los archivos de {{count}} ejecución, {{size}} liberados.",
+      "done_many": "Se eliminaron los archivos de {{count}} ejecuciones, {{size}} liberados.",
+      "done_other": "Se eliminaron los archivos de {{count}} ejecuciones, {{size}} liberados.",
+      "doneSkipped_one": "Se eliminaron los archivos de {{count}} ejecución, {{size}} liberados; {{skipped}} omitidos ({{reason}}).",
+      "doneSkipped_many": "Se eliminaron los archivos de {{count}} ejecuciones, {{size}} liberados; {{skipped}} omitidos ({{reason}}).",
+      "doneSkipped_other": "Se eliminaron los archivos de {{count}} ejecuciones, {{size}} liberados; {{skipped}} omitidos ({{reason}}).",
+      "preview_one": "{{count}} ejecución, {{size}}",
+      "preview_many": "{{count}} ejecuciones, {{size}}",
+      "preview_other": "{{count}} ejecuciones, {{size}}"
+    },
+    "signin": {
+      "intro": "Los textos de la izquierda de la página de inicio de sesión, en el idioma elegido arriba. Deja un campo vacío para usar el texto en inglés que escribiste, o el texto incorporado (mostrado en gris en el campo).",
+      "headline": "Título",
+      "highlight": "Final destacado del título",
+      "tagline": "Línea de pie",
+      "tile": "Tile {{n}}",
+      "tileTitle": "Título",
+      "tileText": "Descripción",
+      "open": "Abrir la página de inicio de sesión",
+      "footerLeft": "Pie de página, izquierda",
+      "footerLeftHelp": "Esquina inferior izquierda de la página de inicio de sesión, p. ej. tu organización. Vacío: la versión.",
+      "footerRight": "Pie de página, derecha",
+      "footerRightHelp": "Esquina inferior derecha de la página de inicio de sesión, p. ej. un copyright o quién contactar para ayuda. Vacío: © año y el nombre de la plataforma.",
+      "tileIcon": "Ícono (haz clic para elegir)",
+      "tileColor": "Color",
+      "tileIconReset": "Ícono incorporado",
+      "tileIconHelp": "Ícono y color: el mismo en cada idioma.",
+      "footerImage": "Pie de página",
+      "footerImageRemove": "Eliminar la imagen",
+      "footerImageHelp": "Logotipo de su empresa, mostrado en la parte inferior izquierda de la página de inicio de sesión, antes del texto del pie de página izquierdo. PNG, JPEG, SVG o WebP, hasta 256 KB; un logotipo ancho está bien. El mismo en cada idioma."
+    },
+    "notify": {
+      "webhook": {
+        "sent": "enviado (HTTP {{status}})",
+        "failed": "fallido: {{error}}",
+        "events": "Eventos",
+        "eventsPlaceholder": "Buscar eventos para agregar… (* = todos)",
+        "allEvents": "todos los eventos",
+        "add": "Agregar webhook",
+        "name": "Nombre",
+        "namePlaceholder": "p. ej. canal de equipo",
+        "url": "URL de webhook",
+        "test": "Probar",
+        "remove": "Eliminar",
+        "removeTip": "Eliminar este webhook"
+      },
+      "keep": "Mantener notificaciones",
+      "days": "días",
+      "keepHelp": "Los anteriores se eliminan automáticamente (7 a 3650 días).",
+      "sound": {
+        "title": "Sonido de alarma",
+        "none": "No se ha subido sonido: los navegadores permanecen en silencio.",
+        "upload": "Subir MP3…",
+        "replace": "Reemplazar…",
+        "uploading": "Subiendo…",
+        "play": "Reproducir",
+        "remove": "Eliminar el sonido",
+        "when": "Reproducirlo para",
+        "all": "cada nueva notificación",
+        "problems": "problemas solo (ejecuciones fallidas, almacenamiento caído, …)",
+        "off": "nunca",
+        "help": "Un MP3 de máximo 2 MB, reproducido en cada página abierta de IDCP cuando llega una nueva notificación (verificado cada 30 s). Se aplica inmediatamente; cada persona puede desactivarlo en Cuenta → Preferencias.",
+        "tooBig": "El archivo es más grande de 2 MB."
+      },
+      "targets": {
+        "webhook": {
+          "title": "Canal de chat (webhook)",
+          "what": "un mensaje por evento en un canal que toda la equipe ve",
+          "setup": "<b>Mattermost:</b> <i>Menú principal → Integraciones → Webhooks entrantes → Agregar</i>, elige un canal, copia la URL (un administrador del sistema debe activar primero los webhooks entrantes). <b>Slack:</b> <i>Apps → Webhooks entrantes → Agregar a Slack</i>. <b>Teams:</b> un flujo de trabajo <i>“Publicar en un canal cuando se reciba una solicitud de webhook”</i>. Pega la URL, elige los eventos, <b>Probar</b>.",
+          "url": "URL del webhook"
+        },
+        "mattermost": {
+          "title": "Mensajes directos de Mattermost",
+          "what": "cada persona recibe sus propias notificaciones de un bot, coincidiendo con el correo electrónico",
+          "setup": "En Mattermost: <i>Panel de sistema → Integraciones → Cuentas de bot</i>, activa las cuentas de bot; luego <i>Integraciones → Cuentas de bot → Agregar cuenta de bot</i> (por ejemplo, idcp) y copia su token. Las personas sin cuenta de Mattermost (mismo correo electrónico) se omiten.",
+          "url": "Dirección de Mattermost",
+          "token": "Token de API"
+        },
+        "pmis": {
+          "title": "Campana de PMIS",
+          "what": "las notificaciones de cada persona también aparecen en su campana de PMIS",
+          "setup": "En PMIS, inicia sesión como alguien que tenga permiso para gestionar integraciones, abre <i>Cuenta → Tokens de API</i>, crea uno y pégalo aquí (comienza con pmis_). Hacer clic en una notificación en PMIS abre IDCP.",
+          "url": "Dirección de PMIS",
+          "token": "Token de API"
+        },
+        "add": "+ Agregar {{what}}"
+      },
+      "bell": {
+        "title": "Integrado: la campana",
+        "text": "Siempre encendido, nada que configurar. Cada evento aparece bajo la <b>campana</b> en la parte superior de IDCP: para administradores todos ellos, y cada persona también ve cuando <i>sus propias</i> ejecuciones fallen o tengan éxito. <b>Todas las notificaciones</b> en la parte inferior de la campana abre el historial completo."
+      },
+      "chat": {
+        "title": "Opcional: enviarlas también en otro lugar",
+        "text": "Agrega tantos destinos como desees, cada uno con sus propios eventos. Presiona Guardar configuraciones cuando termines."
+      }
+    },
+    "cron": {
+      "label": "Programación (cron)",
+      "examplesPick": "ejemplos…",
+      "examples": {
+        "daily": "cada día a las 02:00",
+        "sundays": "domingos a las 03:00",
+        "sixHours": "cada 6 horas",
+        "monthly": "el 1º del mes a las 01:30"
+      },
+      "help": "minuto hora día del mes mes día de la semana, en {{timezone}} (General → Zona horaria)",
+      "next": "próximo: {{time}}",
+      "saveToSee": "guardar para ver la próxima ejecución"
+    },
+    "backup": {
+      "schedule": "Programación",
+      "automatic": "Copia de seguridad automática",
+      "what": "una exportación de todos los flujos, operadores, fuentes de datos, backends de almacenamiento, documentos, conjuntos de datos del catálogo (lo que se ha definido en ellos) y reglas de comprobación",
+      "where": "Dónde",
+      "dateTime": "fecha-hora",
+      "keep": {
+        "label": "Mantener",
+        "text": "<value/><muted>nuevas copias de seguridad; las más antiguas se eliminan</muted>"
+      },
+      "secrets": {
+        "label": "Secretos",
+        "check": "incluye contraseñas y claves",
+        "help": "La restauración no requiere escribir secretos, pero el almacenamiento de copia de seguridad debe protegerse como los sistemas mismos."
+      }
+    },
+    "cleanup": {
+      "rules": "Reglas",
+      "automatic": "Limpieza automática",
+      "deleteFiles": {
+        "label": "Eliminar archivos de ejecución",
+        "text": "<s>más antiguos que</s><days/><s>días,</s><s>excepto cada flujo más reciente</s><keep/><s>ejecuciones</s>",
+        "help": "Solo ejecuciones finalizadas. Las ejecuciones que contienen la última versión de un conjunto de datos exportado siempre se conservan. La historia de una ejecución (elementos, linaje, registros) permanece; solo sus archivos se eliminan."
+      }
+    },
+    "branding": {
+      "title": "Logo y nombre",
+      "logo": "Logo",
+      "logoHelp": "PNG, JPEG, SVG o WebP, hasta 256 KB; una imagen cuadrada se ve mejor. Mostrado en la página de inicio de sesión, en la barra superior y como icono de pestaña del navegador.",
+      "upload": "Subir imagen…",
+      "builtIn": "Usar el logotipo incorporado",
+      "tooBig": "La imagen es más grande de 256 KB: elija una más pequeña.",
+      "badType": "Elija una imagen PNG, JPEG, SVG o WebP.",
+      "name": "Nombre de la plataforma",
+      "nameHelp": "Mostrado en la barra superior y en la página de inicio de sesión. Vacío: el nombre en inglés que escribió, de lo contrario el nombre incorporado.",
+      "tabTitle": "Título de la pestaña del navegador",
+      "tabTitleHelp": "El título de la pestaña del navegador y de los marcadores. Vacío: el nombre de la plataforma.",
+      "signinTexts": "Textos de la página de inicio de sesión",
+      "afterSave": "Los cambios se muestran después de guardar la configuración.",
+      "textLanguage": "Idioma de los textos",
+      "textLanguageHelp": "Cada idioma tiene sus propios textos; un campo vacío usa el texto en inglés, de lo contrario el incorporado."
+    },
+    "tokenKept": "guardado (escriba para reemplazarlo)",
+    "lastError": "Última entrega fallida {{time}}: {{error}}",
+    "accounts": {
+      "title": "Iniciar sesión con cuentas de otros sistemas",
+      "intro": "Cuando IDCP no conoce una contraseña, pregunta a cada sistema de abajo por turno; el primero que acepta la firma al usuario. El mismo <b>correo electrónico</b> es la misma persona en todas partes. Añada tantos como necesite, luego <b>guardar configuración</b>.",
+      "removeTip": "Eliminar esta fuente de cuenta",
+      "moveUp": "Preguntar esta fuente más temprano",
+      "moveDown": "Preguntar esta fuente más tarde",
+      "signIn": "Iniciar sesión",
+      "loginHelp": "La primera vez, IDCP crea una cuenta con el rol Viewer: cámbielo en Admin → Usuarios. Una cuenta IDCP desactivada permanece desactivada.",
+      "import": "Personas",
+      "importNow": "Importar personas ahora",
+      "imported": "{{created}} cuentas creadas, {{existing}} ya aquí.",
+      "importHelp": "Crea una cuenta IDCP (Viewer) para todos los listados allí, para que pueda asignar roles antes de que las personas inicien sesión por primera vez. Necesita el token de API; guarde primero.",
+      "pmis": {
+        "setup": "Las personas inician sesión en IDCP con su ID de usuario PMIS o su correo electrónico y su contraseña PMIS.",
+        "tokenHelp": "Opcional: solo necesario para Importar personas. En PMIS: Cuenta → Tokens de API (comienza con pmis_). Almacenado encriptado.",
+        "token": "Token de API"
+      },
+      "add": "+ Añadir {{system}}",
+      "url": "Dirección",
+      "login": "Las personas pueden iniciar sesión en IDCP con su cuenta {{system}}",
+      "more": "Otros tipos (p. ej. LDAP / Active Directory, inicio de sesión único con OpenID Connect) pueden agregarse más tarde de la misma manera.",
+      "mattermost": {
+        "setup": "Las personas inician sesión en IDCP con su nombre de usuario de Mattermost o su correo electrónico y su contraseña de Mattermost.",
+        "token": "Token de bot",
+        "tokenHelp": "Opcional: solo necesario para Importar personas. Un token de bot (Integraciones → Cuentas de bot), por ejemplo, el mismo que se usa para mensajes directos de Mattermost. Almacenado encriptado."
+      }
+    },
+    "groups": {
+      "display": "Idioma y tiempo",
+      "security": "Seguridad",
+      "runs": "Ejecuciones",
+      "storage": "Almacenamiento",
+      "local": "Cuentas en IDCP"
+    },
+    "search": {
+      "title": "Nodo de búsqueda",
+      "intro": "La búsqueda utiliza un nodo de búsqueda (Elasticsearch). Mantiene una copia de lo que IDCP conoce sobre conjuntos de datos, flujos, operadores, reglas de comprobación y documentos. La copia puede reconstruirse desde la base de datos en cualquier momento, por lo que no necesita respaldos.",
+      "notConfigured": "No hay un nodo de búsqueda configurado (IDFP_SEARCH_URL está vacío). La búsqueda se ejecuta en la base de datos: funciona, pero es más simple.",
+      "node": "Nodo de búsqueda",
+      "reachable": "alcanzable",
+      "unreachable": "no alcanzable",
+      "health": "estado {{status}}",
+      "fallback": "Mientras no sea alcanzable, la búsqueda se ejecuta en la base de datos. Los cambios esperan y se indexan cuando el nodo responda nuevamente.",
+      "documents": "Documentos en el índice",
+      "types": {
+        "dataset": "conjuntos de datos",
+        "flow": "flujos",
+        "operator": "operadores",
+        "check_rule": "reglas de comprobación",
+        "doc": "páginas de documentos",
+        "table": "tablas"
+      },
+      "filling": "llenado",
+      "outbox": "Cambios pendientes",
+      "noBacklog": "Ninguno: el índice está actualizado.",
+      "outboxHelp": "Cada cambio se registra primero en la base de datos y se indexa dentro de segundos, por lo que nada se pierde mientras el nodo de búsqueda esté inactivo.",
+      "reconcile": "Última comparación",
+      "reconcileLast": "{{time}}: {{written}} escritos, {{removed}} eliminados.",
+      "never": "aún no",
+      "rebuildRow": "Reconstruir",
+      "rebuild": "Reconstruir índice",
+      "rebuilding": "Reconstruyendo…",
+      "rebuildConfirm": "Construir un nuevo índice a partir de la base de datos? La búsqueda sigue funcionando en el índice actual; cambia al nuevo cuando esté completo.",
+      "progress": "Reconstruyendo: {{done}} de {{total}} documentos escritos.",
+      "rebuilt": "Reconstruido {{time}} por {{by}}: {{count}} documentos en {{seconds}} s.",
+      "rebuildFailed": "Fallido {{time}}: {{error}}",
+      "rebuildHelp": "Úselo después de un restablecimiento, o si los resultados de búsqueda parecen incorrectos.",
+      "backlog_one": "{{count}} cambio espera para ser indexado (desde {{time}}).",
+      "backlog_many": "{{count}} cambios esperan para ser indexados (el más antiguo desde {{time}}).",
+      "backlog_other": "{{count}} cambios esperan para ser indexados (el más antiguo desde {{time}}).",
+      "reconcileHelp_one": "Un sistema de seguridad: cada {{count}} minuto el índice completo se compara con la base de datos y se corrige.",
+      "reconcileHelp_many": "Un sistema de seguridad: cada {{count}} minutos el índice completo se compara con la base de datos y se corrige.",
+      "reconcileHelp_other": "Una red de seguridad: cada {{count}} minutos el índice completo se compara con la base de datos y se corrige."
+    },
+    "scan": {
+      "title": "Escaneo de tablas",
+      "help": "Un horario para los escaneos de cada origen de datos y backend de almacenamiento: encuentran tablas, columnas y carpetas para la búsqueda. Un origen de datos puede tener su propio horario (su pestaña Tablas → Configuración de escaneo); guardar un origen de datos y Escanear ahora también lo escanea."
+    },
+    "searchTab": {
+      "default": "predeterminado: {{value}}",
+      "min": "mínimo",
+      "server": {
+        "title": "Buscar servidor (Elasticsearch)",
+        "intro": "El servidor de búsqueda hace que la búsqueda sea rápida y encuentra palabras en cualquier idioma. Sin él, la búsqueda se ejecuta en la base de datos: funciona, pero es más simple y la búsqueda de contenido no está disponible.",
+        "on": "Usar un servidor de búsqueda",
+        "onHelp": "Desactivado: la búsqueda se ejecuta solo en la base de datos y la búsqueda de contenido no está disponible.",
+        "url": "Dirección",
+        "urlHelp": "Donde IDCP puede alcanzarlo, por ejemplo http://search:9200 (el instalado con IDCP) o la dirección de tu propio clúster.",
+        "none": "ninguno",
+        "test": "Probar conexión",
+        "testing": "Probando...",
+        "auth": "Iniciar sesión",
+        "authHelp": "Cómo IDCP inicia sesión en el servidor de búsqueda. El instalado con IDCP no necesita ninguno.",
+        "authTypes": {
+          "none": "Ninguno",
+          "basic": "Usuario y contraseña",
+          "api_key": "Clave API"
+        },
+        "user": "Usuario",
+        "userHelp": "Un usuario del servidor de búsqueda que puede crear, escribir y leer índices.",
+        "password": "Contraseña",
+        "secretHelp": "Almacenada encriptada y nunca mostrada de nuevo. Deje vacía para mantener la almacenada.",
+        "apiKey": "Clave API",
+        "apiKeyHelp": "La clave \"codificada\" que muestra el servidor de búsqueda cuando la crea (o id:clave). Almacenada encriptada y nunca mostrada de nuevo; deje vacía para mantener la almacenada.",
+        "tls": "Certificado",
+        "tlsHelp": "Desactívelo solo para un servidor con su propio certificado que confíe.",
+        "tlsCheck": "Comprobar el certificado",
+        "workers": "Dirección para ejecutar indexación",
+        "workersHelp": "Donde se ejecuta la indexación en Ray alcanza el servidor de búsqueda, cuando no es la dirección anterior. Vacío: el mismo.",
+        "same": "el mismo",
+        "timeout": "Tiempo de espera máximo",
+        "timeoutHelp": "¿Cuánto tiempo espera IDCP antes de usar la búsqueda en la base de datos en su lugar.",
+        "moveHelp": "Almacenar otra dirección llena el índice de metadatos en el nuevo servidor de inmediato. Cada conjunto de datos buscable se indexa de nuevo en él, uno tras otro; hasta entonces, la búsqueda de contenido dice que se está indexando. Los índices en el servidor antiguo permanecen allí.",
+        "icuOk": "Plugin ICU encontrado",
+        "icuMissing": "el plugin analysis-icu está faltando: instálelo, o las palabras en idiomas escritos sin espacios no se encuentran",
+        "icuUnknown": "no se pudieron ver los plugins",
+        "notElasticsearch": "Esto no parece Elasticsearch: la búsqueda puede no funcionar."
+      },
+      "meta": {
+        "title": "Índice de metadatos",
+        "off": "No se usa un servidor de búsqueda: la búsqueda se ejecuta en la base de datos.",
+        "reconcile": "Comparar cada"
+      },
+      "scan": {
+        "maxMinutes": "Tiempo de escaneo máximo",
+        "maxMinutesHelp": "Un escaneo que dura más tiempo se detiene y guarda lo que encontró hasta ahora.",
+        "maxTables": "Más tablas por escaneo",
+        "maxTablesHelp": "Tablas, colecciones o carpetas que un escaneo enumera como máximo; una fuente más grande se enumera en parte.",
+        "concurrent": "Escaneos simultáneos",
+        "concurrentHelp": "Escaneos que se ejecutan al mismo tiempo (los demás esperan su turno)."
+      },
+      "content": {
+        "title": "Búsqueda de contenido",
+        "intro": "Los propietarios pueden hacer que las filas y textos de un conjunto de datos sean buscables (la pestaña de búsqueda del conjunto de datos). Estos límites evitan que el servidor de búsqueda y Ray se sobrecarguen.",
+        "maxDatasets": "Conjuntos de datos buscables máximo",
+        "maxDatasetsHelp": "Cuando haya tantos como este número, activar uno más se rechaza con un mensaje claro.",
+        "maxIndex": "Tamaño del índice por conjunto de datos",
+        "maxIndexHelp": "El índice se detiene cuando alcanza este tamaño, con un mensaje en su página.",
+        "concurrent": "Escaneos simultáneos",
+        "concurrentHelp": "Los demás esperan en cola.",
+        "cpus": "CPUs por escaneo",
+        "cpusHelp": "Partes de un conjunto de datos indexadas al mismo tiempo. Los escaneos se ejecutan con una prioridad más baja que otros escaneos.",
+        "check": "Buscar cambios externos cada",
+        "checkHelp": "Una comprobación económica para carpetas y conjuntos de datos exportados cambiados fuera de IDCP: solo se indexan de nuevo los archivos cambiados. Las tablas siguen los horarios de indexación de sus propietarios.",
+        "passage": "Longitud del pasaje",
+        "passageHelp": "Los textos largos se cortan en pasajes de aproximadamente esta cantidad de caracteres. Se aplica en la próxima indexación completa.",
+        "overlap": "Sobreposición del pasaje",
+        "overlapHelp": "Caracteres repetidos al inicio del siguiente pasaje, para que una frase cortada en dos aún se encuentre.",
+        "charsUnit": "caracteres",
+        "personal": "Etiquetas que indican datos personales",
+        "personalHelp": "Las columnas con alguna de estas etiquetas se excluyen de la búsqueda de contenido a menos que el propietario las elija. Separe con comas.",
+        "list": "Conjuntos de datos buscables",
+        "checking": "Comprobando…",
+        "checkNow": "Comprobar cambios ahora",
+        "lastCheck": "Última comprobación de cambios externos: {{time}}, {{checked}} conjuntos de datos revisados, {{changed}} cambiados.",
+        "none": "Aún no hay conjuntos de datos buscables.",
+        "dataset": "Conjunto de datos",
+        "status": "Índice",
+        "docs": "Documentos",
+        "size": "Tamaño",
+        "lastIndexed": "Última indexación",
+        "owners": "Propietarios",
+        "run": "ejecución de indexación",
+        "turnOff": "Desactivar",
+        "turnOffConfirm": "¿Desactivar la búsqueda de contenido para {{name}}? Su índice de búsqueda se eliminará. Sus propietarios pueden activarlo nuevamente.",
+        "states": {
+          "ready": "listo",
+          "building": "en proceso de indexación",
+          "indexing": "indexando",
+          "queued": "esperando",
+          "failed": "fallido"
+        },
+        "searchDatasets": "Buscar conjuntos de datos…",
+        "chars_one": "{{count}} carácter",
+        "chars_many": "{{count}} caracteres",
+        "chars_other": "{{count}} caracteres",
+        "listSummary_one": "{{count}} de un máximo de {{max}} · {{size}} en total · {{running}} indexando, {{queued}} esperando",
+        "listSummary_many": "{{count}} de un máximo de {{max}} · {{size}} en total · {{running}} indexando, {{queued}} esperando",
+        "listSummary_other": "{{count}} de un máximo de {{max}} · {{size}} en total · {{running}} indexando, {{queued}} esperando"
+      },
+      "minutes_one": "{{count}} minuto",
+      "minutes_many": "{{count}} minutos",
+      "minutes_other": "{{count}} minutos"
+    },
+    "translation": {
+      "model": {
+        "title": "Modelo de traducción",
+        "help": "Un modelo de chat que sugiere traducciones de los textos de las pantallas, en modo de traducción y para todos los textos faltantes a la vez: cualquier servidor compatible con OpenAI, como vLLM sirviendo Qwen. El servidor de API lo llama; los navegadores nunca lo hacen.",
+        "url": "Dirección",
+        "name": "Modelo",
+        "key": "Clave de API",
+        "keySet": "establecer (ingrese uno nuevo para cambiarlo)",
+        "clearKey": "Eliminar",
+        "temperature": "Temperatura",
+        "concurrency": "Solicitudes simultáneas",
+        "concurrencyHelp": "por servidor, al traducir todos los textos faltantes",
+        "batch": "Textos por solicitud",
+        "batchHelp": "textos enviados juntos en una sola solicitud",
+        "timeout": "Espera más larga",
+        "seconds": "segundos",
+        "extra": "Campos adicionales de la solicitud",
+        "extraHelp": "Un objeto JSON añadido a cada solicitud, por ejemplo: {\"chat_template_kwargs\": {\"enable_thinking\": false}} para un modelo Qwen3 en vLLM.",
+        "test": "Probar",
+        "testing": "Probando…",
+        "testHelp": "Pregunta a cada servidor, incluso aquellos que están apagados. Usa la configuración guardada: guarda primero.",
+        "testOk": "Respondido en {{ms}} ms:",
+        "servers": "Servidores",
+        "on": "Encendido",
+        "add": "Añadir un servidor",
+        "remove": "Eliminar",
+        "serversHelp": "Cada uno: una API compatible con OpenAI que termina en /v1 (vLLM: http://<host>:8000/v1) y el nombre del modelo que sirve (vLLM: --served-model-name). Los servidores que están encendidos comparten el trabajo: los textos individuales se turnan y todos los textos faltantes se distribuyen entre ellos; uno que deje de responder se ignora. La clave de API solo si el servidor la requiere (mantenida encriptada).",
+        "prompt": "Prompt",
+        "promptHelp": "Lo que el modelo es informado antes de los textos; {language} se convierte en el nombre en inglés del idioma. IDCP luego envía los textos como JSON ({\"glossary\": {…}, \"texts\": [{\"id\", \"text\", \"key\", \"screen\", \"element\", \"nearby\"}]}); el prompt debe pedir solo un objeto JSON, cada id de texto como la clave y su traducción como el valor.",
+        "serverPromptHelp": "Este servidor propio prompt, para un modelo que necesita otras palabras; vacío: el prompt compartido anterior.",
+        "promptButton": "Prompt",
+        "ownPrompt": "Prompt propio",
+        "defaultPrompt": "Usar el predeterminado nuevamente",
+        "promptOwn": "editado: guardado como escrito",
+        "promptFallback": "el predeterminado: editar el texto para cambiarlo"
+      },
+      "lang": {
+        "screens": "Traducir en las pantallas",
+        "bulk": "Traducir {{count}} textos faltantes con el modelo",
+        "stop": "Detener",
+        "export": "Exportar archivos",
+        "write": "Escribir en la fuente",
+        "writeHelp": "Escribir los archivos en frontend/src/locales en el servidor de API (necesita IDFP_LOCALES_DIR; una máquina de desarrollo).",
+        "written": "{{count}} archivos escritos en {{folder}}.",
+        "summary": "{{total}} textos: {{file}}% desde los archivos, {{reviewed}}% revisados aquí, {{draft}}% borradores, {{missing}}% faltantes (mostrados en inglés).",
+        "cols": "textos · archivos / revisados / borradores / faltantes",
+        "row": "{{file}} / {{reviewed}} / {{draft}} / {{missing}}",
+        "dict": "diccionario (textos compartidos)",
+        "job": {
+          "running": "El modelo está traduciendo: {{done}} de {{total}} textos, {{failed}} fallidos.",
+          "done": "Se tradujeron {{done}} de {{total}} textos como borradores; {{failed}} fallidos.",
+          "stopped": "Se detuvo después de {{done}} de {{total}} textos; {{failed}} fallidos.",
+          "failed": "La traducción se detuvo con un error después de {{done}} de {{total}} textos."
+        },
+        "serverDone": "{{done}} textos",
+        "serverStopped": "se detuvo después de {{done}} textos (sin respuesta)",
+        "useAll": "Todo el servidor que está encendido",
+        "useHelp": "El modelo que traduce los textos faltantes",
+        "off": "apagado",
+        "server": "mensajes del servidor",
+        "words": "palabras del servidor",
+        "serverEdit": "Editar los mensajes del servidor",
+        "serverClose": "Cerrar los mensajes del servidor",
+        "serverHelp": "Errores y notificaciones que envía el servidor: no están en las pantallas, por lo tanto el modo de traducción no puede alcanzarlos; el botón del modelo arriba también los traduce.",
+        "serverFind": "Buscar un mensaje",
+        "serverEnglish": "Inglés",
+        "serverText": "Traducción",
+        "serverArea": "Tipo",
+        "serverStateLabel": "Estado",
+        "serverState": {
+          "missing": "faltante",
+          "draft": "borrador (modelo)",
+          "reviewed": "revisado aquí",
+          "file": "desde el archivo"
+        },
+        "serverSaveHelp": "Una traducción se guarda cuando sales del campo; un campo vacío vuelve al texto del archivo (inglés si no hay ninguno). Mantén {0}, {1} … como están: el servidor coloca nombres y números allí.",
+        "serverBulk": "Traduce {{count}} mensajes del servidor faltantes con el modelo",
+        "serverBulkHelp": "Solo los mensajes y palabras del servidor, como bocetos, con el servidor elegido en la lista al lado (o cada servidor que esté activo). El progreso se muestra en la parte superior de este panel."
+      },
+      "languages": {
+        "textsCode": "el código propio",
+        "textsFiles": "archivos de la fuente + guardados aquí",
+        "textsSaved": "guardados aquí",
+        "always": "siempre activo",
+        "default": "predeterminado",
+        "defaultHelp": "El idioma predeterminado no puede ser eliminado: elige otro predeterminado en General primero.",
+        "takenOut": "eliminado",
+        "putBack": "Volver a colocar",
+        "removeSourceConfirm": "¿Sacar {{label}} de los menús de idioma? Sus archivos permanecen en la fuente y sus textos guardados aquí: Volver a colocar lo devuelve a su estado original. Las personas que lo eligieron ven el idioma predeterminado.",
+        "title": "Idiomas",
+        "help": "Los idiomas que las personas pueden elegir para las pantallas. El inglés siempre está presente: cada texto que no tiene un idioma muestra en inglés. Cualquier otro idioma puede ser eliminado (deja los menús de idiomas; sus textos permanecen) y agregado de nuevo. Un idioma con archivos en la fuente muestra esos, con lo que se guarda aquí sobre ellos; uno agregado aquí muestra los textos guardados aquí (modo de traducción, o el modelo de abajo). La exportación da los archivos de un idioma, para poner en la fuente.",
+        "code": "Código",
+        "label": "Nombre en su menú",
+        "name": "Nombre en inglés",
+        "addedBy": "Agregado por",
+        "add": "Añadir el idioma",
+        "remove": "Quitar",
+        "removeConfirm": "¿Quitar {{label}} de los menús de idiomas? Sus textos guardados permanecen: agregarlo nuevamente los trae de vuelta. Las personas que lo eligieron ven el idioma predeterminado.",
+        "formHelp": "Código: el código ISO 639 del idioma, 2 o 3 letras pequeñas (zh, de, ko …): los navegadores en ese idioma lo obtienen por sí mismos. Nombre en su menú: como escriben las personas de ese idioma (中文). Nombre en inglés: lo que se le dice al modelo (Chinese).",
+        "texts": "Textos"
+      },
+      "import": {
+        "button": {
+          "label": "Importar archivos",
+          "help": "Tomar textos de archivos de localización: una exportación de esta pestaña (locales-<code>.zip), por ejemplo, de una versión anterior de IDCP; tú eliges qué textos tomar"
+        },
+        "title": "Importar textos: {{lang}}",
+        "help": "Elige una exportación de esta pestaña (locales-<code>.zip) o sus archivos .json (<code>/common.json …, <code>.json, server-messages.<code>.json), por ejemplo los archivos de una versión anterior de IDCP. Cada texto se compara con lo que muestra ahora la aplicación: solo los que difieren se listan. Los textos que IDCP ya no tiene, y los textos cuyos valores o etiquetas ({0}, {{name}}, <b>) no coincidan con el inglés actual, se omiten.",
+        "notJson": "{{file}} no es un archivo JSON",
+        "otherLanguages": "Los archivos contienen varios idiomas ({{langs}}) pero no este: elige los archivos de este idioma.",
+        "oneLanguage": "Los archivos son para {{from}}; se comparan con {{to}}.",
+        "summary": "{{files}} archivos, {{texts}} textos: {{same}} los mismos que ahora, {{gone}} ya no en IDCP, {{unfit}} con otros valores o etiquetas que el inglés actual; {{differ}} difieren (listados a continuación).",
+        "find": "Buscar un texto",
+        "kind": "¿Qué",
+        "kinds": {
+          "new": "faltante ahora",
+          "changed": "diferente ahora"
+        },
+        "area": "Área",
+        "english": "Inglés",
+        "now": "Ahora",
+        "none": "(Inglés)",
+        "fromFile": "En el archivo",
+        "reviewed": "Guardar como revisado (de lo contrario como bocetos)",
+        "take": "Tomar {{count}} textos elegidos",
+        "cancel": "Cancelar",
+        "close": "Cerrar",
+        "saved": "{{count}} textos guardados: todos los usuarios los ven ahora.",
+        "refused": "{{count}} rechazados (otros valores o etiquetas que el inglés actual)."
+      }
+    }
+  },
+  "users": {
+    "resetPassword": {
+      "title": "Restablecer contraseña",
+      "confirm": "Restablecer",
+      "message": "Dar a {{user}} la contraseña 12345678? Su contraseña actual deja de funcionar; se les pide que elijan una nueva después de iniciar sesión.",
+      "doneTitle": "Contraseña temporal",
+      "doneMessage": "Contraseña temporal para {{user}}:\n\n{{password}}\n\nSolo se muestra ahora: envíela. Eligen una contraseña nueva en su página de cuenta."
+    },
+    "pending": {
+      "title": "Esperando aprobación ({{n}})",
+      "asked": "solicitado {{time}}",
+      "roleToGive": "Rol a asignar",
+      "approve": "Aprobar",
+      "reject": "Rechazar",
+      "rejectTitle": "Rechazar solicitud",
+      "rejectMessage": "Rechazar la solicitud de cuenta de {{user}}?"
+    },
+    "table": {
+      "search": "Buscar nombre o correo…",
+      "empty": "No hay usuarios.",
+      "you": "(usted)",
+      "ownRole": "Otro administrador debe cambiar su rol"
+    },
+    "fields": {
+      "userId": "ID de usuario",
+      "email": "Correo",
+      "name": "Nombre",
+      "role": "Rol",
+      "status": "Estado",
+      "flows": "Flujos",
+      "operators": "Operadores",
+      "added": "Agregado"
+    },
+    "status": {
+      "active": "activo",
+      "disabled": "deshabilitado"
+    },
+    "filter": {
+      "active": "Activo",
+      "disabled": "Deshabilitado"
+    },
+    "actions": {
+      "edit": "Editar",
+      "editTip": "Editar nombre o rol",
+      "resetPassword": "Restablecer contraseña",
+      "resetPasswordTip": "Restablecer la contraseña a 12345678",
+      "enable": "Habilitar",
+      "enableTip": "Habilitar esta cuenta (pueden iniciar sesión nuevamente)",
+      "disable": "Deshabilitar",
+      "disableTip": "Deshabilitar esta cuenta (ya no pueden iniciar sesión)"
+    },
+    "form": {
+      "editTitle": "Editar {{user}}",
+      "userIdPlaceholder": "vacío: desde el correo",
+      "userIdHelp": "Para iniciar sesión (o el correo). 3-32 caracteres: letras, dígitos, . _ -",
+      "ownRole": "(otro administrador cambia su propio rol)",
+      "password": "Contraseña",
+      "newPassword": "Nueva contraseña",
+      "passwordHelp": "Al menos {{n}} caracteres.",
+      "newPasswordHelp": "Dejar en blanco para mantener la actual.",
+      "passwordAgain": "Contraseña nuevamente",
+      "passwordMismatch": "Diferente de la contraseña anterior.",
+      "passwordsDiffer": "Las dos contraseñas son diferentes."
+    },
+    "title": "Usuarios",
+    "add": "Agregar usuario",
+    "roles": {
+      "viewer": {
+        "label": "Visualizador",
+        "what": "ve todo, no cambia nada"
+      },
+      "engineer": {
+        "label": "Ingeniero",
+        "what": "crea flujos y operadores; modifica y ejecuta solo los que posee o edita en colaboración"
+      },
+      "admin": {
+        "label": "Administrador",
+        "what": "modifica y ejecuta todo, gestiona usuarios, decide qué operadores son oficiales"
+      }
+    },
+    "roleItem": "<b>{{label}}</b>: {{what}}",
+    "rolesEnd": ".",
+    "intro": "Un cambio de rol se aplica inmediatamente. Las cuentas desactivadas no pueden iniciar sesión; lo que poseen permanece (entregue en su página)."
+  },
+  "audit": {
+    "title": "Registro de auditoría",
+    "intro": "Cada cambio y acción sensible, más recientes primero: quién, qué, en qué elemento, con detalles. La búsqueda coincide con la persona, la acción y el elemento.",
+    "search": "Buscar persona, acción o elemento…",
+    "fields": {
+      "when": "Cuando",
+      "person": "Persona",
+      "action": "Acción",
+      "item": "Elemento",
+      "details": "Detalles"
+    },
+    "periods": {
+      "any": "En cualquier momento",
+      "day": "Últimas 24 horas",
+      "week": "Últimos 7 días",
+      "month": "Últimos 30 días",
+      "quarter": "Últimos 90 días"
+    }
+  },
+  "usage": {
+    "title": "Uso",
+    "kpi": {
+      "runs": "Ejecuciones",
+      "failed": "Fallidas ({{pct}})",
+      "runTime": "Tiempo de ejecución",
+      "spaceUsed": "Espacio utilizado por estas ejecuciones"
+    },
+    "perFlow": "Por flujo",
+    "perPerson": "Por persona",
+    "perDay": "Por día",
+    "slowSteps": {
+      "title": "Pasos que toman más tiempo",
+      "help": "Total y tiempo promedio por elemento de cada paso del flujo (los elementos en paralelo se suman: el total es el trabajo, no el tiempo de espera)."
+    },
+    "fields": {
+      "flow": "Flujo",
+      "startedBy": "Iniciado por",
+      "day": "Día",
+      "step": "Paso",
+      "items": "Elementos",
+      "total": "Total",
+      "perItem": "Por elemento",
+      "runs": "Ejecuciones",
+      "failed": "Fallidas",
+      "failureRate": "Tasa de fallos",
+      "runTime": "Tiempo de ejecución",
+      "spaceUsed": "Espacio utilizado"
+    },
+    "units": {
+      "hours": "{{n}} h",
+      "minutes": "{{n}} min",
+      "seconds": "{{n}} s"
+    },
+    "lastDays_one": "último {{count}} día",
+    "lastDays_many": "últimos {{count}} días",
+    "lastDays_other": "últimos {{count}} días"
+  },
+  "transfer": {
+    "title": "Copia de seguridad y transferencia",
+    "intro": "Exportar flujos, operadores, fuentes de datos, backend de almacenamiento y documentos en un solo archivo, e importar tal archivo aquí o en otro servidor IDCP. La importación nunca elimina nada; puedes ver qué ocurrirá antes de que se escriba algo.",
+    "kinds": {
+      "flows": {
+        "title": "Flujos",
+        "search": "Buscar flujos…"
+      },
+      "operators": {
+        "title": "Operadores",
+        "search": "Buscar operadores…"
+      },
+      "datasources": {
+        "title": "Fuentes de datos",
+        "search": "Buscar fuentes de datos…"
+      },
+      "storage": {
+        "title": "Almacenamiento",
+        "search": "Buscar almacenamiento…"
+      },
+      "docs": {
+        "title": "Documentos",
+        "search": "Buscar documentos…"
+      },
+      "datasets": {
+        "title": "Conjuntos de datos",
+        "search": "Buscar conjuntos de datos…"
+      },
+      "check_rules": {
+        "title": "Reglas de comprobación",
+        "search": "Buscar reglas de comprobación…"
+      }
+    },
+    "itemKinds": {
+      "flow": "flujo",
+      "operator": "operador",
+      "operator_working_copy": "copia de trabajo del operador",
+      "datasource": "fuente de datos",
+      "storage": "backend de almacenamiento",
+      "doc": "página de documentos",
+      "dataset": "configuración del conjunto de datos",
+      "check_rule": "regla de comprobación"
+    },
+    "fields": {
+      "flow": "Flujo",
+      "published": "Publicado",
+      "workingCopy": "Copia de trabajo",
+      "operator": "Operador",
+      "shape": "Forma",
+      "version": "Versión",
+      "package": "Paquete",
+      "kind": "Tipo",
+      "dataSource": "Fuente de datos",
+      "connector": "Conector",
+      "backend": "Backend",
+      "tier": "Nivel",
+      "page": "Página",
+      "address": "Dirección",
+      "draft": "Borrador",
+      "name": "Nombre",
+      "result": "Resultado",
+      "willBe": "Será",
+      "note": "Nota"
+    },
+    "notYet": "aún no",
+    "yes": "sí",
+    "draft": "borrador",
+    "export": {
+      "title": "Exportar",
+      "versions": {
+        "label": "Versiones",
+        "all": "todas las versiones (la historia completa de flujos y operadores)",
+        "latest": "solo la última versión"
+      },
+      "workingCopies": {
+        "label": "Copias de trabajo",
+        "check": "incluye las copias de trabajo no publicadas de flujos y operadores"
+      },
+      "dependencies": {
+        "label": "Incluir qué flujos utilizan",
+        "check": "los operadores, fuentes de datos y backends de almacenamiento que utilizan los flujos elegidos"
+      },
+      "secrets": {
+        "label": "Incluir secretos",
+        "check": "contraseñas y claves de fuentes de datos y almacenamiento",
+        "warning": "El archivo contendrá contraseñas y claves en texto plano: guárdelo tan seguro como los sistemas mismos."
+      },
+      "exporting": "Exportando…",
+      "button_one": "Exportar {{count}} elemento",
+      "button_many": "Exportar {{count}} elementos",
+      "button_other": "Exportar {{count}} elementos"
+    },
+    "import": {
+      "title": "Importar",
+      "file": "Archivo de exportación",
+      "exists": {
+        "flows": "Un flujo que existe aquí",
+        "working_copies": "Una copia de trabajo que existe aquí",
+        "datasources": "Una fuente de datos que existe aquí",
+        "storage": "Un backend de almacenamiento que existe aquí",
+        "docs": "Una página de documentos que existe aquí",
+        "datasets": "Un conjunto de datos que existe aquí"
+      },
+      "datasetPolicy": {
+        "keep": "mantiene sus configuraciones; solo lo que le falta se completa",
+        "replace": "recibe las configuraciones importadas"
+      },
+      "flowPolicy": {
+        "version": "recibe las versiones que le faltan (o, si su historia difiere, la versión más reciente del archivo como su siguiente versión)",
+        "skip": "se deja como está (solo se agregan las versiones que le faltan)"
+      },
+      "policy": {
+        "keep": "se mantiene como está",
+        "replace": "se reemplaza por el importado"
+      },
+      "operators": {
+        "label": "Operadores",
+        "help": "Una versión que existe aquí nunca se cambia: el mismo código se salta, el código diferente se reporta."
+      },
+      "reading": "Leyendo…",
+      "preview": "Vista previa",
+      "importing": "Importando…",
+      "import": "Importar",
+      "manifest": "Archivo exportado {{at}} por {{by}}.",
+      "manifestSecrets": "Archivo exportado {{at}} por {{by}} · contiene secretos.",
+      "search": "Buscar elementos…",
+      "outcome": {
+        "done": "hecho",
+        "kept": "mantenido",
+        "failed": "fallido"
+      }
+    }
+  },
+  "account": {
+    "title": "Cuenta",
+    "resetBanner": "Un administrador reinició tu contraseña. Elige una nueva abajo.",
+    "tabs": {
+      "profile": "Perfil",
+      "password": "Contraseña",
+      "prefs": "Preferencias"
+    },
+    "profile": {
+      "userId": "ID de usuario",
+      "email": "Correo electrónico",
+      "role": "Rol",
+      "roleNote": "(los administradores cambian roles)",
+      "memberSince": "Miembro desde",
+      "name": "Nombre",
+      "namePlaceholder": "Tu nombre",
+      "saved": "Guardado."
+    },
+    "password": {
+      "current": "Contraseña actual",
+      "new": "Nueva contraseña",
+      "newPlaceholder": "al menos {{n}} caracteres",
+      "again": "Nueva contraseña nuevamente",
+      "change": "Cambiar contraseña",
+      "differ": "Las dos nuevas contraseñas son diferentes.",
+      "changed": "Contraseña cambiada."
+    },
+    "mine": {
+      "flows": {
+        "tab": "Mis flujos",
+        "search": "Buscar mis flujos…",
+        "empty": "Aún no tienes flujos.",
+        "notYet": "todavía no",
+        "never": "nunca"
+      },
+      "operators": {
+        "tab": "Mis operadores",
+        "search": "Buscar mis operadores…",
+        "empty": "Aún no tienes operadores."
+      },
+      "runs": {
+        "tab": "Mis ejecuciones",
+        "search": "Buscar ID de ejecución o nombre de flujo…",
+        "empty": "Aún no has iniciado ejecuciones.",
+        "workingCopy": "Copia de trabajo"
+      }
+    },
+    "fields": {
+      "flow": "Flujo",
+      "description": "Descripción",
+      "published": "Publicado",
+      "lastRun": "Última ejecución",
+      "operator": "Operador",
+      "kind": "Tipo",
+      "shape": "Forma",
+      "latest": "Último",
+      "run": "Ejecución",
+      "status": "Estado",
+      "started": "Iniciado"
+    },
+    "prefs": {
+      "language": "Idioma",
+      "rememberSearches": "Recuerda búsquedas en tablas para",
+      "rememberHelp": "Las tablas mantienen su búsqueda, filtros y página durante este tiempo después de que las hayas usado por última vez; el ordenamiento y las filas por página siempre se mantienen. Guardado en este navegador.",
+      "memory": {
+        "never": "Nunca",
+        "m15": "15 minutos",
+        "h1": "1 hora",
+        "h4": "4 horas",
+        "d1": "1 día",
+        "w1": "1 semana"
+      },
+      "sound": {
+        "label": "Sonido de alarma",
+        "check": "Reproduce el sonido de alarma en este navegador",
+        "help": "Cuando llegue una nueva notificación (si un administrador subió un sonido). Los navegadores reproducen sonidos solo después de que hayas hecho clic en alguna parte de la página."
+      },
+      "theme": {
+        "label": "Tema",
+        "system": "Coincide con mi navegador",
+        "light": "Claro",
+        "dark": "Oscuro",
+        "help": "Guardado con tu cuenta, por lo que lo seguirá a otros navegadores. Indigo: una barra y barra lateral de color índigo alrededor de un área de trabajo clara. Coincide con mi navegador usa Claro u Oscuro según la configuración de apariencia de tu navegador (por defecto, sigue la computadora).",
+        "indigo": "Indigo"
+      },
+      "dateFormat": {
+        "label": "Formato de fecha y hora",
+        "default": "Predeterminado de la plataforma ({{sample}})",
+        "help": "Cómo se escriben las fechas y horas en todo IDCP. Guardado con tu cuenta."
+      }
+    }
+  },
+  "login": {
+    "language": "Idioma",
+    "requested": "<b>Solicitud enviada.</b> Un administrador aprobará tu cuenta y elegirá su rol. Puedes iniciar sesión una vez que sea aprobada.",
+    "backToSignIn": "Volver a iniciar sesión",
+    "createAccount": "Crear una cuenta",
+    "userId": "ID de usuario",
+    "userIdHelp": "Para iniciar sesión. 3-32 caracteres: letras, dígitos, . _ -",
+    "name": "Nombre",
+    "email": "Correo electrónico",
+    "userIdOrEmail": "ID de usuario o correo electrónico",
+    "password": "Contraseña",
+    "passwordAgain": "Contraseña nuevamente",
+    "passwordsDiffer": "Las dos contraseñas son diferentes.",
+    "requestAccount": "Solicitar cuenta",
+    "signIn": "Iniciar sesión",
+    "haveAccount": "¿Ya tienes una cuenta? <action>Iniciar sesión</action>",
+    "welcome": "¡Bienvenido de vuelta!",
+    "welcomeSub": "Iniciar sesión en {{name}}",
+    "registerSub": "Solicitar cuenta: un administrador la aprueba y elige tu rol.",
+    "requestSent": "Solicitud enviada",
+    "showPassword": "Mostrar contraseña",
+    "hidePassword": "Ocultar contraseña",
+    "remember": "Recuérdame",
+    "forgot": "¿Olvidaste tu contraseña?",
+    "forgotText": "Las contraseñas no se reinician por correo electrónico. Pide a un administrador que establezca una nueva para ti (Administrador → Usuarios); luego puedes cambiarla en Cuenta.",
+    "newPasswordMin": "Contraseña (al menos {{n}} caracteres)",
+    "askAdmin": "¿No tienes cuenta? Pide a tu administrador de plataforma.",
+    "hero": {
+      "headline": "De datos brutos a",
+      "highlight": "conjuntos de datos confiables",
+      "tagline": "Conecta tus fuentes de datos, construye flujos que limpien, filtren y dedupliquen datos a gran escala en Ray, verifica su calidad y publique conjuntos de datos versionados que sus equipos puedan encontrar y reutilizar."
+    },
+    "features": {
+      "catalog": {
+        "title": "Catálogo de datos",
+        "text": "Encuentra conjuntos de datos con su esquema, propietarios y linaje."
+      },
+      "pipelines": {
+        "title": "Tuberías de datos",
+        "text": "Construye flujos paso a paso y ejecútalos en Ray a cualquier escala."
+      },
+      "quality": {
+        "title": "Calidad de datos",
+        "text": "Verificaciones en cada conjunto de datos, para que los datos malos nunca se envíen."
+      },
+      "connections": {
+        "title": "Conexiones de datos",
+        "text": "Lee y escribe bases de datos, almacenes de objetos y servidores de archivos."
+      }
+    },
+    "noAccount": "¿No tienes cuenta? <action>Registrarse</action>",
+    "footer": "© {{year}} {{name}}",
+    "version": "Versión {{version}}"
+  },
+  "notifications": {
+    "title": "Notificaciones",
+    "intro": "Todo lo que ha llegado a tu campana en los últimos {{days}} días. La campana misma muestra solo los últimos 30.",
+    "search": "Buscar mensajes…",
+    "event": "Evento",
+    "message": "Mensaje",
+    "new": "Nuevo",
+    "events": {
+      "run": {
+        "failed": "Ejecución fallida",
+        "succeeded": "Ejecución exitosa",
+        "stuck": "Ejecución bloqueada"
+      },
+      "storage": {
+        "down": "Almacenamiento inactivo",
+        "up": "Almacenamiento activo"
+      },
+      "user": {
+        "registered": "Solicitud de cuenta"
+      },
+      "backup": {
+        "done": "Copia de seguridad completada",
+        "failed": "Copia de seguridad fallida"
+      },
+      "cleanup": {
+        "done": "Limpieza completada"
+      },
+      "scheduler": {
+        "takeover": "Programador movido"
+      },
+      "check": {
+        "failed": "Verificación fallida"
+      },
+      "dataset": {
+        "late": "Dataset retrasado"
+      },
+      "impact": {
+        "notice": "Notificación de cambio"
+      },
+      "schema": {
+        "changed": "Esquema cambiado"
+      }
+    }
+  }
+}

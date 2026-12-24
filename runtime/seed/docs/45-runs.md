@@ -118,7 +118,7 @@ From top to bottom:
 - **Header**: the run id, its status (with a **stuck** badge when it is stuck), the flow (link) and the version it ran ("v3" or "working copy"), how it started (`manual`, `schedule`, `sensor`), "recompute from *step*" and "sample of *N*" when used, and the **size** of its files ("1.2 GB in 340 files"; hover for the size per step). On the right, the buttons your status allows.
 - **Banners**: the run used the working copy (and when it was saved); the run used an older version than the current one; "Superseded by" a newer run; its files were deleted (when and by whom); the **error** in red (why the run failed); a yellow **warning** when it succeeded with tolerated failed items.
 - A line with when it was created, who started it (their User ID; not shown for scheduled and sensor runs), how long it took, and the item counts.
-- **Quality checks** (when the flow has checks): one line per check with **Result** (passed, failed, not checked), **Step** (or "check of the dataset *name*" for a check set on a dataset), **Check**, **Severity** and **Detail** (for example "1 of 4 rows empty (25.00 %)"). Filter by result. The checks themselves are explained in [Building flows](/docs/building-flows) and [Data quality](/docs/data-quality).
+- **Quality checks** (when the flow has checks): one line per check with **Result** (passed, failed, not checked), **Step** (or "check of the dataset *name*" for a check set on a dataset), **Check**, **Severity** and **Detail** (for example "1 of 4 rows empty (25.00 %)"). Filter by result. The checks themselves are explained in [Building flows](/docs/building-flows) and [Check results](/docs/data-quality).
 - The **graph**: the flow exactly as this run ran it, with live counts per step. **Click a step** to show only its items; click it again to show all.
 - The **Re-run** bar, then three tabs: **Items**, **Logs**, **Versions used**.
 
@@ -209,4 +209,4 @@ In more detail:
 
 Which runs to delete: test runs of the working copy, failed runs you have understood, and old runs of flows that run every day. Keep the runs that hold an exported dataset's current version (IDCP refuses to delete them anyway).
 
-An admin can also have old run files deleted automatically, keeping each flow's newest runs: see [Administration](/docs/administration) and [Storage](/docs/storage).
+An admin can also have old run files deleted automatically, keeping each flow's newest runs: see [Settings → Cleanup](/docs/settings#cleanup) and [Storage](/docs/storage).

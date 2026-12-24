@@ -1,5 +1,5 @@
 # Running on Ray
-<!-- section: admin -->
+<!-- section: more -->
 
 You never write Ray code in IDCP. You write an operator for **one item**; IDCP and Ray run many copies of it at once on many machines. This page explains, from the beginning, what happens and what each setting in a step's **Execution** tab changes.
 
@@ -36,6 +36,7 @@ Open the flow, click a step, open the **Execution** tab. Each field is empty at 
 | **CPUs per task** | `resources.num_cpus` | the operator's own value, else 1 | `ray_tasks`, `ray_actors` | CPUs each task or actor reserves |
 | **GPUs per task** | `resources.num_gpus` | the operator's own value, else 0 | `ray_tasks`, `ray_actors` | GPUs each task or actor reserves |
 | *(YAML only)* | `resources.memory` | none | `ray_tasks`, `ray_actors` | memory each task or actor reserves, in bytes |
+| **GPU memory per task (GB)** | `resources.gpu_memory_gb` | none (not checked) | `ray_tasks`, `ray_actors` | free GPU memory a task needs before it starts (checked, not reserved) |
 | **Item cache** | `cache` | on (off when the operator says `deterministic = False`) | all | reuse earlier results of identical items |
 
 Replicas, batch size, max in flight and max attempts must be whole numbers of 1 or more; saving refuses anything else. CPUs and GPUs may be fractions (steps of 0.25 in the editor).
@@ -201,7 +202,7 @@ What each task or actor **reserves** on a node. Defaults: what the operator decl
 - GPUs: 1 = a whole GPU; 0.5 lets two small models share one GPU.
 - These are **reservations, not limits**: Ray does not stop a task from using more. Ask for what you actually use, or the node gets overloaded.
 - `local` steps ignore them.
-- **GPU steps need GPU workers that run the GPU image** `idcp-ray-gpu` (one image for the head and the workers; use it on the head too). They have PyTorch with CUDA, sentence-transformers and transformers, so operators like `text_embed` need no install on the nodes (the operator page shows *image* in the requirements check). Start each GPU machine with `--gpus all` and `NUM_GPUS` (install/ray-cluster.md, steps 6b and 7b). Each GPU is offered as 1; Ray runs a step that asks for 1 GPU only on a machine with a free GPU. With 4 GPUs and *Replicas* 4, each GPU gets one actor.
+- **GPU steps need GPU workers that run the GPU image** `idcp-ray-gpu-ocrfix:1.3.1` (one image for the head and the workers, for all GPU flows, the ocrfix flows included; use it on the head too; the CPU image `idcp-ray` has no PyTorch or CUDA). They have PyTorch with CUDA, sentence-transformers and transformers, so operators like `text_embed` need no install on the nodes (the operator page shows *image* in the requirements check). Start each GPU machine with `--gpus all` and `NUM_GPUS` (install/ray-cluster.md, steps 6b and 7b). Each GPU is offered as 1; Ray runs a step that asks for 1 GPU only on a machine with a free GPU. With 4 GPUs and *Replicas* 4, each GPU gets one actor.
 - **Models** come from IDCP storage: put the model's folder in, e.g., `cold:/models/<name>`, and give the operator `idfp://cold/models/<name>`. The operator copies it once to each machine's model cache (`idfp.models.local_model`) and reuses it in later runs; no machine downloads anything from the internet.
 
 Example on the local cluster (8 CPUs), `ray_tasks`, max in flight 16:
@@ -217,6 +218,22 @@ Example on the local cluster (8 CPUs), `ray_tasks`, max in flight 16:
 ### Memory
 
 Memory can be reserved in bytes, in the operator's `resources` (`{"memory": 4_000_000_000}`) or in the flow's YAML on the step (`resources: {memory: 4000000000}`); the editor has no field for it. Ray then places the task only on a node with that much memory not yet reserved. Useful for big-memory steps, so that Ray does not put three 6 GB tasks on one 16 GB node.
+
+### GPU memory
+
+Ray counts GPUs, not their memory. If a GPU machine is also used by programs outside IDCP (someone's training job, another vLLM), Ray still hands its GPU to a step, and the step's model then runs out of memory halfway, with a long CUDA error.
+
+**GPU memory per task (GB)** (`resources.gpu_memory_gb`) prevents that. Before the step's `setup()` (before the model loads), the worker reads with `nvidia-smi` how much memory is free on the GPU Ray gave it. Programs outside Ray count too. If less is free than the step needs, the model is not loaded and the step's items fail at once with a clear message, for example:
+
+> GPU 0 (RTX 4090) on 10.0.0.3 has 4.1 GB free of 24.0 GB, but the step needs 16 GB (resources.gpu_memory_gb). Another program is using this GPU: run again when it is free, or lower GPU memory
+
+- Set it in the step's **Execution** settings, or in YAML: `resources: {num_gpus: 1, gpu_memory_gb: 16}`. An operator can declare it in its own `resources`.
+- Only steps that reserve a GPU (*GPUs per task* above 0) are checked. Empty: no check (as before).
+- It is checked when the operator is set up: once per worker process, and with `ray_actors` once per replica. While the GPU is still short, each new batch checks again, so the step can go on once the other program is done. Items that failed meanwhile can be run again with **Retry failed items**.
+- It is a **check, not a reservation**: Ray does not keep the memory free for the step. Two GPU steps that start at the same moment on the same GPU can both pass.
+- A run is **refused when it starts** only if no GPU of the cluster has that much memory in total ("asks for 40 GB of GPU memory, but the largest GPU of the cluster has 24.0 GB"). Free memory changes all the time, so it is not judged at run start.
+- How much to ask for: the model's size plus some room for the batch. The Dashboard's cluster page shows each GPU's memory use now.
+- If a worker cannot run `nvidia-smi`, the check is skipped with a warning in the worker log.
 
 ### Item cache
 
@@ -375,6 +392,7 @@ steps:
 | Slow, but the cluster is mostly idle | *Max batches in flight* (or *Replicas*) too low | raise it |
 | Slow, and every CPU is busy | the cluster is the limit | add workers, or lower CPUs per task if your code uses fewer |
 | The first batch of a step takes minutes, later ones are quick | packages (*requirements*) are being installed on the worker | normal, once per worker |
+| Items fail with "GPU 0 … has 4.1 GB free …, but the step needs 16 GB" | another program uses that GPU | wait until it is done and **Retry failed items**, or lower *GPU memory per task* if the model needs less |
 | Workers die, items retry with "worker crashed" or "out of memory" | items too big for memory | smaller batch size, stream the input (`item.rows()`), reserve `memory` |
 | A model loads again and again | strategy `ray_tasks` | use `ray_actors` |
 | GPU step is slow | one item per call | use `process_batch` and a bigger batch size |

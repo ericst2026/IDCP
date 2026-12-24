@@ -25,7 +25,7 @@ class DatasourceWrite(Operator):
     e.g. "{file}" writes each input file to its own collection."""
 
     name = "datasource_write"
-    version = "1.0.1"
+    version = "1.1.1"
     category = "sink"
     description = "Write rows to any data source: insert or upsert by key (databases, indexes, vector stores), publish (topics, queues), files."
     shape = "sink"

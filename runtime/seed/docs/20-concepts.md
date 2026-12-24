@@ -262,11 +262,11 @@ A run can succeed and still produce bad data: an empty table, missing values, du
   - **row rules**: a condition each row must meet, such as `amount >= 0 and status != "void"`;
   - **dataset rules**: a condition on totals, such as `count_distinct(order_id) == count()`.
 
-  Rules have versions, owners and co-editors, like operators. A check uses one version until you update it. Details: [Data quality](/docs/data-quality).
+  Rules have versions, owners and co-editors, like operators. A check uses one version until you update it. Details: [Check rules](/docs/check-rules).
 
 Example: dataset `ds:shop-pg/orders_clean` has the error check *`order_id` is unique*. A run that writes a duplicate fails. The owners are notified, and flows reading the data keep using the last good version.
 
-See [Data quality](/docs/data-quality).
+See [Check results](/docs/data-quality) and [Check rules](/docs/check-rules).
 
 ## Freshness
 
@@ -274,7 +274,7 @@ A **freshness** rule says how often a dataset must be written, in whole hours, f
 
 Example: `orders_clean` should be refreshed nightly, so its rule is 26 hours: a 2-hour margin over the nightly schedule.
 
-See [Data quality](/docs/data-quality), *Freshness*.
+See [Check results → Freshness](/docs/data-quality#freshness).
 
 ## Lineage
 
@@ -311,4 +311,4 @@ The **bell** at the top right lists what happened that concerns you:
 
 Admins can also send notifications to chat tools and webhooks.
 
-See [Administration](/docs/administration), *The bell: notifications in IDCP*.
+See [The bell](/docs/administration#the-bell-notifications-in-idcp) in Administration.

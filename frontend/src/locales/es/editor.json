@@ -1,1 +1,503 @@
-{}
+{
+  "loading": "Cargando…",
+  "cancel": "Cancelar",
+  "kind": {
+    "official": "oficial",
+    "custom": "personalizado",
+    "mine": "mío"
+  },
+  "toolbar": {
+    "versionSelectTip": "La copia de trabajo, o abrir una versión publicada (Guardar la convierte en copia de trabajo)",
+    "workingCopy": "Copia de trabajo",
+    "versionOption": "v{{version}} — {{message}}",
+    "versionOptionLatest": "v{{version}} (publicada, última) — {{message}}",
+    "noMessage": "sin mensaje",
+    "unsaved": "cambios no guardados",
+    "draftTip": "Guardar y probar libremente; Publicar versión cuando esté lista",
+    "savedNotInLatest": "guardada {{time}} · no está en v{{version}}",
+    "savedNotPublished": "guardada {{time}} · no publicada",
+    "sameAs": "igual que v{{version}}",
+    "notSaved": "no guardada",
+    "showingVersion": "mostrando v{{version}}: Guardar para continuar desde ella",
+    "valid": "válida",
+    "views": {
+      "canvas": "Canvas",
+      "canvasTip": "Canvas: Editar el flujo como cajas y flechas",
+      "split": "Vista dividida",
+      "splitTip": "Vista dividida: Canvas y YAML lado a lado",
+      "yaml": "YAML",
+      "yamlTip": "YAML: Editar el flujo como texto YAML"
+    },
+    "autoLayout": "Distribución automática",
+    "autoLayoutTip": "Distribución automática: organizar las cajas de arriba a abajo",
+    "related": "Flujos relacionados",
+    "relatedTip": "Flujos conectados a este a través de conjuntos de datos exportados",
+    "deleteFlow": "Eliminar flujo",
+    "deleteFlowTip": "Eliminar este flujo (sus ejecuciones y historial permanecen)",
+    "save": "Guardar",
+    "saveTip": "Guardar la copia de trabajo (no crea una nueva versión; Publicar versión crea una)",
+    "publish": "Publicar versión",
+    "publishTip": "Hacer lo que está en pantalla la siguiente versión",
+    "saveCopy": "Guardar como mi copia",
+    "run": "Ejecutar",
+    "runTip": "Ejecutar la copia de trabajo (guardada primero) o la versión publicada más reciente",
+    "problems_one": "{{count}} problema",
+    "problems_many": "{{count}} problemas",
+    "problems_other": "{{count}} problemas"
+  },
+  "readOnlyBanner": "Este flujo pertenece a {{owner}}: puedes verlo, pero solo su propietario o un administrador pueden cambiarlo o ejecutarlo. “Guardar como mi copia” inicia tu propio flujo a partir de él.",
+  "settings": {
+    "storageDefault": "configuración predeterminada de la plataforma",
+    "storageDefaultNamed": "configuración predeterminada de la plataforma ({{backend}})",
+    "storageHelp": "Guardado con el flujo (versiones publicadas conservan la suya). La carpeta de cada ejecución es runs/<run id>/ en esta almacenamiento.",
+    "triggers": "Desencadenadores",
+    "schedule": "Programación (cron)",
+    "timeZone": "Tiempo en {{zone}} (la zona horaria de la plataforma)",
+    "sensor": "Cuando este conjunto de datos recibe una nueva versión",
+    "assetPlaceholder": "nombre del conjunto de datos exportado",
+    "triggersHelp": "Los desencadenadores ejecutan la versión publicada más reciente, con los parámetros predeterminados. Consulte Docs → Configuración de flujo y desencadenadores.",
+    "tolerance": {
+      "label": "Elementos fallidos tolerados",
+      "help": "Proporción de elementos de un paso que pueden fallar sin que el flujo falle (0: ninguno). Verificado por paso: cuando ningún paso supera el límite, el flujo se considera exitoso con una advertencia y sus conjuntos de datos exportados reciben una nueva versión; los elementos fallidos permanecen listados."
+    },
+    "openDataset": "Abrir el conjunto de datos {{name}}",
+    "title": "Configuración del flujo",
+    "owner": "Propietario <b>{{owner}}</b>",
+    "changeOwner": "Cambiar propietario",
+    "name": "Nombre",
+    "nameRequired": "El nombre es obligatorio",
+    "description": "Descripción",
+    "selectHint": "Selecciona una caja para configurar ese paso. Elimina una caja o arista con la tecla Eliminar.",
+    "storage": "Almacenamiento de trabajo: dónde escriben las ejecuciones de este flujo sus salidas de paso"
+  },
+  "stepId": {
+    "required": "El identificador del paso es requerido",
+    "spaces": "El identificador del paso no puede comenzar ni terminar con espacios",
+    "tooLong": "El identificador del paso es demasiado largo (máximo 100 caracteres)",
+    "badChars": "El identificador del paso no puede contener {{chars}}",
+    "charsJoin": "o",
+    "exists": "Ya existe un paso llamado \"{{name}}\""
+  },
+  "node": {
+    "inlinePython": "Python en línea",
+    "noLogic": "(sin lógica aún)",
+    "batch": "lote {{size}}",
+    "mergesChildren": "fusiona los hijos de {{step}}",
+    "oneResultPer": "un resultado por {{group}}",
+    "oneResult": "un resultado para todo"
+  },
+  "properties": {
+    "deleteStep": "Eliminar paso",
+    "deleteStepTip": "Eliminar este paso (también la tecla Eliminar)",
+    "invalidJson": "JSON inválido",
+    "tabs": {
+      "logic": "Lógica",
+      "inputs": "Entradas",
+      "params": "Parámetros",
+      "execution": "Ejecución",
+      "output": "Salida",
+      "checks": "Verificaciones"
+    },
+    "logic": {
+      "inlineIntro": "Lógica del paso de Python en línea, guardada con esta versión del flujo.",
+      "editCode": "Editar código",
+      "requirements": "Requisitos (pip, uno por línea)",
+      "operator": "Operador",
+      "change": "Cambiar…",
+      "version": "Versión",
+      "versionPlaceholder": "última ({{version}})",
+      "versionHelp": "empty = latest active · 1.2.0 = exact · ^1 = latest 1.x",
+      "viewCode": "Ver código"
+    },
+    "inputs": {
+      "sourceNone": "Un paso de origen no tiene entradas; produce elementos.",
+      "label": "Entradas (conexiones en el lienzo)",
+      "remove": "Eliminar",
+      "required": "Conectar al menos una entrada",
+      "joinMode": "Modo de unión",
+      "joinZip": "zip — una unidad por clave presente en cada entrada",
+      "joinUnion": "union — cada elemento de cada entrada",
+      "when": "Condición (cuando) — los elementos que no la cumplen se omiten y se pasan",
+      "lookup": "Búsqueda — resultado final de otro paso para este paso: <code>{{field}}</code> en la condición, <code>{{ctx}}</code> en el código",
+      "lookupNone": "— ninguno —",
+      "lookupOptionPer": "{{step}} (un resultado por {{group}})",
+      "lookupOptionOne": "{{step}} (un resultado)",
+      "lookupHelpGroup": "Cada elemento utiliza el resultado de <b>{{step}}</b> para su propio <code>{{group}}</code>, por ejemplo <code>{{example}}</code>. El paso comienza cuando <b>{{step}}</b> ha terminado.",
+      "lookupHelp": "Cada elemento utiliza el resultado de <b>{{step}}</b>, por ejemplo <code>{{example}}</code>. El paso comienza cuando <b>{{step}}</b> ha terminado.",
+      "lookupOptionShape": "{{step}} ({{shape}})",
+      "lookupMatch": "Coincidir",
+      "lookupMatchGroup": "group — el resultado del agregado para el grupo del elemento",
+      "lookupMatchField": "field — el elemento cuya clave está en uno de los campos de este elemento",
+      "lookupMatchAll": "all — todos los elementos, para el código del paso",
+      "lookupHelpField": "Cada elemento obtiene los campos del <b>{{step}}</b> cuya clave es igual a su <code>{{on}}</code>: en la condición (por ejemplo <code>{{example}}</code>) y en el código como <code>{{ctx}}</code>. Sin coincidencia: vacío, por lo que una condición sobre ello omite el elemento. El paso comienza cuando <b>{{step}}</b> ha terminado.",
+      "lookupHelpAll": "El código obtiene cada elemento de <b>{{step}}</b> como <code>{{ctx}}</code>, leído una vez por trabajador (por ejemplo <code>{{op}}</code>). No para condiciones. Un cambio en <b>{{step}}</b> recalcula cada elemento nuevamente. El paso comienza cuando <b>{{step}}</b> ha terminado.",
+      "lookupOn": "En (campo de este elemento que contiene la clave)",
+      "lookupKeyField": "Campo de clave del elemento de búsqueda",
+      "lookupKeyFieldEmpty": "empty: su clave",
+      "context": "Contexto vecino (solo lectura, por ejemplo anterior/siguiente fragmento)",
+      "contextNone": "ninguno",
+      "groupBy": "Agrupar por (un campo de elemento o valor meta; vacío: un resultado para todo)",
+      "groupByHelpParallel": "Se ejecuta una vez que el paso de entrada ha terminado. Cada grupo se ejecuta en slices en muchos trabajadores, luego uno de combinación.",
+      "groupByHelp": "Se ejecuta una vez que el paso de entrada ha terminado. Un trabajador maneja cada grupo.",
+      "sliceSize": "Tamaño de slice (miembros por slice paralelo; 0: una tarea por grupo)",
+      "sliceHelp": "Más pequeño: más trabajadores al mismo tiempo. Solo los slices cuyos miembros han cambiado se ejecutan nuevamente.",
+      "mergeOf": "Unir los hijos de (paso de división)",
+      "uses": "Fuentes de datos que abre este paso",
+      "usesSearch": "Buscar fuentes de datos para agregar…",
+      "usesNone": "No hay fuentes de datos registradas",
+      "usesHelp": "Solo necesario cuando el operador propio llama a ctx.datasource(name). Pasos como datasource_read / datasource_write incluyen sus nombres en Params."
+    },
+    "params": {
+      "allJson": "Todos los parámetros (JSON) — usar \"{{example}}\" para parámetros de ejecución"
+    },
+    "execution": {
+      "sourceParallel": "Las fuentes listan sus particiones en tareas paralelas de Ray.",
+      "strategy": "Estrategia",
+      "rayTasks": "ray_tasks — trabajo sin estado, una tarea por lote",
+      "rayActors": "ray_actors — trabajadores de larga vida, setup() una vez (modelos)",
+      "local": "local — en el proceso del conductor (pequeños pasos, depuración)",
+      "replicas": "Replicas (actores)",
+      "batchSize": "Tamaño del lote",
+      "maxInFlight": "Máximo de lotes en vuelo",
+      "maxAttempts": "Máximo de intentos por elemento",
+      "cpus": "CPUs por tarea",
+      "gpus": "GPUs por tarea",
+      "gpuMemory": "Memoria de GPU por tarea (GB)",
+      "gpuMemoryHint": "Memoria de GPU libre que necesita cada tarea. Se comprueba en el worker antes de empezar el paso: si otro programa usa la GPU y queda menos libre, la tarea se detiene con un mensaje claro en lugar de quedarse sin memoria más tarde. Vacío: no se comprueba.",
+      "localHelp": "local se ejecuta en el conductor de la ejecución en el nodo principal, sin Ray: nada se reserva, por lo tanto las CPUs y GPUs por tarea no se aplican. Un pequeño pool de hilos compartido por todos los pasos locales de la ejecución limita cuántos lotes se ejecutan a la vez.",
+      "cache": "Cache de elementos (saltar elementos calculados antes con la misma entrada, código y parámetros)",
+      "cacheDefaultOn": "predeterminado (encendido)",
+      "cacheDefaultOff": "predeterminado (apagado: no determinista)",
+      "on": "encendido",
+      "off": "apagado",
+      "clusterNote": "v1 ejecuta cada paso en el cluster compartido de Ray (sin piscinas dinámicas aún)."
+    },
+    "output": {
+      "where": "Las salidas van al área de trabajo de la ejecución: <code>{{path}}</code>. Las claves mantienen la estructura de carpetas de la entrada.",
+      "workStorage": "<almacenamiento de trabajo>",
+      "export": "Exportar como conjunto de datos (otros flujos pueden leerlo)",
+      "exportPlaceholder": "p. ej. ocr-md",
+      "exportHelp": "Cada ejecución exitosa de una versión publicada agrega una versión de este conjunto de datos. Otros flujos lo leen con asset_items, o comienzan cuando recibe una nueva versión.",
+      "openDataset": "Abrir la página del conjunto de datos",
+      "folder": "Escribir en una carpeta de salida",
+      "folderHelp": "Los archivos van a una carpeta de su elección, que se mantiene cuando se limpian las ejecuciones, en lugar del área de trabajo de la ejecución. Cada ejecución escribe en su propia subcarpeta llamada según la ejecución.",
+      "backend": "Almacenamiento",
+      "path": "Carpeta",
+      "pathPlaceholder": "p. ej. tables/my-table",
+      "browse": "Explorar…",
+      "whereFolder": "Las salidas van a la carpeta de salida: <code>{{path}}</code>."
+    }
+  },
+  "systemFlowBanner": "Este es un flujo de sistema: la plataforma lo utiliza para construir los índices de búsqueda de contenido y lo actualiza por sí sola. Puedes verlo y sus ejecuciones, pero no se puede cambiar, ejecutar o eliminar aquí. Los administradores modifican cómo funciona el índice en Admin → Configurar → Búsqueda.",
+  "nobody": "nadie",
+  "notices": {
+    "cycle": "Conectar {{source}} → {{target}} crearía un ciclo.",
+    "unchanged": "No hay cambios desde la versión {{version}}.",
+    "published": "Versión publicada {{version}}."
+  },
+  "changeOperator": {
+    "title": "Cambiar el operador de {{step}}",
+    "confirm": "Cambiar",
+    "dropsPin": "La versión fijada {{pin}} no se aplica a {{operator}}: el paso utiliza su última versión.",
+    "dropsParams_one": "{{operator}} no tiene parámetro {{params}}: se elimina del paso.",
+    "dropsParams_many": "{{operator}} no tiene parámetros {{params}}: se eliminan del paso.",
+    "dropsParams_other": "{{operator}} no tiene parámetros {{params}}: se eliminan del paso."
+  },
+  "yaml": {
+    "notMapping": "el flujo debe ser una mapeo",
+    "status": "YAML y canvas editan el mismo flujo. Las posiciones de las cajas se mantienen por separado."
+  },
+  "deleteFlow": {
+    "title": "Eliminar flujo",
+    "confirm": "Eliminar",
+    "message": "¿Eliminar el flujo \"{{name}}\"? Sus ejecuciones y su historial permanecen.",
+    "messageWithFeeds": "¿Eliminar el flujo \"{{name}}\"? Sus ejecuciones y su historial permanecen.\n\nAdvertencia: {{feeds}}.",
+    "feed": "\"{{flow}}\" utiliza su conjunto de datos \"{{asset}}\"",
+    "feedSeparator": ";",
+    "notDeleted": "No eliminado"
+  },
+  "saveCopy": {
+    "title": "Guardar como mi copia",
+    "label": "Nombre de tu copia",
+    "defaultName": "{{name}} (copia)"
+  },
+  "publishDialog": {
+    "title": "Publicar versión {{version}}",
+    "publish": "Publicar",
+    "text": "Lo que está en pantalla se convierte en v{{version}}. Las versiones publicadas nunca cambian; los horarios y sensores ejecutan la última. Continúa guardando y probando la copia funcional entre medias.",
+    "message": "¿Qué cambió?",
+    "messagePlaceholder": "p. ej. elevar el umbral de puntuación"
+  },
+  "relationsTitle": "Flujos conectados a {{name}}",
+  "quickAdd": {
+    "replaceTitle": "Operador del paso {{step}}",
+    "addAfterTitle": "Añadir un paso después de {{step}}",
+    "addTitle": "Añadir un paso",
+    "hintReplace": "↑ ↓ para elegir, Enter o doble clic para usarlo.",
+    "hintAdd": "↑ ↓ para elegir, Enter o doble clic para añadirlo.",
+    "hintAddAfter": "↑ ↓ para elegir, Enter o doble clic para añadirlo. El nuevo paso lee desde {{step}}."
+  },
+  "palette": {
+    "inline": {
+      "batch": "Paso inline (por lote)",
+      "split": "División inline (1 → muchos)",
+      "merge": "Unión inline (muchos → 1, después de una división)",
+      "aggregate": "Agregación inline (todo o un grupo → 1)",
+      "source": "Fuente inline",
+      "sink": "Sumidero inline (escribir en algún lugar externo)",
+      "map": "Paso inline (por elemento)"
+    },
+    "intro": "Arrastrar hacia el lienzo, o hacer doble clic para agregar después del paso seleccionado. Hacer doble clic en una caja para ver su código.",
+    "operators": "Operadores",
+    "inFlow": "En este flujo",
+    "favorites": "Favoritos",
+    "recent": "Usados recientemente",
+    "searchHint": "Escribir para buscar, o elegir un tipo o forma. Ctrl+K o hacer doble clic en el lienzo para agregar un paso allí.",
+    "newInline": "Lógica inline nueva",
+    "newInlineHint": "Python uno-off en este flujo",
+    "inlineSaved": "Python, guardado con el flujo"
+  },
+  "search": {
+    "placeholder": "Buscar operadores… (nombre, descripción)",
+    "kind": "Tipo",
+    "kindAll": "Tipo: todos",
+    "shape": "Forma",
+    "shapeAll": "Forma: todos",
+    "showMore": "Mostrar más",
+    "favRemove": "Eliminar de favoritos",
+    "favAdd": "Añadir a favoritos",
+    "favorite": "favorito",
+    "count_one": "{{count}} operador",
+    "count_many": "{{count}} operadores",
+    "count_other": "{{count}} operadores",
+    "countShowing_one": "{{count}} operador, mostrando {{shown}}",
+    "countShowing_many": "{{count}} operadores, mostrando {{shown}}",
+    "countShowing_other": "{{count}} operadores, mostrando {{shown}}"
+  },
+  "runDialog": {
+    "title": "Versión de ejecución {{version}}",
+    "titleWorkingCopy": "Ejecutar la copia de trabajo",
+    "run": "Ejecutar",
+    "what": "Ejecutar",
+    "whatWorkingCopy": "la copia de trabajo",
+    "whatPublished": "versión publicada v{{version}}",
+    "parameters": "Parámetros",
+    "presetTip": "Preset: {{name}}",
+    "presetPickTip": "Rellenar un conjunto guardado de valores",
+    "noPresetsTip": "Aún no hay presets: Guardar como preset…",
+    "presetDefaults": "Preset: valores predeterminados",
+    "noPresets": "Aún no hay presets",
+    "presetOption": "Preset: {{name}}",
+    "deletePreset": "Eliminar preset",
+    "deletePresetTip": "Eliminar este preset",
+    "saveAsPreset": "Guardar como preset…",
+    "paramsHelp": "Para esta ejecución solo: el flujo mantiene sus valores predeterminados. Los pasos los usan como <code>{{example}}</code>.",
+    "noParams": "Ninguno (añádelos en la configuración del flujo).",
+    "sample": "Muestra de ejemplo",
+    "samplePlaceholder": "todo",
+    "sampleHelp": "solo los primeros N elementos de la fuente, para probar un cambio rápidamente",
+    "recomputeFrom": "Recalcular desde",
+    "reuseUnchanged": "— reutilizar lo que no haya cambiado —",
+    "fromStep": "{{step}} (y todo lo que venga después)",
+    "cache": "Cache",
+    "noCache": "recomputar cada elemento (no reutilizar resultados de ejecuciones anteriores)",
+    "savePreset": {
+      "title": "Guardar como preset",
+      "label": "Nombre del preset",
+      "message": "Guarda estos valores de parámetros para seleccionarlos nuevamente en este diálogo."
+    },
+    "deletePresetDialog": {
+      "title": "Eliminar preset",
+      "confirm": "Eliminar",
+      "message": "¿Eliminar el preset \"{{name}}\"?"
+    }
+  },
+  "params": {
+    "types": {
+      "text": "Texto",
+      "number": "Número",
+      "boolean": "Verdadero / falso",
+      "folder": "Carpeta (almacenamiento)",
+      "json": "JSON"
+    },
+    "errors": {
+      "enterNumber": "ingresar un número",
+      "notNumber": "no es un número",
+      "notJson": "no es JSON válido",
+      "duplicate": "dos parámetros tienen el mismo nombre",
+      "badName": "nombres: letras, dígitos y _ (usados como {{example}})"
+    },
+    "true": "verdadero",
+    "false": "falso",
+    "folderPlaceholder": "carpeta en {{backend}}",
+    "browse": "Explorar…",
+    "table": "Parámetros de ejecución: los pasos los usan como <code>{{example}}</code>; cada ejecución puede cambiarlos",
+    "namePlaceholder": "nombre",
+    "descriptionPlaceholder": "descripción (mostrada al ejecutar)",
+    "remove": "Eliminar",
+    "removeLabel": "Eliminar parámetro",
+    "add": "Agregar parámetro"
+  },
+  "folderPicker": {
+    "title": "Elegir una carpeta",
+    "usePath": "Usar \"{{path}}\"",
+    "useTop": "Usar la carpeta superior",
+    "noFolders": "No hay carpetas dentro.",
+    "noFoldersFiles_one": "No hay carpetas dentro ({{count}} archivo aquí).",
+    "noFoldersFiles_many": "No hay carpetas dentro ({{count}} archivos aquí).",
+    "noFoldersFiles_other": "No hay carpetas dentro ({{count}} archivos aquí).",
+    "files_one": "{{count}} archivo en esta carpeta.",
+    "files_many": "{{count}} archivos en esta carpeta.",
+    "files_other": "{{count}} archivos en esta carpeta."
+  },
+  "codeModal": {
+    "readOnlyTitle": "{{step}} · {{operator}} (solo lectura)",
+    "officialNote": "Los operadores oficiales no pueden editarse en lugar.",
+    "immutableNote": "Las versiones registradas son inmutables; publique una nueva versión para cambiarla.",
+    "duplicate": "Duplicar como paso inline",
+    "loading": "cargando…",
+    "loadError": "# no se pudo cargar la fuente: {{error}}",
+    "inlineTitle": "{{step}} · lógica del paso inline",
+    "promote": "Promover a operador…",
+    "promoteTip": "Publicar este código como un operador reutilizable y versionado",
+    "namePlaceholder": "nombre del operador",
+    "descriptionPlaceholder": "descripción",
+    "useIt": "úselo en este paso",
+    "publish": "Publicar",
+    "done": "Hecho",
+    "class": "Clase (vacía = la subclase del Operador)",
+    "contract": "El contrato",
+    "rules": {
+      "unit": "Escribe para <b>un elemento</b> (<code>process</code>) o <b>un lote</b> (<code>process_batch</code>). Sin código de Ray.",
+      "copies": "Muchas copias se ejecutan al mismo tiempo: sin contadores globales, sin archivos locales que otros pasos necesiten.",
+      "setup": "Carga modelos en <code>setup</code> — una vez por trabajador.",
+      "returns": "Devuelve valores; la plataforma los escribe (str → texto, dict → JSON).",
+      "fields": "Los números pequeños en un diccionario devuelto se convierten en campos para condiciones (por ejemplo, <code>score</code>).",
+      "kinds": "<code>input_kind</code>: archivo · texto · json · registros. <code>shape = \"split\"</code> genera hijos.",
+      "datasource": "Usa <code>ctx.datasource(name)</code> para fuentes de datos declaradas, <code>ctx.secret(name)</code> para secretos."
+    },
+    "tryIt": "Para probarlo, guarda el flujo y usa Ejecutar con una muestra pequeña. Cuando funcione, <b>Promover a operador</b> lo publica como un operador versionado que otros flujos pueden usar."
+  },
+  "checks": {
+    "rowShareHelp": "La proporción de filas que pueden no cumplir la condición (0 % = todas las filas deben cumplirla).",
+    "warnHelp": "Opcional: un límite más suave que solo avisa. Debe alcanzarse antes del límite de error.",
+    "warnAt": {
+      "label": "advertir en",
+      "min": "advertir por debajo",
+      "max": "advertir por encima",
+      "ratio": "advertir en (%)",
+      "optional": "opcional"
+    },
+    "updateRule": "Actualizar a v{{version}}",
+    "updateRuleHelp": "La regla ha cambiado desde que se guardó esta comprobación: use la versión más reciente.",
+    "warnShort": "advertencia {{limit}}",
+    "trigger": {
+      "run": "ejecutar",
+      "manual": "Comprobar ahora",
+      "schedule": "programar"
+    },
+    "kinds": {
+      "in_set": {
+        "label": "Valores permitidos solo",
+        "help": "El campo solo contiene uno de los valores permitidos (separados por comas); los valores vacíos se ignoran."
+      },
+      "range": {
+        "label": "Dentro de un rango",
+        "help": "Los números en el campo están entre Mínimo y Máximo (cualquiera puede dejarse vacío)."
+      },
+      "max_empty": {
+        "label": "Pocas valores vacíos",
+        "help": "A lo sumo, esta proporción de filas tiene el campo vacío."
+      },
+      "max_drop_ratio": {
+        "label": "Ningún gran descenso en filas",
+        "help": "La cantidad de filas no cayó en más de esta proporción en comparación con la última ejecución exitosa de una versión publicada. No está pensado para lecturas incrementales, que solo ven nuevas filas."
+      },
+      "text_length": {
+        "label": "Longitud del texto",
+        "help": "El texto en el campo tiene entre Mínimo y Máximo caracteres (datos de entrenamiento: sin valores vacíos ni muestras muy grandes)."
+      },
+      "chat_format": {
+        "label": "Formato de chat",
+        "help": "El campo es una conversación: una lista de mensajes, cada uno con un rol (sistema, usuario, asistente, herramienta) y contenido."
+      },
+      "max_pii": {
+        "label": "Poca datos personales",
+        "help": "A lo sumo, esta proporción de filas contiene una dirección de correo electrónico, un número de teléfono o un número de tarjeta de pago (en el campo, o en cualquier campo de texto si está vacío)."
+      },
+      "min_rows": {
+        "label": "Al menos N filas",
+        "help": "Los datos tienen al menos el mínimo de filas."
+      },
+      "not_null": {
+        "label": "Nunca vacío",
+        "help": "Cada fila tiene un valor en el campo (no faltante, no nulo, no en blanco)."
+      },
+      "unique": {
+        "label": "Único",
+        "help": "Ningún par de filas tiene el mismo valor en el campo (los valores vacíos se ignoran)."
+      }
+    },
+    "status": {
+      "pass": "pasado",
+      "fail": "fallado",
+      "error": "no verificado",
+      "warn": "advertencia"
+    },
+    "columns": {
+      "result": "Resultado",
+      "step": "Paso",
+      "check": "Verificación",
+      "severity": "Gravedad",
+      "detail": "Detalles",
+      "when": "Cuando",
+      "run": "Ejecución",
+      "trigger": "Iniciado por"
+    },
+    "runTitle": "Verificaciones de calidad",
+    "onDataset": "verificación del conjunto de datos {{name}}",
+    "noHistory": "No hay resultados aún: las verificaciones se ejecutan cuando una ejecución publicada escribe este conjunto de datos, cuando alguien usa Verificar ahora, y en el horario programado.",
+    "groups": {
+      "builtin": "Interno",
+      "official": "Reglas oficiales",
+      "custom": "Reglas personalizadas"
+    },
+    "ruleKinds": {
+      "preset": "Un conjunto predefinido: una regla interna con límites guardados",
+      "row": "Una condición que debe cumplir cada fila",
+      "dataset": "Una condición sobre los datos completos (contados, sumados, proporciones)"
+    },
+    "ruleMissing": "La regla de verificación {{name}} ya no existe: elige otra regla o elimina esta verificación.",
+    "severityTwoLevel": "Con un límite de advertencia, la verificación tiene dos niveles: pasado el límite de advertencia se advierte, pasado el límite de error falla.",
+    "scopeHelp": "Las filas de esta ejecución: solo lo que escribe la ejecución. El conjunto de datos completo: todo lo que hay en él después de que la ejecución haya escrito (también para Verificar ahora y verificaciones programadas).",
+    "scope": {
+      "run": "filas de esta ejecución",
+      "dataset": "conjunto de datos completo"
+    },
+    "none": "Sin comprobaciones: los datos del paso no se comprobaban.",
+    "stepHelp": "Comprobaciones de calidad de los datos de este paso (para un sumidero: las filas que escribe), se ejecutan una vez que todos sus elementos están terminados. Una comprobación fallida de severidad \"error\" falla la ejecución, y una ejecución fallida no agrega ninguna versión a sus conjuntos de datos exportados. Opcional: sin comprobaciones, el paso funciona como antes.",
+    "severityHelp": "error: una falla falla la ejecución; warning: la ejecución continúa y la falla se reporta",
+    "severity": {
+      "error": "error",
+      "warn": "warning"
+    },
+    "remove": "Eliminar esta comprobación",
+    "add": "Añadir una comprobación",
+    "number": "Número de comprobación (los mensajes sobre comprobaciones se refieren a él)",
+    "allTextFields": "todos los campos de texto",
+    "args": {
+      "field": "Campo",
+      "values": "Valores permitidos",
+      "min": "Mínimo",
+      "max": "Máximo",
+      "ratio": "Porcentaje máximo (%)"
+    }
+  },
+  "conflict": {
+    "title": "Alguien más guardó este flujo",
+    "overwrite": "Sobrescribir",
+    "message": "{{who}} guardó este flujo en {{when}}, después de que lo abriste. Sobrescribir sus cambios con lo que hay en tu pantalla?",
+    "notSaved": "No guardado: alguien más cambió este flujo. Recarga la página para ver su versión.",
+    "recent": "{{who}} guardó este flujo {{minutes}} minuto(s) atrás: verifica con ellos antes de editar."
+  }
+}

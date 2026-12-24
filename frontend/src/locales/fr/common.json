@@ -36,7 +36,7 @@
     "lineage": "Lignage",
     "checkRules": "Règles de contrôle",
     "search": "Recherche",
-    "checks": "Contrôles",
+    "checks": "Résultats de contrôle",
     "qualityGroup": "Qualité des données"
   },
   "adminOnly": {
@@ -207,5 +207,11 @@
       "file": "du fichier",
       "missing": "manquant (anglais affiché)"
     }
+  },
+  "docsLink": {
+    "label": "Documentation",
+    "tip": "En savoir plus dans la documentation",
+    "field": "Lien vers la documentation",
+    "help": "Où en savoir plus : une page de la documentation (/docs/<page>#<section>) ou une adresse web (https://…). Le bouton Documentation de la liste et de la page l’ouvre. Enregistré tout de suite ; ne fait pas partie d’une version."
   }
 }

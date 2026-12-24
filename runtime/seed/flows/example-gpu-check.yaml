@@ -2,7 +2,7 @@ name: example-gpu-check
 description: 'GPU check of the Ray cluster: `count` empty items → a GPU step on ray_actors (one actor per GPU, `replicas`
   of them; set it to the number of GPUs) → for each item, the machine, the GPU Ray gave the actor and what nvidia-smi says
   about it (name, memory, use). Run it after adding a GPU machine or a new Ray image: every GPU should appear once per actor.
-  Needs GPU Ray workers (the GPU images).'
+  Needs GPU Ray workers (the GPU image idcp-ray-gpu-ocrfix).'
 sensor:
   enabled: false
   asset: ''

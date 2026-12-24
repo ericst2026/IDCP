@@ -5,7 +5,9 @@
 #
 #   -> <out>/idcp-onprem-<version>.tar  and  idcp-onprem-<version>.tar.sha256     (version: the file VERSION)
 #   -> <out>/images/<image>-<tag>.tar.gz and .sha256: the images, one file each, NOT in the kit (its IMAGES.txt names
-#      the files it needs; the GPU Ray image idcp-ray-gpu-<version>.tar.gz is for GPU clusters)
+#      the files it needs). GPU machines use the GPU Ray image of the ocrfix project instead (idcp-ray-gpu-ocrfix-<v>.tar.gz,
+#      made there and put in the same folder): it is not made here.
+#   -> <out>/models/<name>/: the models of the download folder, NOT in the kit: upload them to IDCP storage
 #
 #   --build           build IDCP's images first (tools/release/build-images.sh; needs internet access).
 #                     Without it the images that are on this machine are used: idcp-<part>:dev gets the version as tag.
@@ -50,12 +52,10 @@ else
 fi
 IMAGE_ARGS=(); [ $RESAVE = 1 ] && IMAGE_ARGS=(--images)
 bash "$HERE/package-images.sh" onprem "$OUT/images" "${IMAGE_ARGS[@]}"
-# the GPU Ray image, when it was built (build-images.sh --gpu): a file of its own, for GPU clusters
-if docker image inspect "$GPU_IMAGE:dev" >/dev/null 2>&1; then
-  docker tag "$GPU_IMAGE:dev" "$GPU_IMAGE:$VERSION"
-  bash "$HERE/package-images.sh" gpu "$OUT/images" "${IMAGE_ARGS[@]}"
-else note "no GPU Ray image on this machine (tools/release/build-images.sh --gpu builds it): only the CPU one is saved"
-fi
+# GPU machines: the GPU Ray image of the ocrfix project (idcp-ray-gpu-ocrfix-<v>.tar.gz), made there on top of
+# build-images.sh --gpu; it is not saved here
+ls "$OUT/images"/idcp-ray-gpu-ocrfix-*.tar.gz >/dev/null 2>&1 \
+  || note "no GPU Ray image in $OUT/images (idcp-ray-gpu-ocrfix-<v>.tar.gz, from the ocrfix project): only for GPU machines"
 
 say "2/6 The kit folder $KIT"
 rm -rf "$KIT"
@@ -92,12 +92,16 @@ take_packages
 # Docker and the NVIDIA Container Toolkit for Ray machines with Ubuntu and no internet (install/ray-cluster.md)
 take "Docker for Ubuntu (Ray machines)"      installers/ubuntu/docker 'ubuntu/docker/containerd.io_*.deb' 'ubuntu/docker/docker-ce_*.deb' 'ubuntu/docker/docker-ce-cli_*.deb' 'ubuntu/docker/docker-buildx-plugin_*.deb' 'ubuntu/docker/docker-compose-plugin_*.deb'
 take "NVIDIA Container Toolkit for Ubuntu"   installers/ubuntu/nvidia 'ubuntu/nvidia/libnvidia-container1_*.deb' 'ubuntu/nvidia/libnvidia-container-tools_*.deb' 'ubuntu/nvidia/nvidia-container-toolkit-base_*.deb' 'ubuntu/nvidia/nvidia-container-toolkit_*.deb'
-# models for the GPU operators (text_models): <cache>/models/<name>/ as downloaded; upload them to IDCP storage
-# (cold:/models/<name>) after the install (install/ray-cluster.md, "Models for the GPU operators")
+# models for the GPU operators: <cache>/models/<name>/ as downloaded, copied to <out>/models next to the kit (NOT
+# into it: models are large and change on their own); upload them to IDCP storage (cold:/models/<name>) after the
+# install (install/ray-cluster.md, "Models for the GPU operators")
 if [ -d "$CACHE/models" ] && [ -n "$(ls -A "$CACHE/models" 2>/dev/null)" ]; then
-  mkdir -p "$KIT/models" && cp -r "$CACHE/models/." "$KIT/models/"
-  ok "models/: $(ls "$KIT/models" | tr '\n' ' ')"
-else MISSING+=("Models for the GPU operators (tools/offline/pack.ps1 -Only Models)|models/")
+  mkdir -p "$OUT/models"
+  for m in "$CACHE/models"/*/; do
+    n=$(basename "$m"); [ -d "$OUT/models/$n" ] || cp -r "$m" "$OUT/models/$n"
+  done
+  ok "models next to the kit, in $OUT/models: $(ls "$OUT/models" | tr '\n' ' ')"
+else note "no models in $CACHE/models (tools/offline/pack.ps1 -Only Models): only needed for GPU operators"
 fi
 [ -d "$KIT/installers" ] && write_versions "$KIT/installers/VERSIONS.txt"
 if [ ${#MISSING[@]} -gt 0 ]; then
@@ -118,4 +122,5 @@ make_tar
 echo
 echo "Carry both files to the other machine:  $OUT/$NAME.tar  and  $NAME.tar.sha256"
 echo "and the image files its IMAGES.txt names (each with its .sha256), from $OUT/images, into a folder images next to the kit"
+[ -d "$OUT/models" ] && echo "for GPU operators also the folder $OUT/models (upload each model folder to IDCP storage after the install)"
 echo "Then: the kit's INSTALL.md"

@@ -1,5 +1,220 @@
 {
   "nav": {
-    "dashboard": "AAAAAAAA"
+    "dashboard": "AAAAAAAA",
+    "flows": "Flujos",
+    "runs": "Ejecuciones",
+    "operators": "Operadores",
+    "assets": "Conjuntos de datos exportados",
+    "storage": "Almacenamiento",
+    "datasources": "Fuentes de datos",
+    "docs": "Documentación",
+    "adminGroup": "Administración",
+    "users": "Usuarios",
+    "settings": "Configuración",
+    "usage": "Uso",
+    "audit": "Registro de auditoría",
+    "transfer": "Copia de seguridad y transferencia",
+    "catalogGroup": "Catálogo de datos",
+    "pipelinesGroup": "Tuberías de datos",
+    "connectionsGroup": "Conexiones de datos",
+    "datasets": "Conjuntos de datos",
+    "lineage": "Lineage",
+    "checkRules": "Reglas de comprobación",
+    "search": "Buscar",
+    "checks": "Resultados de comprobación",
+    "qualityGroup": "Calidad de datos"
+  },
+  "actions": {
+    "save": "Guardar",
+    "delete": "Eliminar",
+    "edit": "Editar",
+    "refresh": "Refrescar",
+    "search": "Buscar",
+    "ok": "Aceptar",
+    "cancel": "Cancelar",
+    "confirm": "Confirmar",
+    "close": "Cerrar"
+  },
+  "dialog": {
+    "notice": "Notificación",
+    "pleaseConfirm": "Confirme por favor"
+  },
+  "multiPick": {
+    "placeholder": "Buscar para agregar…",
+    "notRegistered": "{{value}}: no registrado",
+    "remove": "Eliminar {{value}}",
+    "typeMore": "Escriba más para reducir…"
+  },
+  "status": {
+    "done": "hecho",
+    "reused": "reutilizado",
+    "skipped": "omitido",
+    "running": "ejecutando",
+    "pending": "pendiente",
+    "failed": "fallido",
+    "upstream_failed": "falla en el flujo anterior",
+    "queued": "en cola",
+    "succeeded": "exitoso",
+    "cancelled": "cancelado",
+    "cancelling": "cancelando",
+    "paused": "pausado",
+    "pausing": "pausando",
+    "active": "activo",
+    "yanked": "arrancado",
+    "disabled": "desactivado",
+    "up": "arriba",
+    "down": "abajo",
+    "unknown": "desconocido"
+  },
+  "trigger": {
+    "manual": "manual",
+    "schedule": "programación",
+    "sensor": "sensor"
+  },
+  "counts": {
+    "item": "{{n}} {{status}}",
+    "title": "{{status}}: {{n}}"
+  },
+  "badge": {
+    "official": "oficial",
+    "custom": "personalizado",
+    "gone": "eliminado"
+  },
+  "roles": {
+    "viewer": "visualizador",
+    "engineer": "ingeniero",
+    "admin": "admin"
+  },
+  "loading": "Cargando…",
+  "noMatch": "No hay coincidencias.",
+  "pickDay": "Elige un día",
+  "pageNotFound": "Página no encontrada.",
+  "brand": {
+    "subtitle": "Plataforma Integrada de Curación de Datos",
+    "short": "IDCP"
+  },
+  "sidebar": {
+    "open": "Abrir barra lateral",
+    "close": "Cerrar barra lateral"
+  },
+  "menu": {
+    "show": "Mostrar menú"
+  },
+  "adminOnly": {
+    "users": "Solo los administradores pueden gestionar usuarios.",
+    "transfer": "Solo los administradores pueden exportar e importar.",
+    "settings": "Solo los administradores pueden cambiar la configuración.",
+    "audit": "Solo los administradores pueden leer el registro de auditoría.",
+    "usage": "Solo los administradores pueden ver el uso."
+  },
+  "table": {
+    "search": "Buscar",
+    "empty": "Nada aquí.",
+    "filterAll": "{{label}}: todos",
+    "filterOption": "{{label}}: {{value}}",
+    "clear": "Limpiar",
+    "clearSelection": "Limpiar selección",
+    "selectPage": "Seleccionar esta página",
+    "noMatch": "No hay coincidencias con esta búsqueda o filtro.",
+    "countTotal": "{{n}} total",
+    "countMatching": "{{n}} coincidencias",
+    "countOf": "{{shown}} de {{total}}",
+    "showing": "mostrando {{from}}–{{to}}",
+    "rowsPerPage": "Filas por página",
+    "firstPage": "Primera página",
+    "lastPage": "Última página",
+    "prev": "‹ Anterior",
+    "next": "Siguiente ›",
+    "page": "Página {{page}} de {{pages}}",
+    "selected_one": "{{count}} seleccionado",
+    "selected_many": "{{count}} seleccionados",
+    "selected_other": "{{count}} seleccionado",
+    "selectAll_one": "Seleccionar todos {{count}}",
+    "selectAll_many": "Seleccionar todos {{count}}",
+    "selectAll_other": "Seleccionar todos {{count}}",
+    "selectAllMatching_one": "Seleccionar todos {{count}} coincidentes",
+    "selectAllMatching_many": "Seleccionar todos {{count}} coincidentes",
+    "selectAllMatching_other": "Seleccionar todos {{count}} coincidentes"
+  },
+  "columns": {
+    "name": "Nombre",
+    "version": "Versión",
+    "owner": "Propietario",
+    "updated": "Actualizado",
+    "created": "Creado",
+    "description": "Descripción",
+    "kind": "Tipo",
+    "status": "Estado",
+    "startedBy": "Iniciado por",
+    "notPublished": "no publicado"
+  },
+  "account": {
+    "label": "Cuenta",
+    "page": "Cuenta",
+    "logout": "Cerrar sesión",
+    "passwordResetTip": "Tu contraseña fue reiniciada: elige una nueva",
+    "passwordResetBanner": "Un administrador reinició tu contraseña: elige una nueva."
+  },
+  "bell": {
+    "title": "Notificaciones",
+    "period": "últimos {{days}} días",
+    "empty": "Nada aún. Los ejecuciones fallidas, ejecuciones atascadas, problemas de almacenamiento y solicitudes de cuenta aparecen aquí.",
+    "all": "Todas las notificaciones →"
+  },
+  "search": {
+    "placeholder": "Buscar conjuntos de datos, flujos, documentos…  ( / )",
+    "label": "Buscar todo",
+    "nothingFound": "No se encontró nada para “{{q}}”.",
+    "columns": "columna {{names}}",
+    "seeAll": "Ver todos los resultados",
+    "foundTables": "En fuentes de datos, aún no registrados"
+  },
+  "coEditors": {
+    "label": "Colaboradores",
+    "placeholder": "Añadir una persona…",
+    "none": "ninguno",
+    "help": "Pueden editar, guardar, publicar y ejecutarlo como el propietario, pero no eliminarlo, entregarlo o cambiar esta lista."
+  },
+  "searchSelect": {
+    "placeholder": "Escribe para buscar…",
+    "more": "{{shown}} de {{total}} mostrados: escribe para reducir"
+  },
+  "translate": {
+    "menuOn": "Modo de traducción",
+    "menuOff": "Salir del modo de traducción",
+    "bar": {
+      "title": "Modo de traducción",
+      "help": "Haz clic alternado en un texto para traducirlo al idioma elegido aquí; las pantallas permanecen en inglés. Resumen: verde traducido, naranja boceto, rojo faltante.",
+      "pick": "Elige el idioma al que traducir.",
+      "exit": "Salir",
+      "drag": "Arrastra para moverlo; haz doble clic para devolverlo"
+    },
+    "editor": {
+      "title": "Traducir a {{lang}}",
+      "key": "Clave",
+      "text": "Texto",
+      "form": "Forma plural “{{form}}”",
+      "shared": "Texto compartido",
+      "sharedHelp": "Una traducción para cada pantalla que muestra este texto en inglés ({{file}}). Para traducirlo de forma diferente por pantalla, la pantalla debe usar su propia clave.",
+      "reviewed": "Revisado (otro caso es boceto)",
+      "remove": "Eliminar texto guardado",
+      "save": "Guardar",
+      "model": "Modelo:",
+      "use": "Usar",
+      "asking": "Pidiendo al modelo…",
+      "askAgain": "Pedir al modelo nuevamente"
+    },
+    "state": {
+      "reviewed": "revisado",
+      "draft": "boceto",
+      "file": "del archivo",
+      "missing": "faltante (se muestra en inglés)"
+    }
+  },
+  "docsLink": {
+    "label": "Documentación",
+    "tip": "Leer sobre esto en la documentación",
+    "field": "Enlace a la documentación",
+    "help": "Dónde leer sobre esto: una página de la documentación (/docs/<página>#<sección>) o una dirección web (https://…). El botón Documentación de la lista y de la página la abre. Se guarda al momento; no forma parte de una versión."
   }
 }

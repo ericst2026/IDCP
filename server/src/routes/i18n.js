@@ -96,7 +96,7 @@ r.put('/i18n/entries/:lang', admin, async (req, res) => {
 // ---------------------------------------------------------------- the model
 
 /** The translation settings, with `pool`: the servers that are on ({url, model, api_key}). */
-async function modelSettings(all = false) {
+export async function modelSettings(all = false) {
   const t = (await settings()).translation || {};
   const servers = Array.isArray(t.servers) ? t.servers.filter((x) => x.url && x.model) : [];
   const pool = all ? servers : servers.filter((x) => x.enabled !== false);
@@ -107,7 +107,7 @@ async function modelSettings(all = false) {
 let turn = 0; // which server answers the next single request (they take turns)
 
 /** One chat request to one server; its answer's text (a model's <think> part removed). */
-async function chat(t, server, messages) {
+export async function chat(t, server, messages) {
   let extra = {};
   try { extra = t.extra ? JSON.parse(t.extra) : {}; } catch { extra = {}; }
   const headers = { 'Content-Type': 'application/json' };

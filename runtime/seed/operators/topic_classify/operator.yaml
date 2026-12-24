@@ -2,7 +2,7 @@
 name: topic_classify
 version: 2.0.0
 description: "The topic_classify program (WebOrganizer/TopicClassifier-NoURL, 24 topics) as IDCP operators on Ray: its own tokenizer processes, batching, xformers unpadding and output files."
-# All of these are in the GPU Ray images (idcp-ray-*-gpu, with xformers): there nothing is installed.
+# All of these are in the GPU Ray image (idcp-ray-gpu-ocrfix, with xformers): there nothing is installed.
 # The model's own code (modeling.py, configuration.py) is in the model folder in IDCP storage.
 requirements:
   - torch>=2.10

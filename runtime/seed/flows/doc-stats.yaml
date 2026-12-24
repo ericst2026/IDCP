@@ -3,7 +3,6 @@ description: "Flow chaining: reads the scans-md dataset exported by pdf-ocr and 
 sensor:
   enabled: true
   asset: scans-md
-  seen_version: 4
 schedule:
   enabled: false
   cron: ""

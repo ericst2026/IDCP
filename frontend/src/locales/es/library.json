@@ -1,1 +1,495 @@
-{}
+{
+  "shared": {
+    "loading": "Cargando…",
+    "cancel": "Cancelar",
+    "delete": "Eliminar",
+    "notDeleted": "No eliminado",
+    "kind": {
+      "official": "oficial",
+      "custom": "personalizado"
+    },
+    "level": {
+      "batch": "2 · por lote",
+      "item": "1 · por elemento"
+    }
+  },
+  "operator": {
+    "delete": {
+      "title": "Eliminar operador",
+      "message": "Eliminar el operador \"{{name}}\"? Se elimina del panel; los flujos anteriores siguen funcionando. Se rechaza mientras un flujo lo usa.",
+      "tip": "Eliminar este operador (se rechaza mientras un flujo lo usa)"
+    }
+  },
+  "operators": {
+    "title": "Operadores",
+    "upload": "Subir paquete (.zip)",
+    "new": "Operador nuevo",
+    "intro": "Lógica de paso reutilizable. <b>Oficiales</b> son publicados (o marcados) por administradores, incluyendo la biblioteca estándar. <b>Personalizados</b> son hechos por ingenieros: <b>Operador nuevo</b> (escribe el código aquí), <b>Promover a operador…</b> en un paso en línea en el editor de flujos, o un zip con <code>operator.yaml</code> en su raíz (ver <code>ejemplos/operadores/pdf_tools</code>). Las versiones son inmutables.",
+    "uploadDone": "Publicado: {{list}}",
+    "uploadFailed": "Subida fallida: {{error}}",
+    "search": "Buscar nombre o descripción…",
+    "empty": "Aún no hay operadores.",
+    "columns": {
+      "name": "Nombre",
+      "kind": "Tipo",
+      "shape": "Forma",
+      "latest": "Última versión",
+      "description": "Descripción",
+      "owner": "Propietario",
+      "updated": "Actualizado"
+    },
+    "filters": {
+      "kind": "Tipo",
+      "shape": "Forma",
+      "status": "Estado",
+      "mine": "Míos",
+      "others": "De otros"
+    },
+    "importCurator": "Importar NeMo Curator"
+  },
+  "operatorDetail": {
+    "yank": {
+      "title": "Retirar {{ref}}",
+      "message": "Nuevos flujos rechazarán esta versión; flujos anteriores la mantendrán.",
+      "reason": "Razón",
+      "button": "Retirar"
+    },
+    "unyank": {
+      "title": "Desretirar {{ref}}",
+      "message": "La versión vuelve a estar activa: nuevos flujos pueden usarla (flujos que pidan la versión más reciente también, cuando sea la más nueva).",
+      "button": "Desretirar"
+    },
+    "usedBy": {
+      "label": "Usado por flujos",
+      "tip": "Flujos que usan este operador",
+      "title": "Flujos que usan {{name}}",
+      "empty": "Aún no hay flujos que usen este operador (versiones publicadas más recientes y copias de trabajo)."
+    },
+    "usedInRuns": {
+      "label": "Usado en ejecuciones",
+      "tip": "Ejecuciones que lo usaron, y lo que publicaron",
+      "title": "Ejecuciones que usaron {{name}}"
+    },
+    "noDescription": "Aún no hay descripción: agrega una en el editor (Editar).",
+    "seed": {
+      "banner": "Una actualización de plataforma trajo la versión <b>{{version}}</b> de este operador semilla. No está instalada hasta que lo elijas.",
+      "install": "Instalar {{version}}"
+    },
+    "owner": {
+      "label": "Propietario <b>{{owner}}</b>",
+      "officialMarked": "oficial (marcado por {{by}}, {{time}}): solo administradores publican nuevas versiones",
+      "officialAdmin": "oficial (publicado por un administrador): solo administradores publican nuevas versiones",
+      "custom": "custom: su dueño o un administrador publica nuevas versiones",
+      "removeOfficial": "Eliminar oficial",
+      "markOfficial": "Marcar como oficial",
+      "change": "Cambiar dueño"
+    },
+    "version": "Versión",
+    "versionYanked": "{{version}} (retirada)",
+    "draft": {
+      "tip": "Guardada en el editor, no publicada aún. Pruébala en un flujo con la versión del paso establecida en borrador.",
+      "badge": "versión guardada {{time}} por {{user}}"
+    },
+    "edit": "Editar",
+    "copy": "Copiar como nuevo operador",
+    "declarations": {
+      "title": "Declaraciones",
+      "input": "entrada",
+      "output": "salida",
+      "level": "nivel del desarrollador",
+      "deterministic": "determinista",
+      "resources": "recursos",
+      "requirements": "dependencias",
+      "package": "paquete",
+      "published": "publicado",
+      "seeded": "incluido con la plataforma"
+    },
+    "params": {
+      "title": "Parámetros",
+      "default": "predeterminado: {{value}}",
+      "none": "ninguno"
+    },
+    "changelog": "Registro de cambios",
+    "description": {
+      "less": "Mostrar menos",
+      "more": "Mostrar más: parámetros, ejemplo, detalles"
+    }
+  },
+  "ownerDialog": {
+    "title": "Dueño de {{name}}",
+    "submit": "Transferir",
+    "help": "El dueño (y cualquier administrador) puede cambiarlo. Los visualizadores y las cuentas desactivadas no pueden ser dueños de cosas.",
+    "newOwner": "Nuevo dueño"
+  },
+  "operatorEditor": {
+    "shapes": {
+      "map": "un elemento de entrada, una salida",
+      "split": "un elemento de entrada, varios elementos hijos",
+      "merge": "los hijos de una división de vuelta a uno",
+      "aggregate": "todos los elementos (o un grupo) a uno",
+      "sink": "enviar cada elemento fuera de la ejecución",
+      "source": "producir los elementos"
+    },
+    "discard": {
+      "title": "Descartar copia de trabajo",
+      "confirm": "Descartar",
+      "message": "¿Descartar la copia de trabajo guardada de {{name}} y volver a la versión v{{version}}?"
+    },
+    "replace": {
+      "title": "Reemplazar el código?",
+      "confirm": "Reemplazar",
+      "messageSource": "Una fuente hereda de SourceOperator e implementa list(). ¿Desea reemplazar el código con la plantilla {{shape}}?",
+      "messageOperator": "Un operador {{shape}} hereda de Operator. ¿Desea reemplazar el código con la plantilla {{shape}}?"
+    },
+    "declarations": {
+      "class": "class",
+      "shape": "shape",
+      "input": "input",
+      "output": "output",
+      "level": "nivel",
+      "params": "params",
+      "title": "Declaraciones"
+    },
+    "errors": {
+      "shapeLine": "Cambiar `shape` en el código: se establece junto con otros valores en una línea.",
+      "nameRequired": "Nombre requerido"
+    },
+    "kindWhy": {
+      "staysOfficial": "Permanece oficial. Solo los administradores publican versiones de operadores oficiales.",
+      "staysCustom": "Permanece personalizado. Los administradores pueden marcarlo como oficial en su página.",
+      "new": "Los nuevos operadores son personalizados. Un administrador marca como oficial en su página cuando esté listo."
+    },
+    "engineerOnly": "Crear operadores requiere el rol de ingeniero.",
+    "titleEdit": "Editar <link>{{name}}</link>",
+    "titleNew": "Nuevo operador",
+    "crumbEdit": "Editar",
+    "status": {
+      "unsaved": "cambios no guardados",
+      "usedTip": "Una ejecución ha utilizado v{{version}}: los cambios van a una nueva versión",
+      "unusedTip": "Ninguna ejecución ha utilizado v{{version}} aún: Guardar actualiza en el lugar",
+      "savedTo": "guardado en v{{version}} {{time}}",
+      "used": "utilizado por ejecuciones",
+      "unused": "no utilizado por ninguna ejecución aún"
+    },
+    "toolbar": {
+      "check": "Comprobar",
+      "discard": "Descartar copia de trabajo",
+      "discardTip": "Una copia de trabajo más antigua está cargada: tírala y vuelve al código publicado",
+      "save": "Guardar",
+      "saveTipUsed": "Una ejecución ha utilizado v{{version}}: ya no puede cambiar. Publica una nueva versión.",
+      "saveTip": "Guardar en v{{version}} (sin nueva versión: ninguna ejecución la ha utilizado aún)",
+      "publishRef": "Publicar {{ref}}",
+      "publish": "Publicar"
+    },
+    "intro": {
+      "logic": "Escribe la lógica del paso para un elemento (<code>process</code>) o un lote (<code>process_batch</code>) — sin código de Ray. Publicar construye el paquete en el servidor; las versiones son inmutables y aparecen en el paletín de cada diseñador de flujos.",
+      "admin": "Los nuevos operadores son personalizados; marcarlos como oficiales en su página cuando estén listos.",
+      "engineer": "Lo que publicas es personalizado y tuyo: solo tú (y los administradores) publican sus próximas versiones.",
+      "package": "Escribes solo el módulo Python: publicar genera el resto del paquete, <code>operator.yaml</code> (desde los campos de la derecha) y un <code>__init__.py</code> vacío.",
+      "copyNote": "Solo se copia el módulo de entrada original; otros módulos de un zip subido no se copian (sube un zip para cambiarlos)."
+    },
+    "fields": {
+      "name": "Nombre (cualquier idioma; no \"@\" o \"/\")",
+      "version": "Versión (semver)",
+      "shape": "Forma",
+      "kind": "Tipo",
+      "class": "Clase (vacío = la subclase de Operator en el código)",
+      "description": "Descripción",
+      "requirements": "Requisitos (pip, uno por línea)",
+      "changelog": "¿Qué cambió?"
+    }
+  },
+  "flows": {
+    "title": "Flujos",
+    "new": "Nuevo flujo",
+    "intro": "Un flujo es un DAG de pasos. Abra uno para editarlo en el lienzo o en YAML, y para ejecutarlo.",
+    "search": "Buscar nombre o descripción…",
+    "empty": "No hay flujos aún.",
+    "triggerCron": "cron {{cron}}",
+    "triggerAsset": "nueva versión de {{asset}}",
+    "columns": {
+      "name": "Nombre",
+      "description": "Descripción",
+      "version": "Versión",
+      "lastRun": "Última ejecución",
+      "updated": "Actualizado",
+      "triggers": "Desencadenantes",
+      "owner": "Propietario"
+    },
+    "filters": {
+      "lastRun": "Última ejecución",
+      "never": "nunca",
+      "trigger": "Desencadenar",
+      "triggerCron": "programación (cron)",
+      "triggerAsset": "nueva versión del conjunto de datos",
+      "triggerManual": "solo manual",
+      "mine": "Mío",
+      "others": "De otros"
+    },
+    "delete": {
+      "title": "Eliminar flujo",
+      "tip": "Eliminar este flujo (sus ejecuciones y su historial permanecen)",
+      "message": "Eliminar el flujo \"{{name}}\"? Sus ejecuciones y su historial permanecen.",
+      "warning": "Advertencia: {{list}}.",
+      "feedsItem": "\"{{flow}}\" utiliza su conjunto de datos \"{{asset}}\""
+    },
+    "create": {
+      "title": "Nuevo flujo",
+      "submit": "Crear",
+      "name": "Nombre",
+      "description": "Descripción",
+      "nameRequired": "El nombre es obligatorio"
+    }
+  },
+  "docs": {
+    "title": "Documentación",
+    "newPage": "Nueva página",
+    "draftBadge": "borrador",
+    "noPages": "No hay páginas aún.",
+    "noDocs": "No hay documentación aún.",
+    "updated": "Actualizado {{time}} por {{user}}",
+    "edit": {
+      "label": "Editar página",
+      "tip": "Editar esta página"
+    },
+    "delete": {
+      "title": "Eliminar página",
+      "tip": "Eliminar esta página",
+      "message": "¿Eliminar la página \"{{title}}\"?"
+    },
+    "draftBanner": "<b>Borrador:</b> solo los administradores ven esta página (no en la lista, la página o búsqueda para nadie más).",
+    "publishPage": "Publicar página",
+    "editor": {
+      "title": "Título",
+      "address": "Dirección",
+      "addressPlaceholder": "desde el título",
+      "addressTip": "La dirección de la página: /docs/<address>",
+      "position": "Posición",
+      "draft": "Borrador (solo administradores)",
+      "draftTip": "Solo los administradores ven una página de borrador: no en la lista, la página o búsqueda para nadie más",
+      "create": "Crear página",
+      "save": "Guardar",
+      "markdownHelp": "Markdown: # encabezados, **negrita**, `código`, ```bloques de código```, - listas, | tablas |, [enlaces](/docs/otra-página). La vista previa está a la derecha.",
+      "section": "Grupo"
+    },
+    "sections": {
+      "start": "Getting started",
+      "more": "Más"
+    },
+    "sectionLink": "Enlace a esta sección",
+    "tr": {
+      "button": "Traducciones",
+      "buttonTip": "Esta página en otros idiomas: traducirla con el modelo, revisarla o eliminar una traducción",
+      "editTip": "Editar la traducción al {{language}} de esta página",
+      "shownInEnglish": "Se muestra en inglés.",
+      "showIn": "Mostrar en {{language}}",
+      "showEnglish": "Mostrar en inglés",
+      "notTranslated": "Esta página aún no tiene traducción al {{language}}, por eso se muestra en inglés.",
+      "outdated": "La página en inglés cambió después de esta traducción: algunas partes pueden faltar o estar desactualizadas.",
+      "machine": "Traducida por el modelo de traducción y aún no revisada por una persona.",
+      "keptEnglish_one": "{{count}} parte quedó en inglés (la traducción no pasó las comprobaciones).",
+      "keptEnglish_other": "{{count}} partes quedaron en inglés (la traducción no pasó las comprobaciones).",
+      "title": "Traducciones: {{title}}",
+      "help": "El inglés es el original. Una traducción se muestra a quienes tienen ese idioma en la interfaz. Traducir crea una con el modelo de Administración → Configuración → Traducción (el código, los enlaces y los nombres de sección no cambian); Editar en la página la corrige. Traducir todas las páginas traduce las páginas sin traducción y aquellas cuyo inglés cambió; una traducción guardada por una persona nunca se reemplaza ahí. Escribir archivos guarda las traducciones en el código fuente (runtime/seed/docs/<idioma>/), solo en un servidor de desarrollo.",
+      "language": "Idioma",
+      "thisPage": "Esta página",
+      "allPages": "Todas las páginas",
+      "translate": "Traducir",
+      "translateAgain": "Traducir de nuevo",
+      "translateTip": "Traducir esta página con el modelo ahora (uno o dos minutos)",
+      "markReviewed": "Marcar como revisada",
+      "reviewedTip": "Una persona leyó la traducción y es correcta: desaparece la nota sobre el modelo",
+      "translateAll": "Traducir todas las páginas",
+      "allTip": "Traducir cada página sin traducción o cuyo inglés cambió desde entonces (no las guardadas por una persona)",
+      "stop": "Detener",
+      "write": "Escribir archivos",
+      "writeTip": "Guardar las traducciones de este idioma en el código fuente como runtime/seed/docs/<idioma>/*.md, para distribuirlas (solo servidor de desarrollo)",
+      "written_one": "{{count}} archivo escrito en {{dir}}.",
+      "written_other": "{{count}} archivos escritos en {{dir}}.",
+      "replaceTitle": "Reemplazar la traducción",
+      "replaceMessage": "Una persona escribió o corrigió esta traducción. ¿Reemplazarla por una nueva del modelo?",
+      "deleteTitle": "Eliminar la traducción",
+      "deleteMessage": "¿Eliminar la traducción al {{language}} de «{{title}}»? Los lectores verán entonces la página en inglés.",
+      "editorHelp": "La traducción al {{language}} de «{{title}}»: su título y su texto. Mantén los títulos en el mismo orden y en la misma cantidad, y deja el código entre comillas invertidas y las direcciones de los enlaces como en inglés: los enlaces a secciones usan los nombres en inglés.",
+      "state": {
+        "none": "sin traducir",
+        "machine": "del modelo, sin revisar",
+        "machineReviewed": "del modelo, revisada",
+        "person": "de una persona",
+        "outdated": "el inglés cambió desde entonces"
+      },
+      "job": {
+        "running": "traduciendo {{done}} de {{total}} páginas: {{page}}",
+        "done_one": "listo: {{done}} página, {{errors}} con error",
+        "done_other": "listo: {{done}} páginas, {{errors}} con error",
+        "stopped": "detenido tras {{done}} de {{total}} páginas"
+      },
+      "editByHand": "Editar",
+      "writeByHand": "Escribir",
+      "editByHandTip": "Escribir o corregir tú mismo la traducción de esta página en el editor (sin traducción: se parte del texto en inglés)"
+    }
+  },
+  "dashboard": {
+    "title": "Dashboard",
+    "overview": "Vista general de la plataforma",
+    "hero": {
+      "getStarted": "Comenzar"
+    },
+    "stats": {
+      "flows": "Flujos",
+      "operators": "Operadores",
+      "activeRuns": "Ejecuciones activas",
+      "failedRuns": "Ejecuciones fallidas",
+      "datasets": "Conjuntos de datos"
+    },
+    "recentRuns": {
+      "title": "Ejecuciones recientes",
+      "viewAll": "Ver todas",
+      "run": "Ejecución",
+      "flow": "Flujo",
+      "status": "Estado",
+      "items": "Elementos",
+      "started": "Iniciado",
+      "duration": "Duración",
+      "empty": "No runs yet — open a flow and press Run."
+    },
+    "storage": "Almacenamiento",
+    "ray": {
+      "title": "Workers de Ray",
+      "reachable": "alcanzable",
+      "unreachable": "no alcanzable",
+      "launcher": "launcher: {{launcher}}",
+      "dashboardLink": "Dashboard de Ray ↗",
+      "columns": {
+        "node": "Nodo",
+        "state": "Estado",
+        "cpus": "CPUs",
+        "cpuUse": "Uso de CPU",
+        "gpus": "GPUs",
+        "memory": "Memoria",
+        "objectStore": "Almacenamiento de objetos",
+        "processes": "Procesos"
+      },
+      "head": "head",
+      "startedAt": "iniciado {{time}}",
+      "headTip": "El head coordina y ejecuta los conductores de las ejecuciones: Ray no coloca tareas ni actores en él, pero los pasos con estrategia local ejecutan su conductor dentro de esta ejecución",
+      "memoryTip": "{{used}} de {{total}}",
+      "gpuMemoryTip": "Memoria de GPU {{used}} de {{total}}",
+      "summaryGpus": "GPUs: {{gpus}}",
+      "deadHiddenTip": "Nodos muertos de Ray que se reiniciaron (un nodo vivo se ejecuta en la misma dirección) o cuya dirección Ray ya no conoce. Reiniciar el head de Ray los elimina.",
+      "processesTip": "Procesos de workers de Ray en este nodo (tareas de pasos y actores)",
+      "noWorkers": "No hay workers vivos: las ejecuciones esperan hasta que uno se una (docker compose up -d --scale ray-worker=2).",
+      "summary_one": "{{count}} trabajador · {{cpus}} CPUs",
+      "summary_many": "{{count}} trabajadores · {{cpus}} CPUs",
+      "summary_other": "{{count}} trabajadores · {{cpus}} CPUs",
+      "deadHidden_one": "{{count}} nodo antiguo oculto",
+      "deadHidden_many": "{{count}} nodos antiguos ocultos",
+      "deadHidden_other": "{{count}} nodos antiguos ocultos"
+    },
+    "scheduler": {
+      "running": "Scheduler: en ejecución (en la misma instancia desde {{since}})",
+      "none": "Scheduler: no en ejecución — ninguna instancia de API ha renovado desde {{until}}"
+    }
+  },
+  "usedBy": {
+    "title": "Usado por flujos",
+    "titleCount": "Usado por flujos ({{n}})",
+    "empty": "Aún no hay flujo que lo use.",
+    "columns": {
+      "flow": "Flujo",
+      "step": "Paso",
+      "how": "Cómo",
+      "in": "En",
+      "owner": "Propietario"
+    }
+  },
+  "usedInRuns": {
+    "workingCopy": "copia de trabajo",
+    "operatorVersion": "Versión del operador",
+    "allVersions": "todo",
+    "empty": "No se usó en ninguna ejecución.",
+    "columns": {
+      "run": "Ejecución",
+      "flow": "Flujo",
+      "steps": "Pasos (versión del operador)",
+      "status": "Estado",
+      "published": "Publicado",
+      "started": "Iniciado"
+    },
+    "count_one": "{{count}} ejecución",
+    "count_many": "{{count}} ejecuciones",
+    "count_other": "{{count}} ejecuciones"
+  },
+  "relations": {
+    "columns": {
+      "flow": "Flujo",
+      "asset": "Dataset",
+      "how": "Cómo",
+      "owner": "Propietario"
+    },
+    "publishesIt": "lo exporta",
+    "fedBy": {
+      "title": "Alimentado por ({{n}})",
+      "help": "Flujos que exportan los datasets que este flujo lee o vigila: {{assets}}.",
+      "helpNone": "Flujos que exportan los datasets que este flujo lee o vigila (no exporta ningún dataset)."
+    },
+    "feeds": {
+      "title": "Alimenta a ({{n}})",
+      "help": "Flujos que leen o vigilan los datasets que este flujo exporta: {{assets}}.",
+      "helpNone": "Flujos que leen o vigilan los datasets que este flujo exporta (no exporta ningún dataset)."
+    }
+  },
+  "curatorImport": {
+    "title": "Importar NeMo Curator",
+    "intro": "Elige el archivo zip del código fuente de una liberación de NVIDIA NeMo Curator (por ejemplo, Curator-1.4.0.zip desde sus liberaciones en GitHub). IDCP lee sus filtros y modificadores de texto, los adapta para ejecutarlos en IDCP y los publica como la siguiente versión de los operadores curator_text. Verifica primero: nada se publica hasta que importes.",
+    "allowOlder": "Permitir una liberación anterior",
+    "check": "Comprobar",
+    "checking": "Comprobando…",
+    "importing": "Importando…",
+    "cancel": "Cancelar",
+    "close": "Cerrar",
+    "done": "Publicado: {{list}}.",
+    "open": "Abrir curator_text_filter",
+    "curator": "Liberación de NeMo Curator",
+    "previousCurator": "importado ahora: {{version}}",
+    "version": "Nueva versión",
+    "previousVersion": "actual: {{version}}",
+    "found": "Encontrado",
+    "counts": "{{filters}} filtros, {{modifiers}} modificadores",
+    "added": "Nuevo",
+    "removed": "Eliminado (los flujos que los usen fallarán)",
+    "args": "Argumentos cambiados",
+    "code": "Código cambiado",
+    "changes": "Cambios",
+    "noChanges": "Los filtros y modificadores son los mismos que en la versión actual.",
+    "unavailable": "No se puede ejecutar en los trabajadores",
+    "needs": "necesita {{list}}",
+    "excluded": "Excluido",
+    "warnings": "Advertencias",
+    "changelog": "Registro de cambios",
+    "import": "Importar como {{version}}",
+    "importPlain": "Importar"
+  },
+  "reqCheck": {
+    "help": "También verifica estos: ya instalados en la imagen del trabajador, instalados desde el índice de paquetes en la primera ejecución, o rechazados.",
+    "checking": "Verificando los requisitos en el clúster de Ray…",
+    "status": {
+      "image": "en la imagen",
+      "install": "se instalará",
+      "skipped": "no para los trabajadores",
+      "unknown": "no verificado",
+      "clash": "conflicta con Ray",
+      "missing": "no está en el índice de paquetes",
+      "invalid": "inválido",
+      "conflict": "conflicto"
+    },
+    "alsoInstalled": "También instalado (necesario para estos): {{list}}",
+    "imageOnly": "La imagen del trabajador tiene todo: nada se instala cuando se ejecutan los pasos.",
+    "fromIndex": "Los paquetes faltantes se instalan en cada trabajador la primera vez que un paso los necesita, desde {{index}}."
+  },
+  "assetReaders": {
+    "readBy_one": "Leído por {{count}} ejecución",
+    "readBy_many": "Leído por {{count}} ejecuciones",
+    "readBy_other": "Leído por {{count}} ejecuciones"
+  }
+}

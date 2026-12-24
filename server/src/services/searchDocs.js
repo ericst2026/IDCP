@@ -163,7 +163,9 @@ export function checkRuleDoc(r, names = new Map()) {
 /** A docs page. A draft keeps its flag: only admins find it (as GET /docs). */
 export function docPageDoc(p) {
   const text = plainText(p.body);
-  return { type: 'doc', id: p.slug, name: p.title || p.slug, body: clip(text, MAX_BODY), summary: clip(text, 240), section: p.section || 'more', draft: Boolean(p.draft),
+  // the page's translations are found too: their titles and text after the English
+  const other = Object.values(p.translations || {}).map((tr) => `${tr.title || ''}\n${plainText(tr.body)}`).join('\n');
+  return { type: 'doc', id: p.slug, name: p.title || p.slug, body: clip(other ? `${text}\n${other}` : text, MAX_BODY), summary: clip(text, 240), section: p.section || 'more', draft: Boolean(p.draft),
     updated_at: iso(p.updated_at || p.created_at) };
 }
 
@@ -239,7 +241,7 @@ async function checkRulesWhere(filter) {
 }
 
 async function docsWhere(filter) {
-  return (await col('docs').find({ ...filter, deleted: { $ne: true } }, { projection: { slug: 1, title: 1, body: 1, section: 1, draft: 1, updated_at: 1, created_at: 1 } }).toArray()).map(docPageDoc);
+  return (await col('docs').find({ ...filter, deleted: { $ne: true } }, { projection: { slug: 1, title: 1, body: 1, section: 1, draft: 1, updated_at: 1, created_at: 1, translations: 1 } }).toArray()).map(docPageDoc);
 }
 
 const LOADERS = {

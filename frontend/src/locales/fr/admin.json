@@ -227,7 +227,7 @@
     "backup": {
       "schedule": "Planification",
       "automatic": "Sauvegarde automatique",
-      "what": "un export de tous les flux, opérateurs, sources de données, backends de stockage et pages de documentation",
+      "what": "un export de tous les flux, opérateurs, sources de données, backends de stockage, pages de documentation, jeux de données du catalogue (ce qui y a été défini) et règles de contrôle",
       "where": "Où",
       "dateTime": "date-heure",
       "keep": {

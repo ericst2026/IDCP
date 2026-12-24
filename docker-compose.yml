@@ -129,7 +129,9 @@ services:
       # the web app's locale files: Admin → Settings → Translation → "Write into the source" writes the saved texts here
       # (development only: docker-compose.prod.yml leaves this folder out, so that button says it is not set up)
       - ./frontend/src/locales:/app/frontend-locales
-      - ./runtime:/app/runtime:ro
+      # writable here (development only): Docs → Translations → "Write files" saves translated pages into
+      # runtime/seed/docs/<language>/. docker-compose.prod.yml mounts nothing from the source.
+      - ./runtime:/app/runtime
       - ./examples:/app/examples:ro
       - ./data/hot:/data/hot
     depends_on:

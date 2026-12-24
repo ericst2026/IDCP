@@ -275,6 +275,58 @@
     "sections": {
       "start": "Premiers pas",
       "more": "Autres"
+    },
+    "sectionLink": "Lien vers cette section",
+    "tr": {
+      "button": "Traductions",
+      "buttonTip": "Cette page dans d'autres langues : la traduire avec le modèle, la vérifier ou supprimer une traduction",
+      "editTip": "Modifier la traduction en {{language}} de cette page",
+      "shownInEnglish": "Affichée en anglais.",
+      "showIn": "Afficher en {{language}}",
+      "showEnglish": "Afficher en anglais",
+      "notTranslated": "Cette page n'a pas encore de traduction en {{language}} : elle est affichée en anglais.",
+      "outdated": "La page anglaise a changé depuis cette traduction : certaines parties peuvent manquer ou ne plus être à jour.",
+      "machine": "Traduite par le modèle de traduction, pas encore vérifiée par une personne.",
+      "keptEnglish_one": "{{count}} partie est restée en anglais (la traduction n'a pas passé les contrôles).",
+      "keptEnglish_other": "{{count}} parties sont restées en anglais (la traduction n'a pas passé les contrôles).",
+      "title": "Traductions : {{title}}",
+      "help": "L'anglais est la source. Une traduction est montrée aux personnes dont c'est la langue d'interface. Traduire en crée une avec le modèle d'Administration → Paramètres → Traduction (le code, les liens et les noms de section restent tels quels) ; Modifier sur la page la corrige. Traduire toutes les pages traduit les pages sans traduction et celles dont l'anglais a changé ; une traduction enregistrée par une personne n'y est jamais remplacée. Écrire les fichiers enregistre les traductions dans les sources (runtime/seed/docs/<langue>/), sur un serveur de développement uniquement.",
+      "language": "Langue",
+      "thisPage": "Cette page",
+      "allPages": "Toutes les pages",
+      "translate": "Traduire",
+      "translateAgain": "Traduire à nouveau",
+      "translateTip": "Traduire cette page avec le modèle maintenant (une à deux minutes)",
+      "markReviewed": "Marquer vérifiée",
+      "reviewedTip": "Une personne a lu la traduction et elle est juste : la note sur le modèle disparaît",
+      "translateAll": "Traduire toutes les pages",
+      "allTip": "Traduire chaque page sans traduction ou dont l'anglais a changé depuis (pas celles enregistrées par une personne)",
+      "stop": "Arrêter",
+      "write": "Écrire les fichiers",
+      "writeTip": "Enregistrer les traductions de cette langue dans les sources (runtime/seed/docs/<langue>/*.md) pour les livrer (serveur de développement uniquement)",
+      "written_one": "{{count}} fichier écrit dans {{dir}}.",
+      "written_other": "{{count}} fichiers écrits dans {{dir}}.",
+      "replaceTitle": "Remplacer la traduction",
+      "replaceMessage": "Une personne a écrit ou corrigé cette traduction. La remplacer par une nouvelle traduction du modèle ?",
+      "deleteTitle": "Supprimer la traduction",
+      "deleteMessage": "Supprimer la traduction en {{language}} de « {{title}} » ? Les lecteurs verront alors la page anglaise.",
+      "editorHelp": "La traduction en {{language}} de « {{title}} » : son titre et son texte. Gardez les titres dans le même ordre et en même nombre, et gardez le code entre accents graves et les adresses des liens comme en anglais : les liens vers les sections utilisent les noms anglais.",
+      "state": {
+        "none": "non traduite",
+        "machine": "par le modèle, non vérifiée",
+        "machineReviewed": "par le modèle, vérifiée",
+        "person": "par une personne",
+        "outdated": "l'anglais a changé depuis"
+      },
+      "job": {
+        "running": "traduction de {{done}} sur {{total}} pages : {{page}}",
+        "done_one": "terminé : {{done}} page, {{errors}} en échec",
+        "done_other": "terminé : {{done}} pages, {{errors}} en échec",
+        "stopped": "arrêté après {{done}} sur {{total}} pages"
+      },
+      "editByHand": "Modifier",
+      "writeByHand": "Écrire",
+      "editByHandTip": "Écrire ou corriger vous-même la traduction de cette page dans l'éditeur (sans traduction : on part du texte anglais)"
     }
   },
   "dashboard": {

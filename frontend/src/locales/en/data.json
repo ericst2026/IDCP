@@ -1019,7 +1019,7 @@
     }
   },
   "quality": {
-    "title": "Checks",
+    "title": "Check results",
     "intro": "Every quality check in use and its latest result: the checks on datasets (a dataset’s Quality tab), the checks on flow steps (the latest published version of each flow) and freshness rules.",
     "summary_one": "{{count}} check",
     "summary_other": "{{count}} checks",

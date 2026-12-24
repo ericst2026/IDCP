@@ -177,7 +177,7 @@ The **Secret access key** is a secret:
 - it is never sent back to the browser: the form shows `••••`. Leave it as it is to keep the saved key, or type a new
   one to replace it;
 - admins can press **Show** to see it; every look is recorded in the Audit log (`storage.reveal`);
-- it is stored encrypted when the server has a master key (`IDFP_SECRET_KEY`); see [Administration](/docs/administration).
+- it is stored encrypted when the server has a master key (`IDFP_SECRET_KEY`); see [Settings → Stored secrets](/docs/settings#stored-secrets-the-master-key).
 
 The access key ID, endpoint and bucket are not secret and are shown to everyone.
 

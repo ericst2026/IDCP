@@ -1,1 +1,1451 @@
-{}
+{
+  "runs": {
+    "title": "Ejecuciones",
+    "intro": "Toda ejecución de cada flujo, más reciente primero. Abra una para seguirla en vivo, ver sus elementos, registros y comprobaciones, o reanudarla y repetirla.",
+    "columns": {
+      "run": "Ejecución",
+      "flow": "Flujo",
+      "status": "Estado",
+      "trigger": "Desencadenador",
+      "items": "Elementos",
+      "startedBy": "Iniciado por",
+      "created": "Creado",
+      "duration": "Duración",
+      "files": "Archivos"
+    },
+    "filters": {
+      "status": "Estado",
+      "flow": "Flujo",
+      "trigger": "Disparador"
+    },
+    "bulk": {
+      "pause": "Pausar",
+      "cancel": "Cancelar"
+    },
+    "stuck": "atrapado",
+    "fromStep": "· desde {{step}}",
+    "sample": "· muestra {{n}}",
+    "filesDeleted": "eliminado",
+    "search": "Buscar ID de ejecución o nombre de flujo…",
+    "empty": "No hay ejecuciones aún."
+  },
+  "runDetail": {
+    "loading": "Cargando…",
+    "title": "Ejecución {{id}}",
+    "header": {
+      "workingCopy": "copia de trabajo",
+      "recomputeFrom": "· recalcular desde {{step}}",
+      "sampleOf": "· muestra de {{n}}",
+      "storage_one": "· {{size}} en {{count}} archivo",
+      "storage_many": "· {{size}} en {{count}} archivos",
+      "storage_other": "· {{size}} en {{count}} archivos"
+    },
+    "actions": {
+      "pause": "Pausar",
+      "resume": "Reanudar",
+      "retryFailed": "Volver a intentar elementos fallidos",
+      "cancel": "Cancelar"
+    },
+    "deleteFiles": {
+      "label": "Eliminar archivos",
+      "tip": "Eliminar los archivos de esta ejecución para liberar espacio (su historial permanece)",
+      "title": "Eliminar archivos de ejecución",
+      "confirm": "Eliminar archivos",
+      "message": "Eliminar los archivos de la ejecución {{id}}{{size}}?\n\nMantenido: su historial, lista de elementos, linaje y registros. Eliminado: sus salidas (descargas y vistas previas dejan de funcionar). La caché olvida estos archivos, por lo que la próxima ejecución recalculará estos pasos.\n\nSe rechaza si esta ejecución publicó la última versión de un conjunto de datos exportado.",
+      "doneTitle": "Archivos eliminados",
+      "failedTitle": "No eliminado",
+      "sizeNote_one": "({{size}}, {{count}} archivo)",
+      "sizeNote_many": "({{size}}, {{count}} archivos)",
+      "sizeNote_other": "({{size}}, {{count}} archivos)",
+      "done_one": "Liberado {{size}} ({{count}} archivo).",
+      "done_many": "Liberado {{size}} ({{count}} archivos).",
+      "done_other": "Liberado {{size}} ({{count}} archivos).",
+      "doneOtherRuns_one": "{{count}} elemento de ejecuciones posteriores lo reutilizaron y está marcado como eliminado.",
+      "doneOtherRuns_many": "{{count}} elementos de ejecuciones posteriores lo reutilizaron y están marcados como eliminados.",
+      "doneOtherRuns_other": "{{count}} elementos de ejecuciones posteriores lo reutilizaron y están marcados como eliminados."
+    },
+    "cancel": {
+      "title": "Cancelar ejecución",
+      "message": "¿Cancelar esta ejecución? Los elementos finalizados permanecen; nada nuevo comienza.",
+      "confirm": "Cancelar ejecución"
+    },
+    "banners": {
+      "draft": "Esta ejecución utilizó la copia de trabajo guardada {{time}}. Su gráfico y código a continuación son exactamente lo que se ejecutó, incluso después de ediciones posteriores.",
+      "oldVersion": "Esta ejecución utilizó la versión del flujo {{version}}; la versión actual es {{current}}. Su gráfico y código a continuación son exactamente lo que se ejecutó.",
+      "superseded": "Sobrescrito por <link>{{id}}</link>.",
+      "filesDeleted_one": "Archivos eliminados {{time}} por {{user}}: liberado {{size}} ({{count}} archivo). La historia, lista de elementos, linaje y registros se conservan; sus salidas ya no pueden descargarse ni previsualizarse.",
+      "filesDeleted_many": "Archivos eliminados {{time}} por {{user}}: liberado {{size}} ({{count}} archivos). La historia, lista de elementos, linaje y registros se conservan; sus salidas ya no pueden descargarse ni previsualizarse.",
+      "filesDeleted_other": "Archivos eliminados {{time}} por {{user}}: liberado {{size}} ({{count}} archivos). La historia, lista de elementos, linaje y registros se conservan; sus salidas ya no pueden descargarse ni previsualizarse."
+    },
+    "meta": {
+      "created": "creado {{time}}",
+      "startedBy": "por {{user}}",
+      "duration": "· duración {{duration}}"
+    },
+    "rerun": {
+      "title": "Re-ejecutar",
+      "latest": "con la última versión publicada",
+      "workingCopy": "con copia de trabajo",
+      "asItWas": "como estaba",
+      "asItWasVersion": "como estaba (v{{version}})",
+      "fromStep": "recalcular desde el paso…",
+      "runFrom": "Ejecutar desde",
+      "continue": "continuar con la versión más reciente",
+      "continueTip": "Nueva ejecución con la versión más reciente que reutiliza todo lo que esta ejecución terminó"
+    },
+    "tabs": {
+      "items": "Elementos",
+      "logs": "Registros",
+      "lock": "Versiones utilizadas"
+    },
+    "items": {
+      "search": "Buscar clave de elemento…",
+      "empty": "No hay elementos aún.",
+      "columns": {
+        "step": "Paso",
+        "key": "Clave",
+        "status": "Estado",
+        "fields": "Campos",
+        "tries": "Intentos"
+      },
+      "filters": {
+        "step": "Paso",
+        "status": "Estado"
+      }
+    },
+    "logs": {
+      "search": "Buscar mensajes…",
+      "empty": "No hay entradas de registro.",
+      "columns": {
+        "time": "Tiempo",
+        "step": "Paso",
+        "level": "Nivel",
+        "message": "Mensaje"
+      },
+      "filters": {
+        "level": "Nivel",
+        "step": "Paso"
+      }
+    },
+    "lock": {
+      "intro": "Todo lo que utilizó esta ejecución está fijado, por lo que la historia permanece exacta incluso cuando los flujos y operadores cambien.",
+      "columns": {
+        "step": "Paso",
+        "logic": "Lógica del paso",
+        "signature": "Firma",
+        "execution": "Ejecución"
+      },
+      "noCache": "· sin caché",
+      "batch": "· lote {{n}}",
+      "footer": "tiempo de ejecución {{runtime}} · sdk {{sdk}} · parámetros {{params}}"
+    },
+    "item": {
+      "error": "Error",
+      "output": "Salida",
+      "download": "Descargar",
+      "noOutput": "sin salida aún",
+      "details": "Detalles",
+      "fields": "campos",
+      "meta": "meta",
+      "attempts": "intentos",
+      "input": "entrada",
+      "cacheKey": "clave de caché",
+      "finished": "finalizado",
+      "lineage": "Lineage (de dónde proviene)",
+      "sourceItem": "elemento de origen",
+      "showFolder": "Mostrar carpeta",
+      "showFolderTip": "Abrir la carpeta de este archivo en el explorador de archivos de la página de Almacenamiento: ve otros archivos del paso allí",
+      "binary_one": "contenido binario ({{count}} byte)",
+      "binary_many": "contenido binario ({{count}} bytes)",
+      "binary_other": "contenido binario ({{count}} bytes)",
+      "children_one": "{{count}} elemento hijo",
+      "children_many": "{{count}} elementos hijos",
+      "children_other": "{{count}} elementos hijos"
+    },
+    "tolerated": "Éxito con {{failed}} elemento(s) fallido(s): como máximo {{pct}} % de los elementos de un paso (paso {{step}}), dentro del porcentaje tolerado del flujo {{allowed}} %. Los elementos fallidos se listan en Items (filtro: fallido)."
+  },
+  "storage": {
+    "usage": {
+      "used": "<b>{{size}}</b> utilizado",
+      "diskFree": "{{free}} libre de {{total}}",
+      "notMeasured": "no medido aún",
+      "measured": "medido {{time}}",
+      "measuredApprox": "medido {{time}} (se dejó de contar: al menos esta cantidad)",
+      "files_one": "{{files}}{{plus}} archivo",
+      "files_many": "{{files}}{{plus}} archivos",
+      "files_other": "{{files}}{{plus}} archivos"
+    },
+    "spark": {
+      "none": "ningún chequeo aún",
+      "tip": "últimas 24 h: {{details}}",
+      "latency": "mediana {{median}} ms, máximo {{max}} ms",
+      "separator": ",",
+      "checks_one": "{{count}} verificación",
+      "checks_many": "{{count}} verificaciones",
+      "checks_other": "{{count}} verificaciones",
+      "down_one": "descargado {{count}}×",
+      "down_many": "descargado {{count}}×",
+      "down_other": "descargado {{count}}×"
+    },
+    "backends": {
+      "title": "Backends de almacenamiento",
+      "add": "Añadir backend",
+      "defaultWork": "almacenamiento de trabajo predeterminado",
+      "columns": {
+        "name": "Nombre",
+        "kind": "Tipo",
+        "location": "Ubicación",
+        "health": "Salud",
+        "latency": "Latencia 24 h",
+        "usage": "Uso"
+      },
+      "actions": {
+        "check": "Chequear",
+        "checkTip": "Chequear que pueda ser alcanzado",
+        "browse": "Explorar",
+        "browseTip": "Explorar sus carpetas y archivos",
+        "edit": "Editar",
+        "editTip": "Editar sus configuraciones",
+        "delete": "Eliminar",
+        "deleteTip": "Eliminar este backend de IDCP (sus archivos permanecen donde están; se rechaza mientras algo lo esté usando)",
+        "deleteTitle": "Eliminar backend de almacenamiento",
+        "deleteMessage": "¿Eliminar el backend \"{{name}}\" de IDCP? Sus archivos no se eliminan. Se rechaza mientras sea el almacenamiento de trabajo predeterminado o el destino de respaldo, o mientras los flujos lo estén usando."
+      },
+      "count_one": "{{count}} backend",
+      "count_many": "{{count}} backends",
+      "count_other": "{{count}} backends"
+    },
+    "pickKind": {
+      "title": "Añadir un backend de almacenamiento: ¿qué tipo?"
+    },
+    "browse": {
+      "title": "Explorar {{name}}:/{{prefix}}",
+      "empty": "Esta carpeta está vacía.",
+      "search": "Buscar en esta carpeta…",
+      "up": "Subir una carpeta",
+      "columns": {
+        "name": "Nombre",
+        "size": "Tamaño",
+        "modified": "Modificado"
+      },
+      "download": "Descargar",
+      "downloading": "Descargando…",
+      "downloadTip": "Descargar este archivo",
+      "filters": {
+        "type": "Tipo",
+        "folders": "carpetas",
+        "files": "archivos"
+      },
+      "truncated_one": "Mostrando el primer {{count}} elemento de esta carpeta.",
+      "truncated_many": "Mostrando los primeros {{count}} elementos de esta carpeta.",
+      "truncated_other": "Mostrando los primeros {{count}} elementos de esta carpeta."
+    },
+    "form": {
+      "titleNew": "Nuevo backend de almacenamiento · {{kind}}",
+      "titleEdit": "Editar backend de almacenamiento · {{kind}}",
+      "checkSaved": "Ver configuración guardada",
+      "cancel": "Cancelar",
+      "save": "Guardar",
+      "changeKind": "Cambiar tipo",
+      "general": "General",
+      "name": "Nombre",
+      "nameTip": "Cualquier idioma; no \"/\"",
+      "description": "Descripción",
+      "tier": "Nivel",
+      "location": "Ubicación",
+      "endpoint": "URL del punto final",
+      "endpointPlaceholder": "http://minio:9000 (vacío para AWS S3)",
+      "bucket": "Bandeja",
+      "region": "Región",
+      "credentials": "Credenciales",
+      "accessKey": "ID de la clave de acceso",
+      "secretKey": "Clave secreta de acceso",
+      "revealTip": "Registrada en el registro de auditoría",
+      "show": "Mostrar",
+      "hide": "Ocultar",
+      "secretSaved": "Guardada (oculta). Deje que esté para mantenerla.",
+      "mountPath": "Ruta de montaje",
+      "mountPathHelp": "La misma ruta en el host de la API y en cada nodo de Ray (por ejemplo, una montaje 3FS o BeeGFS)."
+    },
+    "details": {
+      "loading": "Cargando…",
+      "posixFolder": "Carpeta POSIX",
+      "settings": {
+        "title": "Configuración",
+        "endpoint": "Punto final",
+        "bucket": "Bandeja",
+        "region": "Región",
+        "path": "Ruta",
+        "health": "Salud",
+        "notChecked": "No verificado"
+      },
+      "usedFor": {
+        "title": "Usado para",
+        "empty": "Ningún flujo lo usa.",
+        "flow": "Flujo",
+        "use": "Usar",
+        "platform": "Plataforma",
+        "defaultWork": "Área de trabajo de la plataforma (predeterminada): los flujos escriben sus salidas de paso aquí a menos que el flujo elija otra almacenamiento de trabajo",
+        "flowWork": "Almacenamiento de trabajo del flujo",
+        "steps": "Pasos: {{steps}}",
+        "outputFolder": "carpeta de salida",
+        "viaParams": "a través del parámetro de ejecución {{params}}",
+        "stepGroup_one": "{{count}} paso de {{operator}}",
+        "stepGroup_many": "{{count}} pasos de {{operator}}",
+        "stepGroup_other": "{{count}} pasos de {{operator}}",
+        "more_one": "y {{count}} más",
+        "more_many": "y {{count}} más",
+        "more_other": "y {{count}} más"
+      },
+      "flows": {
+        "flow": "Flujo",
+        "runs": "Ejecuciones",
+        "size": "Tamaño",
+        "largest": "Ejecución más grande",
+        "title": "Flujos en esta almacenamiento",
+        "help": "Lo que cada flujo utiliza este almacenamiento para y las ejecuciones que tiene aquí. Un flujo con ejecuciones antiguas aquí pero configuraciones diferentes muestra \"solo ejecuciones antiguas\".",
+        "oldRunsOnly": "solo ejecuciones antiguas (sus configuraciones ya no usan este almacenamiento)"
+      },
+      "space": {
+        "title": "Espacio",
+        "disk": "Disco: {{used}} usado de {{total}} · <b>{{free}} libre</b>",
+        "diskError": "Espacio en disco: {{error}}.",
+        "objectStorage": "El almacenamiento de objetos no tiene capacidad fija: vea el espacio usado más abajo.",
+        "runFiles": "<b>{{size}}</b> en {{files}}, {{runs}}",
+        "capacity": "Capacidad",
+        "runFilesLabel": "Archivos de ejecución",
+        "notMeasured": "No se midió aún: Mida ahora.",
+        "fileCount_one": "{{count}} archivo",
+        "fileCount_many": "{{count}} archivos",
+        "fileCount_other": "{{count}} archivos",
+        "runCount_one": "{{count}} ejecución",
+        "runCount_many": "{{count}} ejecuciones",
+        "runCount_other": "{{count}} ejecuciones",
+        "runsDeleted_one": "· {{count}} ejecución con archivos eliminados",
+        "runsDeleted_many": "· {{count}} ejecuciones con archivos eliminados",
+        "runsDeleted_other": "· {{count}} ejecuciones con archivos eliminados",
+        "runsNotMeasured_one": "· {{count}} no medidos aún",
+        "runsNotMeasured_many": "· {{count}} no medidos aún",
+        "runsNotMeasured_other": "· {{count}} no medidos aún"
+      },
+      "all": {
+        "title": "Todo lo almacenado aquí",
+        "measuring": "Midiendo…",
+        "measureAgain": "Medir de nuevo",
+        "measureNow": "Medir ahora",
+        "adminsOnly": "Los administradores pueden medir todo en él.",
+        "lowerBound": "Más archivos de los contados en la medición: un límite inferior.",
+        "folder": "Carpeta principal",
+        "topFiles": "(archivos en la parte superior)",
+        "size": "Tamaño",
+        "share": "Compartir",
+        "openTip": "Abrir esta carpeta en el explorador de archivos",
+        "summary_one": "<b>{{size}}</b> en {{files}} archivo (medido {{time}})",
+        "summary_many": "<b>{{size}}</b> en {{files}} archivos (medido {{time}})",
+        "summary_other": "<b>{{size}}</b> en {{files}} archivos (medido {{time}})",
+        "summaryBackground_one": "<b>{{size}}</b> en {{files}} archivo (medido {{time}}, en segundo plano cada pocas horas)",
+        "summaryBackground_many": "<b>{{size}}</b> en {{files}} archivos (medido {{time}}, en segundo plano cada pocas horas)",
+        "summaryBackground_other": "<b>{{size}}</b> en {{files}} archivos (medido {{time}}, en segundo plano cada pocas horas)"
+      },
+      "tables": {
+        "title": "Carpetas"
+      }
+    },
+    "title": "Almacenamiento",
+    "intro": "Los backends de almacenamiento almacenan los archivos de la plataforma, etiquetados por nivel: <b>frío</b> (archivo de arco original), <b>caliente</b> (áreas de trabajo de ejecución), <b>caliente</b> (resultados publicados). Registre tantos como necesite; los flujos los eligen por nombre. Haga clic en un backend para ver sus detalles.",
+    "kinds": {
+      "s3": {
+        "label": "Almacenamiento de objetos compatible con S3",
+        "hint": "MinIO, Ceph RGW, AWS S3, Wasabi, R2 …"
+      },
+      "posix": {
+        "label": "Carpeta compartida",
+        "hint": "NFS, BeeGFS, 3FS, Lustre, montaje SMB: la misma ruta en el host de la API y en cada nodo de Ray"
+      }
+    },
+    "tiers": {
+      "cold": "archivo de arco original: los archivos originales de los flujos que se leen",
+      "warm": "áreas de trabajo de ejecución: los resultados intermedios de cada paso",
+      "hot": "resultados publicados que otros flujos y personas utilizan"
+    },
+    "upload": {
+      "files": "Subir archivos",
+      "filesTip": "Subir archivos a esta carpeta (o arrastrarlos aquí)",
+      "folder": "Subir una carpeta",
+      "folderTip": "Subir toda una carpeta, con sus subcarpetas, a esta carpeta",
+      "newFolder": "Nueva carpeta",
+      "newFolderTip": "Crear una carpeta aquí",
+      "newFolderTitle": "Nueva carpeta",
+      "newFolderHelp": "Nombre de la nueva carpeta (se crea dentro de la carpeta en la que estás). En el almacenamiento S3 aparece una vez que contiene un archivo.",
+      "create": "Crear",
+      "dropHint": "Arrastre archivos o carpetas aquí para subirlos a esta carpeta.",
+      "progress": "Subiendo {{done}} de {{total}}: {{name}} {{pct}} %",
+      "existsTitle": "El archivo ya existe",
+      "exists": "{{name}} ya existe aquí. ¿Reemplazarlo?",
+      "replace": "Reemplazar",
+      "delete": "Eliminar",
+      "deleteTip": "Eliminar este archivo (administradores)",
+      "deleteTitle": "Eliminar archivo",
+      "deleteConfirm": "¿Eliminar {{name}}? Los flujos que lo lean ya no lo encontrarán; esto no se puede deshacer.",
+      "deleteFolder": "Eliminar carpeta",
+      "deleteFolderTip": "Eliminar esta carpeta y todo lo que contiene (administradores). No para runs/: eliminar los archivos de un run en su página de run",
+      "deleteFolderTitle": "Eliminar carpeta",
+      "deleteFolderConfirm": "¿Eliminar {{name}} y todos los archivos en ella? Los flujos que lo lean ya no lo encontrarán, y los runs que generaron estos archivos los recomputarán la próxima vez; esto no se puede deshacer.",
+      "folderDeleted": "{{name}} eliminado: {{files}} archivos, {{size}}."
+    }
+  },
+  "assets": {
+    "delete": {
+      "label": "Eliminar conjunto de datos exportado",
+      "tip": "Eliminar este conjunto de datos exportado (se rechaza mientras un flujo lo exporta o lo lee)",
+      "title": "Eliminar conjunto de datos exportado",
+      "confirm": "Eliminar",
+      "message": "¿Eliminar el conjunto de datos exportado \"{{name}}\"? Sus versiones se ocultan; los archivos permanecen en las ejecuciones que los generaron. Se rechaza mientras un flujo lo exporta o lo lee.",
+      "failedTitle": "No eliminado"
+    },
+    "items": {
+      "search": "Buscar clave de elemento…",
+      "empty": "No hay elementos.",
+      "columns": {
+        "key": "Clave",
+        "output": "Salida",
+        "computedIn": "Calculado en"
+      },
+      "cachedTip": "Esta ejecución encontró el resultado en el caché y lo reutilizó en lugar de calcularlo de nuevo",
+      "cachedFrom": "almacenado en {{run}}",
+      "thisRun": "esta ejecución",
+      "download": "Descargar",
+      "downloading": "Descargando…",
+      "downloadTip": "Descargar este archivo",
+      "title_one": "v{{version}} · {{count}} elemento",
+      "title_many": "v{{version}} · {{count}} elementos",
+      "title_other": "v{{version}} · {{count}} elementos"
+    }
+  },
+  "dataSources": {
+    "title": "Fuentes de datos",
+    "intro": "Sistemas externos (bases de datos, almacenes, índices de búsqueda, colas, servidores de archivos, APIs, hubs de datos) que los flujos leen y escriben por nombre. Sus credenciales se mantienen aquí.",
+    "caps": {
+      "records": "filas",
+      "stream": "filas (instantánea)",
+      "write": "escribir",
+      "files": "archivos",
+      "upload": "subir",
+      "incremental": "incremental",
+      "browse": "explorar"
+    },
+    "delete": {
+      "title": "Eliminar fuente de datos",
+      "confirm": "Eliminar",
+      "messageOne": "¿Eliminar la fuente de datos \"{{name}}\"? Una fuente de datos aún utilizada por un flujo no se elimina.",
+      "failedTitle": "No eliminado",
+      "messageMany_one": "¿Eliminar {{count}} fuente de datos? Una fuente de datos aún utilizada por un flujo no se elimina.",
+      "messageMany_many": "¿Eliminar {{count}} fuentes de datos? Una fuente de datos aún utilizada por un flujo no se elimina.",
+      "messageMany_other": "¿Eliminar {{count}} fuentes de datos? Una fuente de datos aún utilizada por un flujo no se elimina."
+    },
+    "columns": {
+      "name": "Nombre",
+      "connector": "Conector",
+      "where": "Donde",
+      "status": "Estado",
+      "updated": "Actualizado"
+    },
+    "status": {
+      "up": "activo",
+      "down": "inactivo",
+      "untested": "no probado",
+      "checking": "verificando"
+    },
+    "actions": {
+      "test": "Probar",
+      "testTip": "Probar la conexión",
+      "explore": "Explorar",
+      "exploreTip": "Explorar sus datos y ver filas",
+      "usedBy": "Usado por",
+      "usedByTip": "Flujos que usan esta fuente de datos",
+      "edit": "Editar",
+      "editTip": "Editar la configuración de la conexión",
+      "delete": "Eliminar",
+      "deleteTip": "Eliminar esta fuente de datos (no se permite mientras un flujo la usa)",
+      "tables": "Tablas",
+      "tablesTip": "Lo que encontró la última escaneo: tablas y columnas"
+    },
+    "filters": {
+      "category": "Categoría",
+      "connector": "Conector",
+      "status": "Estado"
+    },
+    "bulk": {
+      "test": "Probar",
+      "delete": "Eliminar"
+    },
+    "section": {
+      "title": "Fuentes de datos",
+      "add": "Agregar fuente de datos",
+      "search": "Buscar nombre, descripción, conector, host…",
+      "empty": "Aún no hay fuentes de datos.",
+      "connectorsAvailable_one": "{{count}} conector disponible",
+      "connectorsAvailable_many": "{{count}} conectores disponibles",
+      "connectorsAvailable_other": "{{count}} conectores disponibles"
+    },
+    "usedBy": {
+      "title": "Flujos que usan {{name}}",
+      "empty": "No hay flujo que use esta fuente de datos."
+    },
+    "connectionStringSummary": "{{scheme}}://… (cadena de conexión)",
+    "gallery": {
+      "title": "Agregar una fuente de datos: elige un conector",
+      "search": "Buscar: postgres, kafka, s3, datahub, vector…",
+      "shown": "{{shown}} de {{total}}",
+      "all": "Todo",
+      "driverMissing": "conductor faltante",
+      "noMatch": "No hay conector que coincida. \"Otra base de datos SQL (URL de SQLAlchemy)\" y \"API REST / JSON\" cubren la mayoría de otros sistemas."
+    },
+    "form": {
+      "badConnectionString": "Eso no parece una cadena de conexión (esquema://usuario:contraseña@host:puerto/bd).",
+      "titleNew": "Nueva fuente de datos · {{connector}}",
+      "titleEdit": "Editar fuente de datos · {{connector}}",
+      "delete": "Eliminar fuente de datos",
+      "deleteMessage": "Eliminar fuente de datos \"{{name}}\"? No se permite mientras un flujo la usa.",
+      "testing": "Probando…",
+      "test": "Probar conexión",
+      "loading": "Cargando…",
+      "browse": "Explorar",
+      "cancel": "Cancelar",
+      "save": "Guardar",
+      "reachable": "Debe ser accesible desde el host de la API y cada nodo Ray.",
+      "driverMissing": "El conductor para este conector no está instalado en este servidor ({{requires}}). Añádelo a las imágenes de la API y Ray antes de usarlo.",
+      "changeConnector": "Cambiar conector",
+      "general": "General",
+      "name": "Nombre",
+      "nameTip": "Cualquier idioma; no \"/\"",
+      "description": "Descripción",
+      "modeFields": "Campos",
+      "modeString": "Cadena de conexión",
+      "options": "Opciones",
+      "maxConnections": "Tamaño del pool de conexiones (por proceso de trabajo)",
+      "maxConnectionsHelp": "Número de conexiones que cada proceso de trabajo mantiene abiertas a esta fuente de datos (bases de datos SQL y MongoDB). Cada proceso que lo utilice tiene su propio pool, por lo tanto el total puede ser varias veces este número.",
+      "example": "Ejemplo: <code>{{example}}</code>",
+      "fillFromString": "Rellenar los campos desde esta cadena",
+      "secretsHidden": "Las secretos están ocultos. Deje que sean como están para mantener los valores guardados.",
+      "secretsHiddenAdmin": "Los secretos guardados están ocultos. Deje que sean como están para mantenerlos, o presione <b>Mostrar</b> para verlos (registrados en el registro de auditoría)."
+    },
+    "field": {
+      "savedHidden": "guardado (oculto)",
+      "show": "Mostrar",
+      "hide": "Ocultar",
+      "clear": "Limpiar",
+      "pastePlaceholder": "...o pega el contenido aquí",
+      "revealTip": "Solo administradores; registrado en el registro de auditoría",
+      "charsLoaded_one": "{{count}} carácter cargado",
+      "charsLoaded_many": "{{count}} caracteres cargados",
+      "charsLoaded_other": "{{count}} caracteres cargados"
+    },
+    "browse": {
+      "top": "(superior)",
+      "shown": "{{shown}} de {{total}}",
+      "preview": "Vista previa",
+      "download": "Descargar",
+      "nothing": "Nada aquí.",
+      "noMatch": "No hay coincidencias.",
+      "filter_one": "Filtrar {{count}} entrada…",
+      "filter_many": "Filtrar {{count}} entradas…",
+      "filter_other": "Filtrar {{count}} entradas…"
+    },
+    "explorer": {
+      "uploadTip": "Sube archivos a {{folder}} de esta fuente de datos (o arrástralos en la lista)",
+      "browse": "Explorar",
+      "cannotBrowse": "Este conector no puede explorarse; escribe un {{target}} en el lado derecho.",
+      "targetLower": "objetivo",
+      "target": "Objetivo",
+      "preview": "Vista previa",
+      "optional": "{{label}} (opcional)",
+      "loading": "Cargando…",
+      "previewAction": "Vista previa",
+      "files": {
+        "title": "Archivos ({{n}})",
+        "search": "Buscar archivos…",
+        "empty": "No hay archivos.",
+        "file": "Archivo",
+        "size": "Tamaño",
+        "download": "Descargar",
+        "downloadTip": "Descargar este archivo",
+        "type": "Tipo",
+        "noExt": "(ninguno)",
+        "truncated_one": "Primeros {{shown}} de {{count}} archivo.",
+        "truncated_many": "Primeros {{shown}} de {{count}} archivos.",
+        "truncated_other": "Primeros {{shown}} de {{count}} archivos."
+      },
+      "useInFlow": "Usarlo en un flujo",
+      "tabs": {
+        "explore": "Explorar",
+        "tables": "Tablas"
+      }
+    },
+    "rows": {
+      "empty": "No hay filas.",
+      "first_one": "Mostrando solo las primeras {{count}} fila: una vista previa nunca lee más. Un flujo lee cada fila, página por página.",
+      "first_many": "Mostrando solo las primeras {{count}} filas: una vista previa nunca lee más. Un flujo lee cada fila, página por página.",
+      "first_other": "Mostrando solo las primeras {{count}} filas: una vista previa nunca lee más. Un flujo lee cada fila, página por página.",
+      "all_one": "Mostrando todas las {{count}} fila.",
+      "all_many": "Mostrando todas las {{count}} filas.",
+      "all_other": "Mostrando todas las {{count}} filas.",
+      "columns_one": "{{shown}} de {{count}} columna mostrada.",
+      "columns_many": "{{shown}} de {{count}} columnas mostradas.",
+      "columns_other": "{{shown}} de {{count}} columnas mostradas."
+    }
+  },
+  "datasets": {
+    "title": "Conjuntos de datos",
+    "intro": "Cada tabla, carpeta y conjunto de datos exportado que publique versiones de flujo lee o escribe, se encuentran automáticamente cuando terminan sus ejecuciones, más los que se agregan manualmente. Abra uno para ver qué es y qué flujos lo usan.",
+    "search": "Buscar nombre, descripción o etiqueta…",
+    "empty": "Aún no hay conjuntos de datos: aparecen cuando una versión publicada de flujo termina una ejecución, o agregue uno manualmente.",
+    "neverUsed": "Aún no se ha usado en una ejecución",
+    "kinds": {
+      "table": "Tabla",
+      "folder": "Carpeta",
+      "files": "Carpeta de archivos",
+      "asset": "Exportado"
+    },
+    "columns": {
+      "name": "Conjunto de datos",
+      "kind": "Tipo",
+      "writers": "Escrito por (flujos)",
+      "readers": "Leído por (flujos)",
+      "lastSeen": "Último uso",
+      "tags": "Etiquetas",
+      "owners": "Propietarios",
+      "version": "Versión"
+    },
+    "filters": {
+      "kind": "Tipo",
+      "system": "Origen de datos / almacenamiento",
+      "tag": "Etiqueta",
+      "freshness": "Novedad"
+    },
+    "add": {
+      "button": "Añadir conjunto de datos",
+      "title": "Añadir a conjuntos de datos",
+      "confirm": "Añadir",
+      "open": "Abrirlo",
+      "backend": "Backend de almacenamiento",
+      "datasource": "Origen de datos",
+      "path": {
+        "table": "Tabla, colección o índice",
+        "folder": "Carpeta (ruta en el backend)",
+        "files": "Carpeta (ruta en el origen de datos)",
+        "asset": "Nombre del conjunto de datos exportado"
+      },
+      "here": "Añadir a conjuntos de datos",
+      "hereTip": "Añadir esto al catálogo de datos, para que la gente lo encuentre y lo describa"
+    },
+    "remove": {
+      "title": "Quitar de conjuntos de datos",
+      "confirm": "Eliminar",
+      "tip": "Eliminar este conjunto de datos del catálogo (los datos permanecen)",
+      "message": "¿Eliminar {{name}} del catálogo de datos? Los datos en sí no se ven afectados. Si una ejecución publicada los utiliza nuevamente, vuelven a aparecer; su descripción se pierde entonces."
+    },
+    "page": {
+      "id": "Identificador",
+      "description": "Descripción",
+      "noDescription": "No hay descripción aún.",
+      "editDescription": "Editar la descripción",
+      "firstSeen": "En el catálogo desde",
+      "addedBy": "añadido por {{who}}",
+      "where": {
+        "table": "Fuente de datos",
+        "folder": "Backend de almacenamiento",
+        "files": "Fuente de datos",
+        "asset": "Exportado por"
+      },
+      "uses": "Flujos que lo utilizan",
+      "noUses": "Aún no hay una ejecución publicada que lo utilice.",
+      "searchUses": "Buscar flujos, pasos…",
+      "roles": {
+        "read": "lee",
+        "write": "escribe"
+      },
+      "columns": {
+        "flow": "Flujo",
+        "step": "Paso",
+        "role": "Lee / escribe",
+        "version": "Versión del flujo",
+        "lastRun": "Última ejecución",
+        "runs": "Ejecuciones"
+      },
+      "owners": "Propietarios",
+      "ownersHelp": "Las personas responsables de estos datos: reciben notificaciones sobre cambios de esquema y comprobaciones fallidas, y ellos (o un administrador) cambian sus propietarios, etiquetas y comprobaciones. Por defecto: el propietario del flujo que lo escribe.",
+      "noOwners": "nadie aún",
+      "addOwner": "Añadir una persona…",
+      "tags": "Etiquetas",
+      "addTag": "Añadir una etiqueta (Enter)…",
+      "removeTag": "Eliminar #{{tag}}",
+      "producedBy": "Producido por",
+      "producedByHelp": "El paso del flujo que lo exporta. Cada ejecución exitosa de una versión publicada de ese flujo agrega una versión.",
+      "noProducer": "No hay un flujo que lo exporte ahora.",
+      "latestVersion": "Versión más reciente",
+      "latestDetail": "{{count}} elementos, {{time}}",
+      "allVersions": "Todas las versiones",
+      "ownersHelpExported": "Las personas responsables de estos datos: reciben notificaciones sobre cambios de esquema y comprobaciones fallidas. Comienzan como el propietario del flujo que lo exporta; sus propietarios, el propietario y colaboradores del flujo, y los administradores cambian sus propietarios, etiquetas y comprobaciones.",
+      "fromDatabase": "Desde el comentario de la base de datos: escriba una descripción para reemplazarla aquí."
+    },
+    "tabs": {
+      "overview": "Visión general",
+      "schema": "Esquema",
+      "quality": "Calidad",
+      "versions": "Versiones",
+      "usedBy": "Usado por",
+      "search": "Buscar"
+    },
+    "schema": {
+      "none": "No hay esquema aún: se registra después de que una ejecución publicada lea o escriba esta tabla o conjunto de datos exportado (solo datos en filas: tablas, JSON, JSON Lines, CSV, Parquet), o después de un escaneo de su fuente de datos.",
+      "intro": "Campos encontrados en una muestra de {{rows}} filas, último visto {{time}}. Vacío: porcentaje de filas donde el campo está vacío; presente: porcentaje de filas que lo tienen.",
+      "searchFields": "Buscar campos…",
+      "noFields": "No hay campos.",
+      "columns": {
+        "field": "Campo",
+        "type": "Tipo",
+        "empty": "Vacío",
+        "present": "Presente",
+        "change": "Cambiar",
+        "when": "Cuando",
+        "what": "¿Qué cambió?",
+        "description": "Descripción"
+      },
+      "change": {
+        "added": "añadido",
+        "removed": "eliminado",
+        "changed": "tipo cambiado"
+      },
+      "changesTitle": "Cambios",
+      "noChanges": "No hubo cambios desde que se vio por primera vez.",
+      "breaking": "rompe compatibilidad",
+      "added": "añadido: {{fields}}.",
+      "removed": "eliminado: {{fields}}.",
+      "changed": "tipo cambiado: {{fields}}.",
+      "compare": "Comparar",
+      "compareTitle": "Comparar dos esquemas",
+      "fromDatabase": "(comentario de la base de datos)",
+      "editColumn": "Describir columna {{name}}",
+      "databaseComment": "Comentario de la base de datos: {{comment}}",
+      "tagsOwners": "Solo sus dueños (o un administrador) pueden cambiar las etiquetas.",
+      "scanned": "Columnas como las vio el escaneo de {{source}} en {{time}}.",
+      "describeHelp": "Escribe qué significa una columna: la búsqueda encuentra el conjunto de datos por medio de ella. Hasta que alguien escriba una, se muestra el comentario de la base de datos. Los escaneos nunca cambian lo que las personas escribieron.",
+      "fieldCount_one": "{{count}} campo",
+      "fieldCount_many": "{{count}} campos",
+      "fieldCount_other": "{{count}} campos"
+    },
+    "quality": {
+      "intro": "Las comprobaciones de calidad de este conjunto de datos se ejecutan cada vez que una ejecución lo escribe, junto con las comprobaciones del paso que lo escribe: ejecuciones de versiones publicadas y ejecuciones de prueba de una copia de trabajo. Una comprobación de severidad \"error\" falla esa ejecución. Solo las ejecuciones de versiones publicadas cuentan en su historial de calidad y notifican a sus dueños sobre los fallos. También puedes comprobar el conjunto de datos como es ahora, o en un horario.",
+      "checks": "Comprobaciones de este conjunto de datos",
+      "history": "Resultados",
+      "none": "No hay comprobaciones en este conjunto de datos.",
+      "checkNow": {
+        "title": "Comprobar ahora y en un horario",
+        "button": "Comprobar ahora",
+        "help": "Los controles de calidad de este conjunto de datos se ejecutan en todo el conjunto de datos como está ahora, en segundo plano. Las tablas en fuentes de datos SQL se verifican dentro de la base de datos donde sea posible."
+      },
+      "job": {
+        "running": "ejecutándose",
+        "since": "desde {{time}} · {{who}}",
+        "failed": "no se pudo ejecutar",
+        "done": "terminado",
+        "at": "{{time}} · {{who}}",
+        "counts": "{{passed}} pasados, {{failed}} fallidos, {{notChecked}} no verificados",
+        "schedule": "programar"
+      },
+      "schedule": {
+        "title": "Controles programados",
+        "on": "Cada vez que el programa {{cron}} se dispara ({{zone}})",
+        "next": "próximo {{time}}",
+        "setBy": "establecido por {{who}}",
+        "off": "Sin programación.",
+        "change": "Establecer programación",
+        "turnOff": "Desactivar",
+        "enabled": "Controlar según programación",
+        "help": "Los controles programados se ejecutan en todo el conjunto de datos como 'Check now'. Cuando uno falla, los propietarios del conjunto de datos son notificados. Se ejecutan con los permisos de la persona que estableció la programación."
+      }
+    },
+    "freshness": {
+      "label": "Novedad",
+      "late": "atrasado",
+      "lateSince": "atrasado desde {{time}}",
+      "nextDue": "próxima nueva data debido para {{time}}",
+      "noRule": "Sin regla: el atraso no es vigilado.",
+      "lastWritten": "Último escrito por una ejecución publicada {{time}}",
+      "change": "Cambiar",
+      "set": "Establecer una regla",
+      "remove": "Eliminar la regla",
+      "every": "Nuevos datos al menos cada",
+      "hours": "horas",
+      "help": "Cuando ninguna ejecución publicada escribe en tiempo, se marca como atrasado y sus propietarios son notificados una vez (dataset.late); la próxima escritura lo limpia.",
+      "state": {
+        "none": "sin regla",
+        "late": "atrasado",
+        "ok": "a tiempo"
+      },
+      "rule_one": "Datos nuevos al menos cada {{count}} hora.",
+      "rule_many": "Datos nuevos al menos cada {{count}} horas.",
+      "rule_other": "Datos nuevos al menos cada {{count}} horas.",
+      "suggestion_one": "Sugerido: {{count}} hora (el doble del horario de {{flow}}, {{cron}}).",
+      "suggestion_many": "Sugerido: {{count}} horas (el doble del horario de {{flow}}, {{cron}}).",
+      "suggestion_other": "Sugerido: {{count}} horas (el doble del horario de {{flow}}, {{cron}}).",
+      "useSuggestion_one": "Usar {{count}} hora",
+      "useSuggestion_many": "Usar {{count}} horas",
+      "useSuggestion_other": "Usar {{count}} horas"
+    },
+    "noVersion": "sin versión aún",
+    "producedBy": "de {{flow}} · {{step}}",
+    "gone": {
+      "label": "Ausente",
+      "help": "La última escaneo de su fuente de datos no encontró esta tabla más. Todo lo escrito aquí se mantiene; la marca se quita cuando la tabla vuelve.",
+      "since": "Ausente desde {{time}}."
+    }
+  },
+  "lineage": {
+    "title": "Lineage",
+    "intro": "De dónde viene los datos y hacia dónde va: conjuntos de datos, los flujos que los leen y los conjuntos de datos a los que esos flujos escriben, a través de flujos encadenados por conjuntos de datos exportados. Construido a partir de ejecuciones publicadas.",
+    "button": "Lineage",
+    "buttonTip": "Mostrar de dónde proviene este dato y hacia dónde va",
+    "start": "Comienza desde",
+    "up": "Flujos anteriores",
+    "down": "Flujos posteriores",
+    "all": "Incluir lo que usaron las versiones anteriores del flujo (en trazos)",
+    "flow": "Flujo",
+    "pick": "Elige un conjunto de datos o un flujo para comenzar",
+    "alone": "Aún no está conectado: la línea de sangre aparece cuando las versiones publicadas del flujo leen o escriben",
+    "help": "Haz clic en una caja para verla y abrir su página, haz doble clic para centrar el gráfico en ella, haz clic en una flecha para ver el paso y su última ejecución",
+    "edge": {
+      "title": "Paso",
+      "old": "una versión anterior; la actual ya no lo hace",
+      "items": "Para elementos individuales, abre la ejecución: su página sigue cada elemento a través de los pasos"
+    },
+    "node": {
+      "center": "Centrar aquí",
+      "openFlow": "Abrir el flujo",
+      "openDataset": "Abrir el conjunto de datos",
+      "loading": "Cargando...",
+      "owner": "Propietario",
+      "owners": "Propietarios",
+      "version": "Publicado",
+      "notPublished": "no publicado",
+      "schedule": "Programación",
+      "lastRun": "Última ejecución",
+      "never": "nunca",
+      "lastWritten": "Última escritura",
+      "flows": "Flujos",
+      "flowsValue": "{{w}} escritura · {{r}} lectura",
+      "quality": "Calidad",
+      "noChecks": "ningún chequeo",
+      "checkedAt": "último chequeo {{time}}",
+      "checks_one": "{{count}} verificación",
+      "checks_many": "{{count}} verificaciones",
+      "checks_other": "{{count}} verificaciones"
+    }
+  },
+  "impact": {
+    "line": "Flujos posteriores: {{datasets}} conjunto(s) de datos y {{flows}} más flujos; {{people}} persona(s) a informar",
+    "seeAll": "Ver el impacto",
+    "publishTitle": "Publicar {{ref}}?",
+    "publishConfirm": "Publicar",
+    "title": "Impacto de un cambio",
+    "intro": "Lo que toca un cambio en {{what}}: los flujos que lo usan, los conjuntos de datos y flujos posteriores a ellos, y las personas responsables",
+    "pick": "Abre esta página desde un diálogo de eliminación o publicación, o desde un enlace",
+    "kinds": {
+      "operator": "operador",
+      "version": "versión",
+      "datasource": "fuente de datos",
+      "asset": "conjunto de datos exportado",
+      "dataset": "conjunto de datos",
+      "flow": "flujo"
+    },
+    "noFlows": "No hay flujos que lo usen.",
+    "columns": {
+      "flow": "Flujo",
+      "how": "Cómo",
+      "affected": "Afectado",
+      "owner": "Propietario y colaboradores"
+    },
+    "pinned": "no: fijado a otra versión",
+    "published": "sí: versión publicada",
+    "workingCopy": "solo una copia de trabajo",
+    "noDatasets": "Nada en la parte inferior que el catálogo conozca.",
+    "nobody": "nadie",
+    "notify": {
+      "button": "Notificarles",
+      "title": "Notificar a las personas involucradas",
+      "label": "Mensaje (qué cambios, cuándo, qué hacer)",
+      "message_one": "Tu mensaje va a {{count}} persona (sus notificaciones IDCP y los webhooks que deseen impact.notice).",
+      "message_many": "Tu mensaje va a {{count}} personas (sus notificaciones IDCP y los webhooks que deseen impact.notice).",
+      "message_other": "Tu mensaje va a {{count}} personas (sus notificaciones IDCP y los webhooks que deseen impact.notice).",
+      "sent_one": "Enviado a {{count}} persona.",
+      "sent_many": "Enviado a {{count}} personas.",
+      "sent_other": "Enviado a {{count}} personas."
+    },
+    "flows_one": "{{count}} flujo lo utiliza",
+    "flows_many": "{{count}} flujos lo utilizan",
+    "flows_other": "{{count}} flujos lo utilizan",
+    "datasets_one": "{{count}} conjunto de datos downstream",
+    "datasets_many": "{{count}} conjuntos de datos downstream",
+    "datasets_other": "{{count}} conjuntos de datos downstream",
+    "downstreamFlows_one": "{{count}} más flujo downstream",
+    "downstreamFlows_many": "{{count}} más flujos downstream",
+    "downstreamFlows_other": "{{count}} más flujos downstream",
+    "people_one": "{{count}} persona para informar",
+    "people_many": "{{count}} personas para informar",
+    "people_other": "{{count}} personas para informar"
+  },
+  "checkRules": {
+    "title": "Revisar reglas",
+    "new": "Nueva regla de verificación",
+    "intro": "Reglas para verificaciones de calidad que puedes reutilizar: un conjunto predeterminado mantiene una regla integrada con sus límites bajo un nombre; una regla de expresión verifica una condición en cada fila o en los datos completos. Elige entre ellas en cualquier lista de verificación, junto a las reglas integradas. Los ingenieros crean reglas; el propietario y colaboradores las cambian; los administradores marcan reglas oficiales.",
+    "search": "Buscar reglas de verificación...",
+    "empty": "Aún no hay reglas de verificación.",
+    "official": "oficial",
+    "custom": "personalizado",
+    "kinds": {
+      "preset": "predeterminado",
+      "row": "condición de fila",
+      "dataset": "condición del conjunto de datos"
+    },
+    "kindHelp": {
+      "preset": "Una regla integrada con límites guardados (y opcionalmente un límite de advertencia y alcance del conjunto de datos completo). Una verificación que la nombre puede elegir solo la gravedad y el alcance.",
+      "row": "Una condición que cada fila debe cumplir. La verificación cuenta las filas que no la cumplen; sus límites de porcentaje y advertencia se aplican.",
+      "dataset": "Una condición sobre los datos completos: conteos, sumas, promedios y porcentajes. Es verdadera o falsa, por lo que no tiene límites."
+    },
+    "columns": {
+      "definition": "Definición",
+      "by": "Por",
+      "when": "Cuando"
+    },
+    "filters": {
+      "kind": "Tipo",
+      "official": "Oficial",
+      "whose": "De quién",
+      "mine": "Mías",
+      "others": "De otros"
+    },
+    "delete": {
+      "title": "Eliminar regla de verificación",
+      "message": "Eliminar la regla de verificación {{name}} y todas sus versiones? Esto solo es posible mientras ninguna verificación la use.",
+      "failed": "No eliminado"
+    },
+    "expression": {
+      "row": "Condición en cada fila",
+      "dataset": "Condición sobre los datos completos",
+      "rowExample": "amount >= 0 and status in ['paid', 'refunded']",
+      "datasetExample": "count() >= 1000 and share(status == 'paid') between 0.5 and 1",
+      "rowHelp": "Como la condición de un paso de filtro: campo, comparación (< <= > >= == != in, not in, contains), valor; unir con and / or.",
+      "datasetHelp": "count(), count_distinct(f), null_count(f), sum(f), avg(f), min(f), max(f), share(row condition); números, + - * /, comparaciones, between … and …, and / or / not, paréntesis.",
+      "ok": "La expresión se lee correctamente."
+    },
+    "nameHelp": "Letras, dígitos, - y _, empezando con una letra. No se puede cambiar después.",
+    "descriptionHelp": "Lo que la regla verifica y por qué: mostrado como ayuda cuando alguien lo elige.",
+    "base": "Regla incorporada y límites",
+    "baseHelp": "Verifica que el nombre de este conjunto de límites use estos límites.",
+    "newVersionNote": "Cambiar la definición crea una nueva versión; las verificaciones mantienen la versión en la que se guardaron hasta que alguien las actualice. La descripción cambia en lugar.",
+    "edit": "Editar",
+    "markOfficial": "Marcar oficial",
+    "unmarkOfficial": "Eliminar marca oficial",
+    "usedBy": "Usado por",
+    "notUsed": "Ninguna verificación usa esta regla.",
+    "usedByDataset": "dataset",
+    "usedByFlow": "flujo",
+    "versions": "Versiones"
+  },
+  "exported": {
+    "usedBy": {
+      "noTriggers": "No flow starts on its new versions.",
+      "latest": "latest",
+      "pinnedTo": "v{{v}} (pinned)",
+      "sensorOn": "on",
+      "sensorOff": "off",
+      "workingCopy": "working copy",
+      "columns": {
+        "flow": "Flow",
+        "step": "Step",
+        "version": "Reads",
+        "in": "Where",
+        "sensor": "Trigger"
+      },
+      "producer": "Producido por",
+      "noProducer": "Ningún flujo lo exporta ahora.",
+      "readers": "Leído por ({{n}})",
+      "readersHelp": "Pasos de flujo que lo leen con el operador asset_items: la versión más reciente, o una fijada.",
+      "noReaders": "Ningún flujo lo lee.",
+      "triggers": "Inicia flujos ({{n}})",
+      "triggersHelp": "Flujos cuyo desencadenador es \"Cuando el dataset {{name}} obtiene una nueva versión\" (configuración del flujo)."
+    },
+    "noVersions": "No hay versión aún: cada ejecución exitosa de una versión publicada del flujo que lo exporta agrega una.",
+    "versionsIntro": "Cada ejecución exitosa de una versión publicada del flujo productor agrega una versión: la lista de los elementos de esa ejecución (los archivos permanecen en la carpeta del flujo; nada se copia). Los flujos leen la versión más reciente a menos que un paso fije un número.",
+    "versions": {
+      "title": "Versiones ({{n}})",
+      "search": "Buscar ejecución…",
+      "latest": "más reciente",
+      "flowVersion": "flujo v{{version}}",
+      "filesRemoved": "eliminado",
+      "filesKept": "guardado",
+      "columns": {
+        "version": "Versión",
+        "run": "Creado por ejecución",
+        "items": "Elementos",
+        "files": "Archivos"
+      }
+    },
+    "pinned": {
+      "latest": "Leyendo la versión más reciente (v{{n}}):",
+      "pinned": "Fijado a una versión (no se mueven a nuevas versiones):"
+    }
+  },
+  "searchPage": {
+    "title": "Search",
+    "intro": "Find datasets, their columns, flows, operators, check rules and docs pages, and the content of searchable datasets. Every word you type must appear; a word may be just its beginning (“invo” finds “invoice”) and a small spelling mistake is allowed.",
+    "placeholder": "Search names, columns, descriptions, tags, owners…",
+    "tabs": {
+      "datasets": "Datasets",
+      "contents": "Contents",
+      "other": "Other"
+    },
+    "engine": {
+      "not_configured": "Simple search: no search node is set up, so search runs on the database. Names are not split into words.",
+      "unavailable": "Simple search: the search node does not answer right now, so search runs on the database for a while.",
+      "building": "Simple search: the search node is still filling its index. Full search starts by itself when it is done."
+    },
+    "nothing": "Nothing found for “{{q}}”.",
+    "nothingAtAll": "Nothing here yet.",
+    "clearFilters": "Clear filters",
+    "tips": "Tips: use fewer words, check the spelling, or try a column name. A tag works with or without #.",
+    "showMore": "Show more ({{count}} left)",
+    "types": {
+      "flow": "Flows",
+      "operator": "Operators",
+      "check_rule": "Check rules",
+      "doc": "Docs pages"
+    },
+    "allTypes": "All",
+    "showAllType": "Show all {{count}}",
+    "openList": "Open the list",
+    "facets": {
+      "kind": "Kind",
+      "source": "Data source",
+      "tag": "Tag",
+      "owner": "Owner",
+      "quality": "Quality"
+    },
+    "noChecks": "no checks",
+    "fewer": "Show fewer",
+    "more": "{{count}} more…",
+    "in": "en {{source}}",
+    "matchedColumn": "columna coincidente",
+    "owners": "Propietarios: {{names}}",
+    "writtenBy": "Escrito por",
+    "readBy": "Leído por",
+    "notPublished": "no publicado",
+    "draft": "borrador",
+    "notRegistered": {
+      "title": "En fuentes de datos, no registrado aún",
+      "help": "Tablas y carpetas que un escaneo encontró que no son conjuntos de datos. Añade uno para describirlo, poseerlo o verificar su calidad.",
+      "open": "Abrir en su fuente de datos",
+      "columns_one": "{{count}} columna",
+      "columns_many": "{{count}} columnas",
+      "columns_other": "{{count}} columnas",
+      "rows_one": "{{n}} fila (estimación)",
+      "rows_many": "{{n}} filas (estimación)",
+      "rows_other": "{{n}} filas (estimación)",
+      "files_one": "{{n}} archivo",
+      "files_many": "{{n}} archivos",
+      "files_other": "{{n}} archivos"
+    },
+    "found_many": "{{count}} conjuntos de datos para “{{q}}”",
+    "found_other": "{{count}} conjuntos de datos para “{{q}}”",
+    "all_one": "{{count}} conjunto de datos",
+    "all_many": "{{count}} conjuntos de datos",
+    "all_other": "{{count}} conjuntos de datos",
+    "found_one": "{{count}} conjunto de datos para “{{q}}”"
+  },
+  "quality": {
+    "title": "Resultados de comprobación",
+    "intro": "Todas las verificaciones de calidad en uso y sus resultados más recientes: las verificaciones en conjuntos de datos (la pestaña de Calidad de un conjunto de datos), las verificaciones en pasos de flujo (la última versión publicada de cada flujo) y las reglas de frescura.",
+    "search": "Buscar conjunto de datos, flujo, paso o regla…",
+    "empty": "No hay verificaciones aún: añádelas en la pestaña de Calidad de un conjunto de datos, o en la pestaña de Verificaciones de un paso de flujo.",
+    "columns": {
+      "target": "Verificaciones",
+      "rule": "Regla",
+      "severity": "Gravedad",
+      "scope": "En",
+      "result": "Resultado más reciente",
+      "detail": "Detalles",
+      "when": "Cuando",
+      "trigger": "Desde"
+    },
+    "scope": {
+      "run": "los datos de cada ejecución",
+      "dataset": "todo el conjunto de datos",
+      "step": "los datos del paso",
+      "freshness": "nuevos datos"
+    },
+    "state": {
+      "pass": "pasado",
+      "warn": "advertencia",
+      "fail": "fracasado",
+      "error": "no verificado",
+      "late": "tardío",
+      "none": "no ejecutado aún"
+    },
+    "running": "en ejecución",
+    "twoLevel": "con nivel de advertencia",
+    "lastWritten": "último escrito por",
+    "lateSince": "Tardío desde {{time}}",
+    "neverWritten": "No se ha publicado ninguna ejecución que lo haya escrito aún.",
+    "onTime": "A tiempo",
+    "nextDue": "próximo vencimiento {{time}}",
+    "notRunStep": "No se ha publicado ninguna ejecución que lo haya verificado aún.",
+    "notRunDataset": "No se ha comprobado aún: se ejecuta cuando una ejecución publicada escribe el conjunto de datos, con Comprobar ahora, o en su horario.",
+    "runTrigger": {
+      "schedule": "ejecución programada",
+      "sensor": "iniciada por una nueva versión"
+    },
+    "checkNow": "Comprobar ahora",
+    "checkNowTip": "Ejecute las comprobaciones de este conjunto de datos ahora, en todo el conjunto de datos",
+    "open": "Calidad",
+    "openFlow": "Flujo",
+    "filters": {
+      "target": "Tipo"
+    },
+    "targets": {
+      "dataset": "Comprobación del conjunto de datos",
+      "step": "Comprobación del paso",
+      "freshness": "Novedad"
+    },
+    "help": "Una comprobación fallida de severidad error falla la ejecución que escribió los datos; una advertencia solo se reporta. Cambie las comprobaciones del paso en el editor de flujo (paso → Comprobaciones), las comprobaciones del conjunto de datos en la pestaña Calidad del conjunto de datos, y la novedad en su pestaña Resumen.",
+    "summary_one": "{{count}} verificación",
+    "summary_many": "{{count}} verificaciones",
+    "summary_other": "{{count}} verificaciones",
+    "freshnessRule_one": "Novedad: nuevos datos cada {{count}} hora",
+    "freshnessRule_many": "Novedad: nuevos datos cada {{count}} horas",
+    "freshnessRule_other": "Novedad: nuevos datos cada {{count}} horas"
+  },
+  "content": {
+    "index": {
+      "columns": "Columnas",
+      "columnsAuto": "seleccionadas automáticamente",
+      "current": "mantenida actual",
+      "changesOnly": "solo las filas modificadas (por {{column}})",
+      "everything": "todo de nuevo cada vez (sin columna \"actualizado en\")",
+      "latestVersion": "versión más reciente",
+      "files": "solo los archivos nuevos, modificados y eliminados (verificados cada hora)",
+      "runs": "Ejecuciones de indexación",
+      "deletedBy": "las filas con {{column}} = verdadero no se encuentran",
+      "title": "Índice de búsqueda",
+      "state": "Estado",
+      "last": "Último índice",
+      "never": "aún no",
+      "docs": "Documentos",
+      "limit": "hasta {{size}}",
+      "skipped_one": "{{count}} archivo omitido",
+      "skipped_many": "{{count}} archivos omitidos",
+      "skipped_other": "{{count}} archivos omitidos"
+    },
+    "states": {
+      "ready": "listo",
+      "building": "en proceso de indexación",
+      "indexing": "indexando",
+      "queued": "esperando",
+      "failed": "fallido"
+    },
+    "jobs": {
+      "queued": "esperando",
+      "starting": "iniciando",
+      "running": "ejecutando",
+      "finishing": "finalizando",
+      "done": "hecho",
+      "failed": "fallido",
+      "cancelled": "cancelado",
+      "more": "Mostrar más ({{count}} restantes)",
+      "stats_one": "{{docs}} documento ({{rows}} filas, {{passages}} pasajes)",
+      "stats_many": "{{docs}} documentos ({{rows}} filas, {{passages}} pasajes)",
+      "stats_other": "{{docs}} documentos ({{rows}} filas, {{passages}} pasajes)"
+    },
+    "reasons": {
+      "enabled": "activado",
+      "settings": "configuración modificada",
+      "run": "después de una ejecución",
+      "check": "cambio externo",
+      "manual": "a mano",
+      "server": "nuevo servidor de búsqueda",
+      "schedule": "en horario"
+    },
+    "modes": {
+      "full": "todo",
+      "changes": "cambios solo",
+      "auto": "cambios si es posible"
+    },
+    "setup": {
+      "titleOn": "Hacer {{name}} buscable",
+      "titleChange": "Búsqueda de contenido de {{name}}",
+      "estimating": "Mirando los datos…",
+      "rows": "Filas",
+      "files": "Archivos",
+      "filesLine": "{{count}} archivos, {{size}} ({{table}} tablas, {{text}} texto, {{pdf}} PDF, {{other}} otros: otros archivos se ignoran)",
+      "size": "Índice",
+      "sizeLine": "alrededor de {{docs}} documentos, {{size}}",
+      "overLimit": "Mayor que el límite de {{size}}: el índice se detendría allí. Elija menos columnas o pida ayuda a un administrador.",
+      "time": "Primera indexación",
+      "timeLine": "acerca de {{minutes}} min",
+      "estimateHelp": "Una estimación basada en una muestra. La indexación se ejecuta en segundo plano, en Ray, con CPUs limitadas.",
+      "columns": "Columnas",
+      "columnsHelp": "Las columnas de texto se vuelven buscables; los números y las fechas pueden filtrarse por rango. Las columnas etiquetadas como datos personales y las columnas nombradas como contraseñas o claves se omiten a menos que las elija.",
+      "column": "Columna",
+      "type": "Tipo",
+      "long": "texto largo: dividido en pasajes",
+      "personal": "datos personales",
+      "secret": "parece un secreto",
+      "automatic": "Volver a la elección automática",
+      "updated": "Columna \"Actualizado en\"",
+      "noUpdated": "ninguno: se indexa todo cada vez",
+      "updatedHelp": "Con ello (y una clave), solo las filas modificadas se indexan nuevamente.",
+      "confirmOn": "Activar",
+      "confirmChange": "Guardar e indexar nuevamente",
+      "searchColumns": "Buscar columnas…",
+      "picked": "Buscables",
+      "pickedYes": "buscable",
+      "pickedNo": "omitido",
+      "deleted": "Columna \"Eliminado\"",
+      "noDeleted": "ninguno (las filas se eliminan realmente)",
+      "deletedHelp": "Una columna verdadero/falso que marca una fila como eliminada. Las filas donde es verdadero permanecen en el índice pero nunca se encuentran. Para eliminar una fila, establezca el valor en verdadero y actualice la columna \"Actualizado en\", para que la próxima indexación detecte el cambio."
+    },
+    "title": "Contenido buscable",
+    "on": "encendido",
+    "offLabel": "apagado",
+    "intro": "Haga que las filas y textos de este conjunto de datos sean buscables, aquí y en la página de búsqueda (pestaña Contenidos). IDCP mantiene el índice actualizado después de que un flujo escriba el conjunto de datos; una tabla también en su horario de indexación, una carpeta o un conjunto de datos exportado también con una comprobación de cambios externos cada hora.",
+    "turnOn": "Activar...",
+    "turnOff": "Desactivar",
+    "change": "Columnas...",
+    "reindex": "Indexar de nuevo",
+    "notConfigured": "El contenido no es buscable: no hay un servidor de búsqueda configurado (Administrador → Configuración → Búsqueda).",
+    "askOwner": "Sus dueños (o un administrador) pueden activarlo.",
+    "notAllowed": "Usted no puede buscar el contenido de este conjunto de datos: solo las personas que puedan usar su fuente de datos.",
+    "off": {
+      "title": "Desactivar búsqueda de contenido",
+      "message": "Desactivar búsqueda de contenido para {{name}}? Su índice de búsqueda se eliminará.",
+      "confirm": "Desactivar"
+    },
+    "search": {
+      "title": "Buscar en este conjunto de datos",
+      "placeholder": "Palabras para encontrar…",
+      "column": "Columna",
+      "anyColumn": "cualquiera",
+      "from": "desde",
+      "to": "hasta",
+      "more": "Mostrar más ({{count}})",
+      "building": "Está siendo indexado: la búsqueda funciona cuando se completa la primera indexación.",
+      "gone": "No encontrado: la última escaneo de la fuente de datos no encontró esta tabla o carpeta. No se encontrarán nada aquí hasta que regrese; el índice se mantiene.",
+      "tooShort": "Escriba al menos 2 caracteres.",
+      "notConfigured": "La búsqueda de contenido no está disponible: no se ha configurado un servidor de búsqueda.",
+      "unavailable": "La búsqueda de contenido no está disponible: el servidor de búsqueda no responde. Inténtelo más tarde.",
+      "found_one": "{{count}} resultado",
+      "found_many": "{{count}} resultados",
+      "found_other": "{{count}} resultados"
+    },
+    "hit": {
+      "row": "fila",
+      "passage": "pasaje",
+      "inColumn": "{{column}}, parte {{part}}",
+      "page": "página {{page}}",
+      "openRow": "Abrir fila"
+    },
+    "row": {
+      "title": "Una fila de {{name}}",
+      "cut": "(solo los primeros caracteres)"
+    },
+    "types": {
+      "text": "texto",
+      "integer": "número entero",
+      "number": "número",
+      "date": "fecha",
+      "boolean": "sí/no",
+      "other": "no buscable"
+    },
+    "contents": {
+      "pick": "Seleccionar conjuntos de datos (todos cuando ninguno)",
+      "filters": "Filtros",
+      "filtersSet": "Filtros ({{count}})",
+      "foundIn": "Encontrado en",
+      "only": "Buscar solo {{name}}",
+      "moreFound": "+{{count}} más",
+      "fewer": "Menos",
+      "andMore": "y {{count}} más",
+      "in": "Buscar en",
+      "all": "Todos ({{count}})",
+      "none": "No hay ningún conjunto de datos que pueda buscarse con contenido buscable.",
+      "howTo": "Los propietarios lo activan en la pestaña de Búsqueda de un conjunto de datos.",
+      "leftOut": "Excluidos: {{names}}.",
+      "why": {
+        "no_column": "columna no existente",
+        "building": "estando en índice",
+        "not_allowed": "no permitido",
+        "gone": "eliminado"
+      }
+    },
+    "schedule": {
+      "title": "Programación de índice",
+      "on": "Solo las filas modificadas, cada vez que {{cron}} se active ({{zone}})",
+      "next": "próximo {{time}}",
+      "setBy": "establecido por {{who}}",
+      "off": "Sin programación: indexado después de las ejecuciones que lo escriban, o con Índice nuevamente.",
+      "change": "Establecer programación",
+      "turnOff": "Desactivar",
+      "enabled": "Índice las filas modificadas en una programación",
+      "needUpdated": "la columna \"actualizado en\"",
+      "needDeleted": "la columna \"eliminado\"",
+      "needKey": "una columna clave (clave principal)",
+      "missing": "Una programación necesita {{list}}: elija ellas en Columnas…",
+      "rule": "Cada vez que la programación se active, solo se indexan las filas modificadas desde la última indexación: las filas cuya \"actualizado en\" sea más reciente, y las filas marcadas en la columna \"eliminado\" se ocultan de la búsqueda. Así que la tabla necesita una columna \"actualizado en\", una columna \"eliminado\" verdadero/falso y una clave. Para cambiar o eliminar una fila, actualice \"actualizado en\" con ella (eliminado = establecer \"eliminado\" a verdadero). Las filas eliminadas de la tabla de verdad, o modificadas sin un \"actualizado en\" más reciente, permanecen como eran hasta una indexación completa: use Índice nuevamente. Una columna nueva o eliminada hace que la próxima indexación programada sea completa."
+    }
+  },
+  "scan": {
+    "objects": {
+      "node": "etiqueta de nodo",
+      "relationship": "tipo de relación",
+      "table": "tabla",
+      "view": "vista",
+      "collection": "colección",
+      "folder": "carpeta"
+    },
+    "columns": {
+      "name": "Nombre",
+      "folder": "Carpeta",
+      "schema": "Esquema",
+      "columns": "Columnas",
+      "rows": "Filas (estimado)",
+      "files": "Archivos",
+      "size": "Tamaño",
+      "dataset": "Dataset"
+    },
+    "settings": {
+      "title": "Configuración de escaneo",
+      "schedule": "Programación",
+      "enabled": "Escaneo programado",
+      "include": "Solo estos",
+      "exclude": "Excluir",
+      "everything": "todo",
+      "nothing": "nada",
+      "depth": "Niveles de carpetas",
+      "change": "Cambiar",
+      "help": "Un escaneo lee nombres, columnas, tipos, claves, comentarios y tamaños estimados, nunca las filas. Se ejecuta cuando se guarda la fuente de datos, en la programación y con Escaneo ahora. Las tablas del sistema siempre se excluyen.",
+      "helpFolders": "Un escaneo enumera carpetas y archivos y lee las columnas de un archivo de muestra por carpeta (Parquet: su pie; CSV y JSON Lines: los primeros 64 KB). Se detiene después de 5,000 carpetas o 15 minutos. Las carpetas de ejecución, respaldos y carpetas ocultas siempre se excluyen.",
+      "includeHelp": "Un patrón por línea, por ejemplo: public.* o sales_*. Vacío: todo. * coincide con cualquier carácter, ? con uno.",
+      "excludeHelp": "Un patrón por línea, por ejemplo: tmp_*. Las tablas excluidas desaparecen de esta lista y de la búsqueda.",
+      "depthHelp": "¿Cuántos niveles de carpetas se convierten en carpetas encontradas (1 a 5). Las carpetas más profundas se cuentan en su padre.",
+      "platform": "Programación de la plataforma (Administrador → Configuración → Búsqueda):",
+      "own": "Su propia programación (en lugar de la de la plataforma)",
+      "removed_one": "{{count}} tabla encontrada ahora se omite.",
+      "removed_many": "{{count}} tablas encontradas ahora se omiten.",
+      "removed_other": "{{count}} tablas encontradas ahora se omiten."
+    },
+    "add": {
+      "title": "Añadir como dataset",
+      "button": "Añadir como dataset",
+      "describe": "Escribe una descripción",
+      "describeHelp": "Guardar lo convierte en un dataset, con usted como su primer propietario.",
+      "help": "Añadirlo (o escribir la primera descripción) lo convierte en un dataset, con usted como su primer propietario. Un flujo que lea o escriba lo convierte en un dataset también.",
+      "notAllowed": "Solo las personas autorizadas para usar esta fuente de datos pueden añadirlo."
+    },
+    "notScanned": "Este tipo de fuente de datos no tiene tablas para encontrar: no se escanea.",
+    "intro": "Lo que encontró la última escaneo aquí, con sus columnas o campos: tablas y vistas, colecciones (MongoDB y bases de datos vectoriales), tablas lakehouse (Delta, Iceberg), y etiquetas de nodos y tipos de relaciones (bases de datos gráficas). Lo que encuentre aquí aún no es un conjunto de datos. Añádelo cuando quieras describirlo, poseerlo o comprobar su calidad.",
+    "detail": {
+      "id": "ID del dataset cuando se añade",
+      "schema": "esquema {{schema}}",
+      "comment": "Comentario de la base de datos",
+      "estimate": "estimación desde la base de datos",
+      "partial": "(al menos: no todas las carpetas fueron listadas)",
+      "sample": "Muestra",
+      "sampleHelp": "columnas leídas de este archivo",
+      "scanned": "Escaneado",
+      "firstSeen": "primero encontrado {{time}}",
+      "noColumns": "No se conocen columnas.",
+      "pk": "clave",
+      "unique": "única",
+      "notNull": "no nula",
+      "fk": "→ {{target}}",
+      "indexes": "Índices",
+      "keyKind": {
+        "partition": "clave de partición",
+        "clustering": "clave de agrupación",
+        "sort": "clave de ordenación"
+      },
+      "partition": "columna de partición",
+      "vector": "vector",
+      "indexed": "indexada",
+      "static": "estática",
+      "showFiles": "Mostrar archivos",
+      "showFilesTip": "Abrir esta carpeta en el explorador de archivos: sus archivos y subcarpetas",
+      "files_one": "{{count}} archivo en {{folders}} carpetas",
+      "files_many": "{{count}} archivos en {{folders}} carpetas",
+      "files_other": "{{count}} archivos en {{folders}} carpetas",
+      "sampledDocs_one": "campos adivinados desde {{count}} documento",
+      "sampledDocs_many": "campos adivinados desde {{count}} documentos",
+      "sampledDocs_other": "campos adivinados desde {{count}} documentos",
+      "columnsTitle_one": "{{count}} columna",
+      "columnsTitle_many": "{{count}} columnas",
+      "columnsTitle_other": "{{count}} columnas"
+    },
+    "introFolders": "Lo que encontró la última escaneo aquí: carpetas con sus archivos, y las columnas de sus archivos CSV, JSON Lines o Parquet. Una carpeta encontrada aquí aún no es un conjunto de datos: añádelo cuando quieras describirlo, poseerlo o comprobar su calidad.",
+    "scanNow": "Escaneo ahora",
+    "scanning": "Escaneando…",
+    "running": "escaneando",
+    "since": "desde {{time}} ({{who}})",
+    "done": "escaneado",
+    "failed": "escaneo fallido",
+    "lastAt": "{{time}}, tomó {{took}} ({{who}})",
+    "counts": "{{found}} encontrados, {{columns}} columnas, {{added}} nuevos, {{removed}} eliminados",
+    "truncated": "el escaneo se detuvo en su límite: algunas tablas pueden estar faltantes",
+    "next": "próximo escaneo {{time}}",
+    "scheduleOff": "ningún escaneo programado",
+    "neverShort": "no escaneado aún",
+    "never": "No se ha escaneado aún. Escaneo ahora, o espera al escaneo programado.",
+    "empty": "La última escaneo encontró nada (o los patrones excluyen todo).",
+    "search": "Buscar nombres, comentarios, columnas…",
+    "isDataset": "conjunto de datos",
+    "notRegistered": "no registrado",
+    "trigger": {
+      "manual": "Escaneo ahora",
+      "save": "después de guardar",
+      "schedule": "horario",
+      "settings": "configuraciones"
+    },
+    "introMerged": "Cada carpeta de nivel superior con su tamaño (desde la última medición, vea Espacio), y las carpetas que la última escaneo leyó: sus archivos y las columnas de sus archivos CSV, JSON Lines o Parquet. Haga clic en una carpeta para ver qué leyó la escaneo, o sus archivos si no se escaneó. Una carpeta no es un conjunto de datos todavía: agréguela cuando desee describirla, poseerla o comprobar su calidad.",
+    "runsFolder": "áreas de trabajo de ejecución (no escaneadas)",
+    "notScannedFolder": "no escaneada",
+    "notScannedFolderTip": "La escaneo excluye esta carpeta (ajustes de escaneo, o áreas de trabajo de ejecución): haga clic en la carpeta para ver sus archivos.",
+    "kindCount": {
+      "table_one": "{{count}} tabla",
+      "table_many": "{{count}} tablas",
+      "table_other": "{{count}} tablas",
+      "view_one": "{{count}} vista",
+      "view_many": "{{count}} vistas",
+      "view_other": "{{count}} vistas",
+      "collection_one": "{{count}} colección",
+      "collection_many": "{{count}} colecciones",
+      "collection_other": "{{count}} colecciones",
+      "folder_one": "{{count}} carpeta",
+      "folder_many": "{{count}} carpetas",
+      "folder_other": "{{count}} carpetas",
+      "node_one": "{{count}} etiqueta de nodo",
+      "node_many": "{{count}} etiquetas de nodo",
+      "node_other": "{{count}} etiquetas de nodo",
+      "relationship_one": "{{count}} tipo de relación",
+      "relationship_many": "{{count}} tipos de relación",
+      "relationship_other": "{{count}} tipos de relación"
+    },
+    "goneCount_one": "{{count}} conjunto de datos eliminado",
+    "goneCount_many": "{{count}} conjuntos de datos eliminados",
+    "goneCount_other": "{{count}} conjuntos de datos eliminados",
+    "warnings_one": "{{count}} problema",
+    "warnings_many": "{{count}} problemas",
+    "warnings_other": "{{count}} problemas",
+    "commentCount_one": "{{count}} comentario",
+    "commentCount_many": "{{count}} comentarios",
+    "commentCount_other": "{{count}} comentarios"
+  }
+}

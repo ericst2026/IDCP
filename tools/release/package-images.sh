@@ -7,7 +7,7 @@
 #            MongoDB, MinIO
 #   devkit   the same IDCP files, idcp-web-dev, MongoDB, MinIO and the base images, so that every image can be built
 #            again offline
-#   gpu      idcp-ray-gpu-<version>.tar.gz: the GPU Ray image, for the head and the workers of a GPU cluster
+#   gpu      idcp-ray-gpu-<version>.tar.gz: IDCP's GPU Ray image, only the base of the ocrfix GPU image (not shipped)
 # Each file: <folder>/<name>-<tag>.tar.gz and <name>-<tag>.tar.gz.sha256. Only the linux/amd64 form is saved.
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$HERE/release-lib.sh"

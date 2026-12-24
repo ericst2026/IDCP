@@ -2,7 +2,7 @@
 name: text_models
 version: 1.0.2
 description: "Model operators for text in tables, on GPU workers (CPU when none): embeddings, a classifier's score, near-duplicate removal."
-# PyTorch and sentence-transformers are in the GPU Ray images (idcp-ray-*-gpu): there nothing is installed. On the CPU
+# PyTorch and sentence-transformers are in the GPU Ray image (idcp-ray-gpu-ocrfix): there nothing is installed. On the CPU
 # images they would be installed from the package server (needs one the workers can reach).
 requirements:
   - torch>=2.7

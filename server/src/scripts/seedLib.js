@@ -21,6 +21,7 @@ import { queueSearch } from '../services/searchOutbox.js';
 import { canonicalExports } from '../services/spec.js';
 import { makeUri, Storage } from '../services/storage.js';
 import { newId } from '../utils/util.js';
+import { installSeedDocsLinks } from '../services/docsLinks.js';
 
 const E = process.env;
 
@@ -329,6 +330,7 @@ export async function seed({ backends = BACKENDS, datasources = DATASOURCES, sam
   }
 
   await seedFlows(log);
+  await installSeedDocsLinks();
 }
 
 /**

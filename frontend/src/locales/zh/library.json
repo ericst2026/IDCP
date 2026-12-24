@@ -275,6 +275,58 @@
     "sections": {
       "start": "入门",
       "more": "更多"
+    },
+    "sectionLink": "链接到本节",
+    "tr": {
+      "button": "翻译",
+      "buttonTip": "本页的其他语言版本：用模型翻译、检查或删除翻译",
+      "editTip": "编辑本页的{{language}}翻译",
+      "shownInEnglish": "正在显示英文版。",
+      "showIn": "显示{{language}}版",
+      "showEnglish": "显示英文版",
+      "notTranslated": "本页还没有{{language}}翻译，因此显示英文版。",
+      "outdated": "翻译完成后英文页面有过修改：部分内容可能缺失或已过时。",
+      "machine": "由翻译模型翻译，尚未经人工检查。",
+      "keptEnglish_one": "有 {{count}} 部分保留为英文（翻译未通过检查）。",
+      "keptEnglish_other": "有 {{count}} 部分保留为英文（翻译未通过检查）。",
+      "title": "翻译：{{title}}",
+      "help": "英文是原文。界面语言为某种语言的用户会看到该语言的翻译。“翻译”使用 管理 → 设置 → 翻译 中的模型生成翻译（代码、链接和章节名保持不变）；在页面上点“编辑”可以修改。“翻译所有页面”会翻译没有翻译的页面和英文已修改的页面，但不会替换人工保存的翻译。“写入文件”把翻译保存到源代码中（runtime/seed/docs/<语言>/），仅限开发服务器。",
+      "language": "语言",
+      "thisPage": "本页",
+      "allPages": "所有页面",
+      "translate": "翻译",
+      "translateAgain": "重新翻译",
+      "translateTip": "现在用模型翻译本页（约一两分钟）",
+      "markReviewed": "标记为已检查",
+      "reviewedTip": "已有人读过译文且确认无误：关于模型翻译的提示将不再显示",
+      "translateAll": "翻译所有页面",
+      "allTip": "翻译所有没有翻译或英文已修改的页面（人工保存的翻译除外）",
+      "stop": "停止",
+      "write": "写入文件",
+      "writeTip": "把该语言的翻译保存到源代码 runtime/seed/docs/<语言>/*.md 中，随版本发布（仅限开发服务器）",
+      "written_one": "已写入 {{count}} 个文件到 {{dir}}。",
+      "written_other": "已写入 {{count}} 个文件到 {{dir}}。",
+      "replaceTitle": "替换翻译",
+      "replaceMessage": "这份翻译是人工编写或修改的。要用模型的新翻译替换它吗？",
+      "deleteTitle": "删除翻译",
+      "deleteMessage": "删除“{{title}}”的{{language}}翻译？之后读者将看到英文页面。",
+      "editorHelp": "“{{title}}”的{{language}}翻译：标题和正文。标题的顺序和数量要与英文一致，反引号中的代码和链接地址保持英文原样：章节链接使用英文名称。",
+      "state": {
+        "none": "未翻译",
+        "machine": "模型翻译，未检查",
+        "machineReviewed": "模型翻译，已检查",
+        "person": "人工翻译",
+        "outdated": "英文已修改"
+      },
+      "job": {
+        "running": "正在翻译第 {{done}}/{{total}} 页：{{page}}",
+        "done_one": "完成：{{done}} 页，{{errors}} 页失败",
+        "done_other": "完成：{{done}} 页，{{errors}} 页失败",
+        "stopped": "已在 {{done}}/{{total}} 页后停止"
+      },
+      "editByHand": "编辑",
+      "writeByHand": "手动编写",
+      "editByHandTip": "在文档编辑器中自己编写或修改本页的翻译（还没有翻译时，从英文原文开始）"
     }
   },
   "dashboard": {

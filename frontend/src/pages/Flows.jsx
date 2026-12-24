@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { api, fmtTime } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { impactLine } from './Impact.jsx';
-import { Badge, dialog, IconButton, Modal, OwnerCell, statusLabel, useAsync } from '../components.jsx';
+import { Badge, dialog, DocsButton, IconButton, Modal, OwnerCell, statusLabel, useAsync } from '../components.jsx';
 import { DataTable, optionsOf } from '../DataTable.jsx';
 import { LineageButton } from './Lineage.jsx';
 
@@ -77,6 +77,7 @@ ${t('flows.delete.warning', { list: rel.feeds.map((x) => t('flows.delete.feedsIt
           { key: 'updated_at', label: t('common:columns.updated'), className: 'small muted', sort: (f) => updatedOf(f), render: (f) => (updatedOf(f) ? fmtTime(updatedOf(f)) : '—') },
           { key: 'description', label: t('common:columns.description'), className: 'small', render: (f) => <div className="clamp2 prewrap" title={f.description}>{f.description}</div> },
           { key: 'actions', label: '', sortable: false, className: 'actions', render: (f) => (<>
+            <DocsButton href={f.docs_link} />
             <LineageButton node={`flow:${f._id}`} side="left" />
             {canEdit(f.owner) && <IconButton icon="trash" danger label={t('flows.delete.title')} tip={t('flows.delete.tip')} onClick={(e) => { e.stopPropagation(); removeFlow(f); }} />}
           </>) },

@@ -209,6 +209,8 @@
       "maxAttempts": "Tentatives max par élément",
       "cpus": "CPU par tâche",
       "gpus": "GPU par tâche",
+      "gpuMemory": "Mémoire GPU par tâche (Go)",
+      "gpuMemoryHint": "Mémoire GPU libre dont chaque tâche a besoin. Vérifiée sur le worker avant le début de l’étape : si un autre programme utilise le GPU et qu’il en reste moins, la tâche s’arrête avec un message clair au lieu de manquer de mémoire plus tard. Vide : non vérifiée.",
       "localHelp": "local s'exécute dans le pilote de l'exécution, sur le nœud principal, sans Ray : rien n'est réservé, donc les CPU et GPU par tâche ne s'appliquent pas. Un petit pool de threads partagé par toutes les étapes local de l'exécution limite le nombre de lots simultanés.",
       "cache": "Cache des éléments (ignorer les éléments déjà calculés avec les mêmes entrée, code et paramètres)",
       "cacheDefaultOn": "par défaut (activé)",

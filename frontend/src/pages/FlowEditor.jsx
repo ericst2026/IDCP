@@ -9,7 +9,7 @@ import { api, enc, fmtClock, fmtTime } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { useScheme } from '../theme.js';
 import { OwnerDialog } from './OperatorDetail.jsx';
-import { CoEditors, Crumbs, dialog, IconButton, Modal, SearchSelect } from '../components.jsx';
+import { CoEditors, Crumbs, dialog, DocsButton, IconButton, Modal, SearchSelect } from '../components.jsx';
 import { FlowRelations } from '../UsedBy.jsx';
 import { ParamTable } from '../editor/params.jsx';
 import CodeModal from '../editor/CodeModal.jsx';
@@ -348,6 +348,7 @@ function Editor() {
           ))}
         </div>
         <IconButton icon="layout" side="bottom" label={t('toolbar.autoLayout')} tip={t('toolbar.autoLayoutTip')} onClick={() => { setLayout(autoLayout(spec.steps, {}, true)); setDirty(true); }} />
+        <DocsButton href={flow.docs_link} side="bottom" />
         <IconButton icon="related" side="bottom" label={t('toolbar.related')} tip={t('toolbar.relatedTip')} onClick={() => setRelations(true)} />
         {!readOnly && <IconButton icon="trash" danger side="bottom" label={t('toolbar.deleteFlow')} tip={t('toolbar.deleteFlowTip')} onClick={removeFlow} />}
         {!readOnly && <IconButton icon="save" side="bottom" label={t('toolbar.save')} tip={t('toolbar.saveTip')} disabled={!dirty && version === 0} onClick={() => saveDraft()} />}
@@ -471,6 +472,7 @@ function FlowSettings({ flow, spec, opsByName, readOnly, onSpec, onSettings, onO
   useEffect(() => { api('/assets').then(setExported).catch(() => setExported([])); }, []);
   const [name, setName] = useState(flow.name);
   const [description, setDescription] = useState(flow.description || '');
+  const [docsLink, setDocsLink] = useState(flow.docs_link || '');
   const [saveError, setSaveError] = useState('');
   const save = async (patch) => {
     setSaveError('');
@@ -510,6 +512,11 @@ function FlowSettings({ flow, spec, opsByName, readOnly, onSpec, onSettings, onO
       <label className="field">{t('settings.description')}
         <textarea className="prose" rows={4} value={description} disabled={readOnly} onChange={(e) => setDescription(e.target.value)}
           onBlur={() => description !== (flow.description || '') && save({ description })} />
+      </label>
+      <label className="field">{t('common:docsLink.field')}
+        <input value={docsLink} disabled={readOnly} placeholder="/docs/<page>#<section>" onChange={(e) => setDocsLink(e.target.value)}
+          onBlur={() => docsLink.trim() !== (flow.docs_link || '') && save({ docs_link: docsLink.trim() })} />
+        <span className="help" style={{ fontWeight: 'normal' }}>{t('common:docsLink.help')}</span>
       </label>
       {saveError && <p className="error small">{saveError}</p>}
       <p className="small muted">{t('settings.selectHint')}</p>

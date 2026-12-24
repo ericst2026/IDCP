@@ -68,7 +68,7 @@ The rest of this guide is the same work by hand, step by step. Use it to see wha
 
    (A drive formatted as exFAT or NTFS needs the `exfatprogs` or `ntfs-3g` package. If the server cannot read it, copy over the network instead: `scp idcp-onprem-*.tar* user@server:/tmp/`, then `sudo mv /tmp/idcp-onprem-*.tar* /opt/`; the same for the image files, into `/opt/images`.)
 
-   Part B needs no images. The GPU image `idcp-ray-gpu-<version>.tar.gz` is not needed either: it is for GPU machines of a Ray cluster ([ray-cluster.md](ray-cluster.md)).
+   Part B needs no images. The GPU image `idcp-ray-gpu-ocrfix-1.3.1.tar.gz` (11.6 GB) is not needed either: it is for GPU machines of a Ray cluster ([ray-cluster.md](ray-cluster.md)). Nor is the release folder's `models/` (next to the kit): its model folders are uploaded to IDCP storage after the install, for GPU flows (ray-cluster.md, step 9.5).
 
 2. Check the file, unpack it, and give the folder the short name `/opt/idcp-kit` (this guide uses that name):
 

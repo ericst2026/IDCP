@@ -7,6 +7,7 @@ import { catalog } from './services/connectors.js';
 import { installSeedDocs } from './routes/docs.js';
 import { usernameFrom } from './routes/auth.js';
 import { installSeedOperators } from './services/registry.js';
+import { installSeedDocsLinks } from './services/docsLinks.js';
 import { startScheduler, stopScheduler } from './services/scheduler.js';
 import { startSearchIndexer, stopSearchIndexer } from './services/searchIndex.js';
 import { settings } from './services/settings.js';
@@ -62,6 +63,13 @@ try {
   console.log(`[docs] seed pages: ${d.total} (${d.installed} installed or updated now, ${d.removed} removed)`);
 } catch (err) {
   console.error(`[docs] could not install the seed pages: ${err.message}`);
+}
+// docs links of the operators and flows that ship with IDCP: set once where there is none
+try {
+  const l = await installSeedDocsLinks();
+  if (l.set) console.log(`[docs] docs links set on ${l.set} operator(s) and flow(s)`);
+} catch (err) {
+  console.error(`[docs] could not set the seed docs links: ${err.message}`);
 }
 
 // exported datasets published before the data catalog collected them: in the catalog too (owner: the flow's)

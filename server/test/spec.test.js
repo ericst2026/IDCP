@@ -57,6 +57,9 @@ test('validate checks execution resources before they reach Ray', () => {
   assert.ok(errs({ num_cpus: -1 }).some((m) => m.includes('resources.num_cpus')));
   assert.ok(errs({ num_gpus: 'two' }).some((m) => m.includes('resources.num_gpus')));
   assert.ok(errs({ memory: 1.5 }).some((m) => m.includes('resources.memory')));
+  assert.deepEqual(errs({ num_gpus: 1, gpu_memory_gb: 20 }), []);
+  assert.ok(errs({ gpu_memory_gb: -2 }).some((m) => m.includes('resources.gpu_memory_gb')));
+  assert.ok(errs({ gpu_memory_gb: '20G' }).some((m) => m.includes('resources.gpu_memory_gb')));
   assert.ok(errs({ memory: 0 }).some((m) => m.includes('resources.memory')));
   assert.ok(errs({ memory: '1G' }).some((m) => m.includes('resources.memory')));
   assert.ok(errs([1]).some((m) => m.includes('resources must be a mapping')));

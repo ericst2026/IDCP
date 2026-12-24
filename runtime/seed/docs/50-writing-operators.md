@@ -37,7 +37,7 @@ class SizeClass(Operator):
         return {"size_kb": kb, "size_class": "large" if kb > self.p["limit_kb"] else "small"}
 ```
 
-3. On the right: **Name** `size_class`, **Version** `0.1.0`, **Shape** `map` (one item in, one result out). Leave **Class** empty (the only class in the code is used). Write a **Description**: it is shown in the palette and on the operator's page, and search uses it. (The docstring is only a comment for readers of the code; the description field, or a class attribute `description = "..."`, is what IDCP shows.)
+3. On the right: **Name** `size_class`, **Version** `0.1.0`, **Shape** `map` (one item in, one result out). Leave **Class** empty (the only class in the code is used). Write a **Description**: it is shown in the palette and on the operator's page, and search uses it. (The docstring is only a comment for readers of the code; the description field, or a class attribute `description = "..."`, is what IDCP shows.) **Docs link** is optional: where people read about the operator, a docs page (`/docs/<page>#<section>`) or a web address (`https://…`). The **Docs** button in the Operators list and on the operator's page opens it. Like the description, it applies at once and is not part of a version; the standard operators have one.
 4. Click **Check**: it reads the code without running it and shows what it found (shape, input kind, the `limit_kb` parameter), or what is wrong (a typo, a missing `process`, a `shape` or `input_kind` that does not exist). Publishing refuses the same problems.
 5. Click **Publish size_class@0.1.0**. The operator's page opens: it is **custom** (yours) and version 0.1.0 exists.
 
@@ -128,7 +128,7 @@ Declarations are **class attributes**. All are optional; the defaults are in the
 | `input_kind` | `file` (`none` for sources) | what `process` receives | `file`: an `Item` handle (nothing read yet); `text`: a str; `json`: a dict/list; `records`: a list of row dicts (JSON, JSONL, CSV, Parquet, database pages) |
 | `output_ext` | `.json` | the stored output's extension | `.json`, `.md`, `.parquet`, … or `"same"` (keep the input's) |
 | `params` | `{}` | the step's settings | `{"name": param(default, description=…, enum=[…])}`; read as `self.p["name"]` |
-| `resources` | 1 CPU, no GPU | what each task reserves on the cluster | `{"num_cpus": 2}`, `{"num_gpus": 1}`, `{"memory": 4_000_000_000}` |
+| `resources` | 1 CPU, no GPU | what each task reserves on the cluster | `{"num_cpus": 2}`, `{"num_gpus": 1}`, `{"memory": 4_000_000_000}`, `{"num_gpus": 1, "gpu_memory_gb": 16}` |
 | `requirements` | none | pip packages the workers install | `["pypdf==4.3.1"]` (set in the editor's **Requirements** box or in `operator.yaml`, not in the class) |
 | `deterministic` | `True` | same input → same output? | `False` for LLMs, web calls and anything random: no cache |
 | `description`, `category` | | shown in the registry | the editor's **Description** (or the one in `operator.yaml`) wins over the class attribute; `category` groups the operator |
@@ -224,7 +224,7 @@ At run time the worker imports your class normally, so computed values outside `
 
 ### Resources
 
-`resources` is what one task of the step reserves on the cluster: `num_cpus` (default 1), `num_gpus` (default 0), `memory` (bytes). The step's **Resources** settings override the operator's. Reserve a GPU only when your code uses one: a task waits until a worker with a free GPU exists. See [Running on Ray](/docs/running-on-ray).
+`resources` is what one task of the step reserves on the cluster: `num_cpus` (default 1), `num_gpus` (default 0), `memory` (bytes), and `gpu_memory_gb`: the free GPU memory your model needs, checked before `setup()` so a GPU used by another program stops the step with a clear message instead of an out-of-memory error. The step's **Resources** settings override the operator's. Reserve a GPU only when your code uses one: a task waits until a worker with a free GPU exists. See [Running on Ray](/docs/running-on-ray).
 
 ### Requirements
 

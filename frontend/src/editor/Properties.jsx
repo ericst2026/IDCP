@@ -287,6 +287,7 @@ export default function Properties({ spec, id, opsByName, onChangeOperator, data
               <label className="field">{t('properties.execution.maxAttempts')}<input type="number" min={1} value={step.max_attempts ?? ''} placeholder="3" onChange={(e) => set({ max_attempts: num(e.target.value) })} /></label>
               {strategy !== 'local' && <label className="field">{t('properties.execution.cpus')}<input type="number" step="0.25" value={res.num_cpus ?? ''} placeholder={String(meta?.resources?.num_cpus ?? 1)} onChange={(e) => set({ resources: { ...res, num_cpus: num(e.target.value) } })} /></label>}
               {strategy !== 'local' && <label className="field">{t('properties.execution.gpus')}<input type="number" step="0.25" value={res.num_gpus ?? ''} placeholder={String(meta?.resources?.num_gpus ?? 0)} onChange={(e) => set({ resources: { ...res, num_gpus: num(e.target.value) } })} /></label>}
+              {strategy !== 'local' && <label className="field" title={t('properties.execution.gpuMemoryHint')}>{t('properties.execution.gpuMemory')}<input type="number" min="0" step="1" value={res.gpu_memory_gb ?? ''} placeholder={String(meta?.resources?.gpu_memory_gb ?? '')} onChange={(e) => set({ resources: { ...res, gpu_memory_gb: num(e.target.value) } })} /></label>}
             </div>
             {strategy === 'local' && <p className="muted small">{t('properties.execution.localHelp')}</p>}
             <label className="field">{t('properties.execution.cache')}

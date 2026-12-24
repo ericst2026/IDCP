@@ -63,7 +63,7 @@ export async function runBackup(user = 'the platform') {
   const st = await Storage.load();
   const uri = makeUri(s.backend, `${folder}/${stamp}/idfp-backup.zip`);
   await st.write(uri, zip);
-  const items = ['operators', 'flows', 'datasources', 'storage', 'docs'].reduce((n, k) => n + manifest[k].length, 0);
+  const items = ['operators', 'flows', 'datasources', 'storage', 'docs', 'datasets', 'check_rules'].reduce((n, k) => n + manifest[k].length, 0);
   // keep the newest `keep` backups
   const all = await listBackups();
   for (const old of all.slice(Math.max(1, Number(s.keep) || 7))) await st.removeTree(old.folder_uri).catch(() => {});
