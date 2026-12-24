@@ -696,6 +696,12 @@ The settings are read when the API starts; IDCP's pages show the cluster (**Admi
 *Ray workers*) but cannot change its address. To go back to IDCP's own Ray, remove the three lines from `.env`, then
 `docker compose up -d` again.
 
+IDCP installed **without Docker** (CentOS, `install/centos.md` part B): put the same three lines in
+`/etc/idcp/idcp.env` (replace the lines that are already there), then `sudo systemctl restart idcp-api` and
+`sudo systemctl disable --now idcp-ray` (IDCP's own Ray is not needed any more). IDCP on **Kubernetes**: change the
+same three values in `deploy/k8s/config.yaml`, then `kubectl apply -f deploy/k8s/config.yaml`,
+`kubectl -n idcp rollout restart deployment api`, and `kubectl -n idcp scale deployment ray-head ray-worker --replicas=0`.
+
 **9.2 The cluster reaches IDCP's storage.** IDCP's default storage addresses (`http://minio-cold:9000`,
 `http://minio-warm:9000`) are names that exist only inside IDCP's own Docker network. In IDCP, **Storage** → edit
 each backend → **Endpoint URL**: `http://10.0.0.10:9300` (cold) and `http://10.0.0.10:9310` (warm), or your MinIO
